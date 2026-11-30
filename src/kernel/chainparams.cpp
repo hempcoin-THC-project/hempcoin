@@ -168,8 +168,9 @@ public:
         base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,(unsigned char)(THC_PUBKEY_PREFIX + 128));
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};
-        // Old keys import as is: Komodo era (188), Bitcoin style (128), Litecoin style (176), the other T byte.
-        vLegacySecretPrefixes = {{188}, {128}, {176}, {(unsigned char)(THC_PUBKEY_PREFIX == 65 ? 194 : 193)}};
+        // Old keys import as is: Komodo era (188), 2014 NovaCoin era H addresses (168 = 128 + 40),
+        // PIVX era default (212), Bitcoin style (128), Litecoin style (176), Dogecoin style (158), the other T byte.
+        vLegacySecretPrefixes = {{188}, {168}, {212}, {128}, {176}, {158}, {(unsigned char)(THC_PUBKEY_PREFIX == 65 ? 194 : 193)}};
 
         bech32_hrp = "thc";
 
