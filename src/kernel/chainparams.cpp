@@ -26,6 +26,8 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
 #include <type_traits>
 
 ///////////////////////////////////////////// // qtum
@@ -92,35 +94,35 @@ static CBlock CreateGenesisBlock(uint32_t nTime, uint32_t nNonce, uint32_t nBits
 class CMainParams : public CChainParams {
 public:
     CMainParams() {
+        // HempCoin (THC) main network. Qtum code base, THC rules.
         m_chain_type = ChainType::MAIN;
         consensus.signet_blocks = false;
         consensus.signet_challenge.clear();
-        consensus.nSubsidyHalvingInterval = 985500; // qtum halving every 4 years
-        consensus.script_flag_exceptions.emplace( // BIP16 exception
-            uint256{"000075aef83cf2853580f8ae8ce6f8c3096cfa21d98334d6e3f95e5582ed986c"}, SCRIPT_VERIFY_NONE);
-        consensus.BIP34Height = 0;
-        consensus.BIP34Hash = uint256{"000075aef83cf2853580f8ae8ce6f8c3096cfa21d98334d6e3f95e5582ed986c"};
-        consensus.BIP65Height = 0; // 000000000000000004c2b624ed5d7756c508d90fd0da2c7c679febfa6c4735f0
-        consensus.BIP66Height = 0; // 00000000000000000379eaa19dce8c9b722d46ae6a57c2f1a988119488b50931
-        consensus.CSVHeight = 6048; // 000000000000000004a1b34462cb8aeebd5799177f7a29cf28f2d1961716b5b5
-        consensus.SegwitHeight = 6048; // 0000000000000000001c8018d9cb3b742ef25114f27563e3fc4a1902167f9893
-        consensus.MinBIP9WarningHeight = 8064; // segwit activation height + miner confirmation window
-        consensus.QIP5Height = 466600;
-        consensus.QIP6Height = 466600;
-        consensus.QIP7Height = 466600;
-        consensus.QIP9Height = 466600;
-        consensus.nOfflineStakeHeight = 680000;
-        consensus.nReduceBlocktimeHeight = 845000;
-        consensus.nMuirGlacierHeight = 845000;
-        consensus.nLondonHeight = 2080512;
-        consensus.nShanghaiHeight = 3385122;
-        consensus.nCancunHeight = 4590000;
-        consensus.nPectraHeight = 5483000;
+        consensus.nSubsidyHalvingInterval = 985500; // unused by THC rules
+        consensus.BIP34Height = 1;
+        consensus.BIP34Hash = uint256();
+        consensus.BIP65Height = 1;
+        consensus.BIP66Height = 1;
+        consensus.CSVHeight = 1;
+        consensus.SegwitHeight = 0;
+        consensus.MinBIP9WarningHeight = 0;
+        // Every Qtum upgrade is active from the start.
+        consensus.QIP5Height = 0;
+        consensus.QIP6Height = 0;
+        consensus.QIP7Height = 0;
+        consensus.QIP9Height = 0;
+        consensus.nOfflineStakeHeight = 1;
+        consensus.nReduceBlocktimeHeight = 0; // 32 second blocks from block 0
+        consensus.nMuirGlacierHeight = 0;
+        consensus.nLondonHeight = 0;
+        consensus.nShanghaiHeight = 0;
+        consensus.nCancunHeight = 0;
+        consensus.nPectraHeight = 0;
         consensus.powLimit = uint256{"0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
         consensus.posLimit = uint256{"00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
-        consensus.QIP9PosLimit = uint256{"0000000000001fffffffffffffffffffffffffffffffffffffffffffffffffff"}; // The new POS-limit activated after QIP9
+        consensus.QIP9PosLimit = uint256{"0000000000001fffffffffffffffffffffffffffffffffffffffffffffffffff"};
         consensus.RBTPosLimit = uint256{"0000000000003fffffffffffffffffffffffffffffffffffffffffffffffffff"};
-        consensus.nPowTargetTimespan = 16 * 60; // 16 minutes
+        consensus.nPowTargetTimespan = 16 * 60;
         consensus.nPowTargetTimespanV2 = 4000;
         consensus.nRBTPowTargetTimespan = 1000;
         consensus.nPowTargetSpacing = 2 * 64;
@@ -129,64 +131,47 @@ public:
         consensus.enforce_BIP94 = false;
         consensus.fPowNoRetargeting = true;
         consensus.fPoSNoRetargeting = false;
-        consensus.nMinerConfirmationWindow = 2016; // nPowTargetTimespan / nPowTargetSpacing
+        consensus.nMinerConfirmationWindow = 2016;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1815; // 90%
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1815;
         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
-
-        // Deployment of Taproot (BIPs 340-342)
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 2;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = Consensus::BIP9Deployment::ALWAYS_ACTIVE;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
-        // Min block number for activation, the number must be divisible by 2016
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 2080512;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 1815; // 90%
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0;
+        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 1815;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].period = 2016;
 
-        consensus.nMinimumChainWork = uint256{"000000000000000000000000000000000000000000000a55a5bd58447f97332e"}; // 5993723
-        consensus.defaultAssumeValid = uint256{"a6fb76a08f9afec791dddaeaa4a27fd9b3523608fbdd52884cd5d20124ab4be3"}; // 5993723
+        consensus.nMinimumChainWork = uint256{};
+        consensus.defaultAssumeValid = uint256{};
 
-        /**
-         * The message start string is designed to be unlikely to occur in normal data.
-         * The characters are rarely used upper ASCII, not valid as UTF-8, and produce
-         * a large 32-bit integer with any alignment.
-         */
-        pchMessageStart[0] = 0xf1;
-        pchMessageStart[1] = 0xcf;
-        pchMessageStart[2] = 0xa6;
-        pchMessageStart[3] = 0xd3;
-        nDefaultPort = 3888;
+        // "THC" with the high bit set, then a check byte.
+        pchMessageStart[0] = 0xd4;
+        pchMessageStart[1] = 0xc8;
+        pchMessageStart[2] = 0xc3;
+        pchMessageStart[3] = 0xb7;
+        nDefaultPort = 36777;
         nPruneAfterHeight = 100000;
-        m_assumed_blockchain_size = 25;
+        m_assumed_blockchain_size = 2;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1504695029, 8026361, 0x1f00ffff, 1, 50 * COIN);
-        consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256{"000075aef83cf2853580f8ae8ce6f8c3096cfa21d98334d6e3f95e5582ed986c"});
-        assert(genesis.hashMerkleRoot == uint256{"ed34050eb5909ee535fcb07af292ea55f3d2f291187617b44d3282231405b96d"});
+#include "thc_genesis.inc"
 
-        // Note that of those which support the service bits prefix, most only support a subset of
-        // possible options.
-        // This is fine at runtime as we'll fall back to using them as an addrfetch if they don't support the
-        // service bits we want, but we should get them updated to support all service bits wanted by any
-        // release ASAP to avoid it where possible.
-        vSeeds.emplace_back("qtum3.dynu.net"); // Qtum mainnet
-        vSeeds.emplace_back("qtum5.dynu.net"); // Qtum mainnet
-        vSeeds.emplace_back("qtum6.dynu.net"); // Qtum mainnet
-        vSeeds.emplace_back("qtum7.dynu.net"); // Qtum mainnet
+        vSeeds.clear();
+        vFixedSeeds.clear(); // THC seed nodes get added before launch
 
-        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,58);
-        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,50);
-        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,128);
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,THC_PUBKEY_PREFIX); // T addresses
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,85);
+        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,(unsigned char)(THC_PUBKEY_PREFIX + 128));
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};
+        // Old keys import as is: Komodo era (188), Bitcoin style (128), Litecoin style (176), the other T byte.
+        vLegacySecretPrefixes = {{188}, {128}, {176}, {(unsigned char)(THC_PUBKEY_PREFIX == 65 ? 194 : 193)}};
 
-        bech32_hrp = "qc";
-
-        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
+        bech32_hrp = "thc";
 
         fDefaultConsistencyChecks = false;
         fMineBlocksOnDemand = false;
@@ -195,58 +180,47 @@ public:
 
         checkpointData = {
             {
-                {0, uint256{"000075aef83cf2853580f8ae8ce6f8c3096cfa21d98334d6e3f95e5582ed986c"}},
-                {5000, uint256{"00006a5338e5647872bd91de1d291365e941e14dff1939b5f16d1804d1ce61cd"}}, //last PoW block
-                {45000, uint256{"060c6af680f6975184c7a17059f2ff4970544fcfd4104e73744fe7ab7be14cfc"}},
-                {90000, uint256{"66fcf426b0aa6f2c9e3330cb2775e9e13c4a2b8ceedb50f8931ae0e12078ad50"}},
-                {245000, uint256{"ed79607feeadcedf5b94f1c43df684af5106e79b0989a008a88f9dc2221cc12a"}},
-                {353000, uint256{"d487896851fed42b07771f950fcc4469fbfa79211cfefed800f6d7806255e23f"}},
-                {367795, uint256{"1209326b73e38e44ec5dc210f51dc5d8c3494e9c698521032dd754747d4c1685"}},
-                {445709, uint256{"814e7d91aac6c577e4589b76918f44cf80020212159d39709fbad3f219725c9f"}},
-                {498000, uint256{"497f28fd4b1dadc9ff6dd2ac771483acfd16e4c4664eb45d0a6008dc33811418"}},
-                {708000, uint256{"23c66194def65cfea20d32a71f23807a93a0b207b3d7251246e2c351204fe9d3"}},
-                {888000, uint256{"02caf7a26b995e5054462715a4d31e1a7ff220c53fead7c06de720ac54510433"}},
-                {1405000, uint256{"8ef924fb7d2a28e0420c8731fb34301c204d15fe8d1e68461e5ebe959df011f2"}},
-                {1883974, uint256{"efe5b66cd0963b19ed64850884f039ff4d98c49cd63b9ec763d5c336619d5a6d"}},
-                {2636000, uint256{"4844cfb8403cdee4994acaab4bf1168339bce5ccd65496d4d9ffc1d262b0d79a"}},
-                {3142000, uint256{"3dc42fcf2e731093ee9b3cbaa2df07d8b8638cdea77758bb28b1130f504a7f43"}},
-                {4300000, uint256{"cd130baf8762afbebc10ceff9fe13ecb09f7e4bb579508a7e5f13a83ffe1e64d"}},
-                {5239696, uint256{"06782ec373d58f4053d8c2057844ecd0c73044bfda17d062b7e7dbc906b97f75"}},
-                {5993723, uint256{"a6fb76a08f9afec791dddaeaa4a27fd9b3523608fbdd52884cd5d20124ab4be3"}},
+                {0, consensus.hashGenesisBlock},
             }
         };
-
-        m_assumeutxo_data = {
-            {}
-        };
-
-        chainTxData = ChainTxData{
-            // Data as of block a6fb76a08f9afec791dddaeaa4a27fd9b3523608fbdd52884cd5d20124ab4be3 (height 5993723)
-            .nTime    = 1784524400, // * UNIX timestamp of last known number of transactions
-            .tx_count = 16527833, // * total number of transactions between genesis and that timestamp
-            .dTxRate  = 0.06593356312723057, // * estimated number of transactions per second after that timestamp
-        };
+        m_assumeutxo_data = {};
+        chainTxData = ChainTxData{.nTime = 0, .tx_count = 0, .dTxRate = 0.001};
 
         consensus.nBlocktimeDownscaleFactor = 4;
-        consensus.nCoinbaseMaturity = 500;
-        consensus.nRBTCoinbaseMaturity = consensus.nBlocktimeDownscaleFactor*500;
-        consensus.nSubsidyHalvingIntervalV2 = consensus.nBlocktimeDownscaleFactor*985500; // qtum halving every 4 years (nSubsidyHalvingInterval * nBlocktimeDownscaleFactor)
+        consensus.nCoinbaseMaturity = 125;
+        consensus.nRBTCoinbaseMaturity = 500; // about 4.4 hours at 32 second blocks
+        consensus.nSubsidyHalvingIntervalV2 = consensus.nBlocktimeDownscaleFactor*985500;
 
-        consensus.nLastPOWBlock = 5000;
-        consensus.nLastBigReward = 5000;
+        // Launch layout: 1..S snapshot blocks with migrated balances, then zero reward
+        // proof of work blocks until the snapshot coins mature, then proof of stake only.
+        consensus.fThcRules = true;
+        consensus.nThcSnapshotLastBlock = THC_SNAPSHOT_LAST_BLOCK;
+        consensus.vThcSnapshotCoinbase = THC_SNAPSHOT_COINBASES;
+        consensus.nLastPOWBlock = consensus.nThcSnapshotLastBlock + consensus.nRBTCoinbaseMaturity;
+        consensus.nLastBigReward = consensus.nLastPOWBlock;
+        consensus.nThcRewardStart = consensus.nLastPOWBlock + 1;
+        consensus.nThcBaseReward = 90000000;           // 0.9 THC per block
+        consensus.nThcHalvingInterval = 7884000;       // 8 years of 32 second blocks
+        consensus.nThcLuckyOdds = 200;                 // about 13 a day
+        consensus.nThcLuckyMultiplier = 3;             // pays 3x base
+        consensus.nThcWildOdds = 2700;                 // about once a day
+        consensus.nThcWildBonus = 1000 * COIN;
+        consensus.nThcMegaOdds = 27000;                // about every 10 days
+        consensus.nThcMegaBonus = 9000 * COIN;
+        consensus.nThcJackpotLookback = 100;
+        consensus.nThcMaxSupply = 300000000 * COIN;
+
+        // MPoS is off: the block winner keeps the whole reward, jackpots included.
         consensus.nMPoSRewardRecipients = 10;
-        consensus.nFirstMPoSBlock = consensus.nLastPOWBlock + 
-                                    consensus.nMPoSRewardRecipients + 
-                                    consensus.nCoinbaseMaturity;
-        consensus.nLastMPoSBlock = 679999;
+        consensus.nFirstMPoSBlock = consensus.nLastPOWBlock + 1;
+        consensus.nLastMPoSBlock = 0;
 
-
-        consensus.nFixUTXOCacheHFHeight = 100000;
-        consensus.nEnableHeaderSignatureHeight = 399100;
+        consensus.nFixUTXOCacheHFHeight = 0;
+        consensus.nEnableHeaderSignatureHeight = 0;
         consensus.nCheckpointSpan = consensus.nCoinbaseMaturity;
         consensus.nRBTCheckpointSpan = consensus.nRBTCoinbaseMaturity;
-        consensus.delegationsAddress = uint160(ParseHex("0000000000000000000000000000000000000086")); // Delegations contract for offline staking
-        consensus.historyStorageAddress = uint160(ParseHex("0000F90827F1C53a10cb7A02335B175320002935")); // EVM block hash history contract address
+        consensus.delegationsAddress = uint160(ParseHex("0000000000000000000000000000000000000086")); // offline staking
+        consensus.historyStorageAddress = uint160(ParseHex("0000F90827F1C53a10cb7A02335B175320002935"));
         consensus.nStakeTimestampMask = 15;
         consensus.nRBTStakeTimestampMask = 3;
     }

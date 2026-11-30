@@ -39,6 +39,10 @@
 #endif
 
 #include <algorithm>
+#include <fstream>
+#include <map>
+#include <sync.h>
+#include <util/strencodings.h>
 #include <utility>
 #include <numeric>
 
@@ -175,13 +179,41 @@ void BlockAssembler::resetBlock()
     nFees = 0;
 }
 
+// HempCoin: migrated balances for snapshot blocks, loaded from -thcsnapshot=<file>.
+// File format, one output per line: <height> <amount in satoshis> <scriptPubKey hex>
+static Mutex g_thc_snapshot_mutex;
+static std::map<int, std::vector<CTxOut>> g_thc_snapshot GUARDED_BY(g_thc_snapshot_mutex);
+static bool g_thc_snapshot_loaded GUARDED_BY(g_thc_snapshot_mutex){false};
+
+static std::vector<CTxOut> GetThcSnapshotOutputs(int nHeight)
+{
+    LOCK(g_thc_snapshot_mutex);
+    if (!g_thc_snapshot_loaded) {
+        const std::string path = gArgs.GetArg("-thcsnapshot", "");
+        if (path.empty()) throw std::runtime_error("Snapshot blocks need -thcsnapshot=<file>");
+        std::ifstream f(path);
+        if (!f.is_open()) throw std::runtime_error("Cannot open snapshot file " + path);
+        int h; long long amount; std::string hex;
+        while (f >> h >> amount >> hex) {
+            if (!IsHex(hex) || amount <= 0) throw std::runtime_error("Bad line in snapshot file");
+            std::vector<unsigned char> raw = ParseHex(hex);
+            g_thc_snapshot[h].emplace_back(CAmount(amount), CScript(raw.begin(), raw.end()));
+        }
+        g_thc_snapshot_loaded = true;
+        LogPrintf("THC snapshot loaded: %u blocks\n", g_thc_snapshot.size());
+    }
+    auto it = g_thc_snapshot.find(nHeight);
+    if (it == g_thc_snapshot.end()) throw std::runtime_error(strprintf("No snapshot outputs for height %d", nHeight));
+    return it->second;
+}
+
 void BlockAssembler::RebuildRefundTransaction(CBlock* pblock){
     int refundtx=0; //0 for coinbase in PoW
     if(pblock->IsProofOfStake()){
         refundtx=1; //1 for coinstake in PoS
     }
     CMutableTransaction contrTx(originalRewardTx);
-    contrTx.vout[refundtx].nValue = nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus());
+    contrTx.vout[refundtx].nValue = nFees + GetBlockSubsidy(m_chainstate.m_chain.Tip(), chainparams.GetConsensus());
     contrTx.vout[refundtx].nValue -= bceResult.refundSender;
     //note, this will need changed for MPoS
     int i=contrTx.vout.size();
@@ -257,11 +289,27 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     else
     {
         coinbaseTx.vout[0].scriptPubKey = m_options.coinbase_output_script;
-        coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus());
+        coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(pindexPrev, chainparams.GetConsensus());
     }
     coinbaseTx.vin[0].scriptSig = CScript() << nHeight << OP_0;
     Assert(nHeight > 0);
     coinbaseTx.nLockTime = static_cast<uint32_t>(nHeight - 1);
+
+    // HempCoin snapshot block: a fixed coinbase with the migrated balances and nothing else.
+    const Consensus::Params& thcParams = chainparams.GetConsensus();
+    if (thcParams.fThcRules && nHeight <= thcParams.nThcSnapshotLastBlock) {
+        if (m_options.is_coinstake) return nullptr;
+        coinbaseTx.vout = GetThcSnapshotOutputs(nHeight);
+        pblock->vtx[0] = MakeTransactionRef(std::move(coinbaseTx));
+        pblock->hashStateRoot = uint256(h256Touint(dev::h256(globalState->rootHash())));
+        pblock->hashUTXORoot = uint256(h256Touint(dev::h256(globalState->rootHashUTXO())));
+        pblock->hashPrevBlock = pindexPrev->GetBlockHash();
+        pblock->nNonce = 0;
+        pblocktemplate->nTotalFees = 0;
+        LogPrintf("CreateNewBlock(): THC snapshot block %d with %u outputs, coinbase %s\n", nHeight, pblock->vtx[0]->vout.size(), pblock->vtx[0]->GetHash().ToString());
+        return std::move(pblocktemplate);
+    }
+
     originalRewardTx = coinbaseTx;
     pblock->vtx[0] = MakeTransactionRef(std::move(coinbaseTx));
 
@@ -400,7 +448,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateEmptyBlock()
     else
     {
         coinbaseTx.vout[0].scriptPubKey = m_options.coinbase_output_script;
-        coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus());
+        coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(pindexPrev, chainparams.GetConsensus());
     }
     coinbaseTx.vin[0].scriptSig = CScript() << nHeight << OP_0;
     originalRewardTx = coinbaseTx;

@@ -219,7 +219,7 @@ bool CreateCoinStakeFromMine(CWallet& wallet, unsigned int nBits, const CAmount&
     int64_t nRewardPiece = 0;
     // Calculate reward
     {
-        int64_t nReward = nTotalFees + GetBlockSubsidy(pindexPrev->nHeight + 1, consensusParams);
+        int64_t nReward = nTotalFees + GetBlockSubsidy(pindexPrev, consensusParams);
         if (nReward < 0)
             return false;
 
@@ -429,7 +429,7 @@ bool CreateCoinStakeFromDelegate(CWallet& wallet, unsigned int nBits, const CAmo
     int64_t nRewardOffline = 0;
     // Calculate reward
     {
-        int64_t nTotalReward = nTotalFees + GetBlockSubsidy(pindexPrev->nHeight + 1, consensusParams);
+        int64_t nTotalReward = nTotalFees + GetBlockSubsidy(pindexPrev, consensusParams);
         if (nTotalReward < 0)
             return false;
 

@@ -149,6 +149,12 @@ extern std::set<std::pair<COutPoint, unsigned int>> setStakeSeen;
 int64_t FutureDrift(uint32_t nTime, int nHeight, const Consensus::Params& consensusParams);
 
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams);
+/** HempCoin: kinds of block for the random jackpot rewards. */
+enum class ThcBlockKind { NORMAL, LUCKY, WILD, MEGA };
+ThcBlockKind GetThcBlockKind(const CBlockIndex* pindexPrev, const Consensus::Params& p);
+CAmount GetThcSubsidy(int nHeight, ThcBlockKind kind, const Consensus::Params& p);
+/** Consensus subsidy for the block that follows pindexPrev (includes THC jackpots). */
+CAmount GetBlockSubsidy(const CBlockIndex* pindexPrev, const Consensus::Params& consensusParams);
 
 bool FatalError(kernel::Notifications& notifications, BlockValidationState& state, const bilingual_str& message);
 
@@ -531,7 +537,7 @@ public:
         int nCheckDepth) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 };
 
-bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, const Consensus::Params& consensusParams, CAmount nFees, CAmount gasRefunds, CAmount nActualStakeReward, const std::vector<CTxOut>& vouts, CAmount nValueCoinPrev, bool delegateOutputExist, CChain& chain, node::BlockManager& blockman);
+bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, const Consensus::Params& consensusParams, CAmount nFees, CAmount gasRefunds, CAmount nActualStakeReward, const std::vector<CTxOut>& vouts, CAmount nValueCoinPrev, bool delegateOutputExist, CChain& chain, node::BlockManager& blockman, const CBlockIndex* pindexPrev);
 
 //////////////////////////////////////////////////////// qtum
 bool GetSpentCoinFromBlock(const CBlockIndex* pindex, COutPoint prevout, Coin* coin, Chainstate& chainstate);

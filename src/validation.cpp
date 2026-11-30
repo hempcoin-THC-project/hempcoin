@@ -2130,8 +2130,53 @@ bool CheckIndexProof(const CBlockIndex& block, const Consensus::Params& consensu
     }
 }
 
+ThcBlockKind GetThcBlockKind(const CBlockIndex* pindexPrev, const Consensus::Params& p)
+{
+    if (!p.fThcRules || pindexPrev == nullptr) return ThcBlockKind::NORMAL;
+    const int nHeight = pindexPrev->nHeight + 1;
+    // Jackpots start once the lookback window sits fully inside the reward era.
+    if (nHeight < p.nThcRewardStart + p.nThcJackpotLookback) return ThcBlockKind::NORMAL;
+    // The seed is a block that was already final when this block was made,
+    // so nobody can grind or choose the outcome.
+    const CBlockIndex* pseed = pindexPrev->GetAncestor(nHeight - p.nThcJackpotLookback);
+    if (pseed == nullptr) return ThcBlockKind::NORMAL;
+    HashWriter hw{};
+    hw << std::string("THC jackpot") << pseed->GetBlockHash() << nHeight;
+    const uint256 h = hw.GetSHA256();
+    if (p.nThcMegaOdds > 0 && h.GetUint64(0) % (uint64_t)p.nThcMegaOdds == 0) return ThcBlockKind::MEGA;
+    if (p.nThcWildOdds > 0 && h.GetUint64(1) % (uint64_t)p.nThcWildOdds == 0) return ThcBlockKind::WILD;
+    if (p.nThcLuckyOdds > 0 && h.GetUint64(2) % (uint64_t)p.nThcLuckyOdds == 0) return ThcBlockKind::LUCKY;
+    return ThcBlockKind::NORMAL;
+}
+
+CAmount GetThcSubsidy(int nHeight, ThcBlockKind kind, const Consensus::Params& p)
+{
+    // Snapshot blocks and bootstrap blocks pay nothing. Their coinbase only carries migrated balances.
+    if (nHeight < p.nThcRewardStart || p.nThcHalvingInterval <= 0) return 0;
+    const int halvings = (nHeight - p.nThcRewardStart) / p.nThcHalvingInterval;
+    if (halvings >= 63) return 0;
+    const CAmount base = p.nThcBaseReward >> halvings;
+    switch (kind) {
+    case ThcBlockKind::LUCKY: return base * p.nThcLuckyMultiplier;
+    case ThcBlockKind::WILD: return base + (p.nThcWildBonus >> halvings);
+    case ThcBlockKind::MEGA: return base + (p.nThcMegaBonus >> halvings);
+    case ThcBlockKind::NORMAL: break;
+    }
+    return base;
+}
+
+CAmount GetBlockSubsidy(const CBlockIndex* pindexPrev, const Consensus::Params& consensusParams)
+{
+    const int nHeight = pindexPrev ? pindexPrev->nHeight + 1 : 0;
+    if (!consensusParams.fThcRules) return GetBlockSubsidy(nHeight, consensusParams);
+    return GetThcSubsidy(nHeight, GetThcBlockKind(pindexPrev, consensusParams), consensusParams);
+}
+
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams)
 {
+    // For THC this returns the plain base reward (no jackpot). Consensus code uses the pindexPrev version.
+    if (consensusParams.fThcRules) return GetThcSubsidy(nHeight, ThcBlockKind::NORMAL, consensusParams);
+
     if(nHeight <= consensusParams.nLastBigReward)
         return 20000 * COIN;
 
@@ -2935,7 +2980,7 @@ bool CheckMinGasPrice(std::vector<EthTransactionParams>& etps, const uint64_t& m
     return true;
 }
 
-bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, const Consensus::Params& consensusParams, CAmount nFees, CAmount gasRefunds, CAmount nActualStakeReward, const std::vector<CTxOut>& vouts, CAmount nValueCoinPrev, bool delegateOutputExist, CChain& chain, node::BlockManager& blockman)
+bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, const Consensus::Params& consensusParams, CAmount nFees, CAmount gasRefunds, CAmount nActualStakeReward, const std::vector<CTxOut>& vouts, CAmount nValueCoinPrev, bool delegateOutputExist, CChain& chain, node::BlockManager& blockman, const CBlockIndex* pindexPrev)
 {
     size_t offset = block.IsProofOfStake() ? 1 : 0;
     std::vector<CTxOut> vTempVouts=block.vtx[offset]->vout;
@@ -2949,11 +2994,22 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
         }
     }
 
+    // HempCoin snapshot blocks: the coinbase carries migrated balances and must match the committed txid exactly.
+    if (consensusParams.fThcRules && nHeight >= 1 && nHeight <= consensusParams.nThcSnapshotLastBlock)
+    {
+        if (!block.IsProofOfWork() || block.vtx.size() != 1)
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-thc-snapshot-block", "CheckReward(): snapshot block must hold only its coinbase");
+        if ((size_t)nHeight > consensusParams.vThcSnapshotCoinbase.size() ||
+            block.vtx[0]->GetHash() != consensusParams.vThcSnapshotCoinbase[nHeight - 1])
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-thc-snapshot-coinbase", "CheckReward(): snapshot coinbase does not match the committed migration data");
+        return true;
+    }
+
     // Check block reward
     if (block.IsProofOfWork())
     {
         // Check proof-of-work reward
-        CAmount blockReward = nFees + GetBlockSubsidy(nHeight, consensusParams);
+        CAmount blockReward = nFees + GetBlockSubsidy(pindexPrev, consensusParams);
         if (block.vtx[offset]->GetValueOut() > blockReward) {
             LogPrintf("ERROR: ConnectBlock(): coinbase pays too much (actual=%d vs limit=%d)\n", block.vtx[offset]->GetValueOut(), blockReward);
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-amount");
@@ -2962,7 +3018,7 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
     else
     {
         // Check full reward
-        CAmount blockReward = nFees + GetBlockSubsidy(nHeight, consensusParams);
+        CAmount blockReward = nFees + GetBlockSubsidy(pindexPrev, consensusParams);
         if (nActualStakeReward > blockReward)
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cs-amount", strprintf("CheckReward(): coinstake pays too much (actual=%d vs limit=%d)", nActualStakeReward, blockReward));
 
@@ -4072,7 +4128,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     if(state.IsValid() && nFees < gasRefunds) { //make sure it won't overflow
         state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-fees-greater-gasrefund", "ConnectBlock(): Less total fees than gas refund fees");
     }
-    if(state.IsValid() && !CheckReward(block, state, pindex->nHeight, params.GetConsensus(), nFees, gasRefunds, nActualStakeReward, checkVouts, nValueCoinPrev, delegateOutputExist, m_chain, m_blockman))
+    if(state.IsValid() && !CheckReward(block, state, pindex->nHeight, params.GetConsensus(), nFees, gasRefunds, nActualStakeReward, checkVouts, nValueCoinPrev, delegateOutputExist, m_chain, m_blockman, pindex->pprev))
         state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "block-reward-invalid", "ConnectBlock(): Reward check failed");
 
     if (control) {

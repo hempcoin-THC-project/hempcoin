@@ -206,6 +206,33 @@ struct Params {
     /** Coinbase transaction outputs can only be spent after this number of new blocks (network rule) */
     int nCoinbaseMaturity;
     int nRBTCoinbaseMaturity;
+
+    /** HempCoin (THC) rules. Disabled when fThcRules is false, so other networks keep Qtum behavior. */
+    bool fThcRules{false};
+    /** Heights 1..nThcSnapshotLastBlock carry the migrated balances from the old THC chain.
+     *  Each of those blocks holds only a coinbase whose txid must equal vThcSnapshotCoinbase[height-1]. */
+    int nThcSnapshotLastBlock{0};
+    std::vector<uint256> vThcSnapshotCoinbase;
+    /** First block that pays staking rewards (after the zero reward bootstrap blocks). */
+    int nThcRewardStart{0};
+    /** Base reward per block, before halvings. */
+    int64_t nThcBaseReward{0};
+    /** Number of blocks between halvings of every reward amount. */
+    int nThcHalvingInterval{0};
+    /** Lucky blocks: 1 in N pays base * multiplier. */
+    int nThcLuckyOdds{0};
+    int nThcLuckyMultiplier{0};
+    /** Wildcard blocks: 1 in N pays base + bonus. */
+    int nThcWildOdds{0};
+    int64_t nThcWildBonus{0};
+    /** Mega blocks: 1 in N pays base + bonus. */
+    int nThcMegaOdds{0};
+    int64_t nThcMegaBonus{0};
+    /** How far back the block hash used to pick jackpots is taken from. */
+    int nThcJackpotLookback{100};
+    /** Hard supply cap, used by the supply audit RPC and tests. */
+    int64_t nThcMaxSupply{0};
+
     int64_t StakeTimestampMask(int height) const
     {
         return height < nReduceBlocktimeHeight ? nStakeTimestampMask : nRBTStakeTimestampMask;

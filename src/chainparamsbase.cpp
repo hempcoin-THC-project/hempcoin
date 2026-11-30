@@ -41,7 +41,7 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const ChainType chain)
 {
     switch (chain) {
     case ChainType::MAIN:
-        return std::make_unique<CBaseChainParams>("", 3889);
+        return std::make_unique<CBaseChainParams>("", 36778); // THC
     case ChainType::TESTNET:
         return std::make_unique<CBaseChainParams>("testnet3", 13889);
     case ChainType::TESTNET4:
