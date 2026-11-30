@@ -3000,7 +3000,7 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
         if (!block.IsProofOfWork() || block.vtx.size() != 1)
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-thc-snapshot-block", "CheckReward(): snapshot block must hold only its coinbase");
         if ((size_t)nHeight > consensusParams.vThcSnapshotCoinbase.size() ||
-            block.vtx[0]->GetHash() != consensusParams.vThcSnapshotCoinbase[nHeight - 1])
+            block.vtx[0]->GetHash().ToUint256() != consensusParams.vThcSnapshotCoinbase[nHeight - 1])
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-thc-snapshot-coinbase", "CheckReward(): snapshot coinbase does not match the committed migration data");
         return true;
     }

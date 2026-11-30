@@ -1,4 +1,5 @@
         // HempCoin (THC) genesis. Included inside CMainParams().
+#define THC_GENESIS_NONCE 19433
 #include "thc_snapshot.h"
 #ifndef THC_PUBKEY_PREFIX
 #define THC_PUBKEY_PREFIX 65 // 65 and 66 both give T addresses; set from an original 2014 address before launch
@@ -14,4 +15,6 @@
                 std::exit(0);
             }
             consensus.hashGenesisBlock = genesis.GetHash();
+            assert(consensus.hashGenesisBlock == uint256{"0000d95e460921b54e951618da2c37700c5799f120c725c98a3cfbe7a9711999"});
+            assert(genesis.hashMerkleRoot == uint256{"eff6000d160af9cbf0732fb15ef43706c8793eed64a55f07ad9fd7b3c95275ce"});
         }

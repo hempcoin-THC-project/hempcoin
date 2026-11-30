@@ -195,6 +195,8 @@ public:
         // proof of work blocks until the snapshot coins mature, then proof of stake only.
         consensus.fThcRules = true;
         consensus.nThcSnapshotLastBlock = THC_SNAPSHOT_LAST_BLOCK;
+        // Offline staking contract deploys in the first block after the snapshot blocks.
+        consensus.nOfflineStakeHeight = consensus.nThcSnapshotLastBlock + 1;
         consensus.vThcSnapshotCoinbase = THC_SNAPSHOT_COINBASES;
         consensus.nLastPOWBlock = consensus.nThcSnapshotLastBlock + consensus.nRBTCoinbaseMaturity;
         consensus.nLastBigReward = consensus.nLastPOWBlock;

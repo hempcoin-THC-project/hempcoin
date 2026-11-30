@@ -391,6 +391,44 @@ static RPCHelpMan getblockcount()
     };
 }
 
+static RPCHelpMan getthcblockinfo()
+{
+    return RPCHelpMan{
+        "getthcblockinfo",
+        "HempCoin: returns the reward type (normal, lucky, wildcard, mega) and the reward for a block height.\n"
+        "Works for any height up to one past the tip, so explorers can show upcoming jackpots.\n",
+        {
+            {"height", RPCArg::Type::NUM, RPCArg::Optional::NO, "The block height"},
+        },
+        RPCResult{
+            RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::NUM, "height", "The block height"},
+                {RPCResult::Type::STR, "kind", "normal, lucky, wildcard or mega"},
+                {RPCResult::Type::STR_AMOUNT, "reward", "Block reward before fees"},
+                {RPCResult::Type::STR, "phase", "snapshot, bootstrap or staking"},
+            }},
+        RPCExamples{HelpExampleCli("getthcblockinfo", "500000")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    ChainstateManager& chainman = EnsureAnyChainman(request.context);
+    const Consensus::Params& p = chainman.GetConsensus();
+    const int height = request.params[0].getInt<int>();
+    LOCK(cs_main);
+    const CChain& chain = chainman.ActiveChain();
+    if (height < 1 || height > chain.Height() + 1) throw JSONRPCError(RPC_INVALID_PARAMETER, "Height out of range");
+    const CBlockIndex* prev = chain[height - 1];
+    const ThcBlockKind kind = GetThcBlockKind(prev, p);
+    UniValue ret(UniValue::VOBJ);
+    ret.pushKV("height", height);
+    ret.pushKV("kind", kind == ThcBlockKind::MEGA ? "mega" : kind == ThcBlockKind::WILD ? "wildcard" : kind == ThcBlockKind::LUCKY ? "lucky" : "normal");
+    ret.pushKV("reward", ValueFromAmount(GetBlockSubsidy(prev, p)));
+    ret.pushKV("phase", height <= p.nThcSnapshotLastBlock ? "snapshot" : height < p.nThcRewardStart ? "bootstrap" : "staking");
+    return ret;
+},
+    };
+}
+
 static RPCHelpMan getbestblockhash()
 {
     return RPCHelpMan{
@@ -4987,6 +5025,7 @@ void RegisterBlockchainRPCCommands(CRPCTable& t)
         {"blockchain", &getblockstats},
         {"blockchain", &getbestblockhash},
         {"blockchain", &getblockcount},
+        {"blockchain", &getthcblockinfo},
         {"blockchain", &getblock},
         {"blockchain", &getblockfrompeer},
         {"blockchain", &getblockhash},
