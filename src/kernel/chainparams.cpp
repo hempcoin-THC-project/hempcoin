@@ -211,6 +211,14 @@ public:
         consensus.nThcMegaBonus = 9000 * COIN;
         consensus.nThcJackpotLookback = 100;
         consensus.nThcMaxSupply = 300000000 * COIN;
+#ifdef THC_TEST_JACKPOTS
+        // Test builds only (defined by the test snapshot header): rewards and jackpots during the
+        // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.
+        consensus.nThcRewardStart = consensus.nThcSnapshotLastBlock + 1;
+        consensus.nThcLuckyOdds = 5;
+        consensus.nThcWildOdds = 20;
+        consensus.nThcMegaOdds = 50;
+#endif
 
         // MPoS is off: the block winner keeps the whole reward, jackpots included.
         consensus.nMPoSRewardRecipients = 10;

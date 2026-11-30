@@ -513,6 +513,48 @@ RPCHelpMan importdescriptors()
     };
 }
 
+RPCHelpMan importoldkey()
+{
+    return RPCHelpMan{
+        "importoldkey",
+        "HempCoin: import a private key exported from the old THC chain (Komodo era or 2014 wallet).\n"
+        "Accepts the WIF exactly as dumpprivkey printed it on the old chain. Your migrated coins appear\n"
+        "at the same key's T address, and the key is set up for staking. Rescans the whole chain.\n",
+        {
+            {"privkey", RPCArg::Type::STR, RPCArg::Optional::NO, "The private key, as exported from the old wallet"},
+            {"label", RPCArg::Type::STR, RPCArg::Default{""}, "Optional label"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR, "address", "The T address that holds this key's coins"},
+            {RPCResult::Type::BOOL, "success", "Whether the import worked"},
+        }},
+        RPCExamples{HelpExampleCli("importoldkey", "\"UwhoBy...\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    const std::string wif = request.params[0].get_str();
+    const std::string label = request.params[1].isNull() ? "" : request.params[1].get_str();
+    CKey key = DecodeSecret(wif);
+    if (!key.IsValid()) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Not a valid old THC private key");
+    const std::string desc = "pkh(" + wif + ")";
+    UniValue item(UniValue::VOBJ);
+    item.pushKV("desc", desc + "#" + GetDescriptorChecksum(desc));
+    item.pushKV("timestamp", 0);
+    item.pushKV("importforstaking", true);
+    if (!label.empty()) item.pushKV("label", label);
+    UniValue reqs(UniValue::VARR); reqs.push_back(item);
+    JSONRPCRequest inner = request;
+    inner.params = UniValue(UniValue::VARR);
+    inner.params.push_back(reqs);
+    UniValue res = importdescriptors().HandleRequest(inner);
+    UniValue ret(UniValue::VOBJ);
+    ret.pushKV("address", EncodeDestination(PKHash(key.GetPubKey())));
+    ret.pushKV("success", res.isArray() && res.size() > 0 && res[0]["success"].get_bool());
+    if (res.isArray() && res.size() > 0 && res[0].exists("error")) ret.pushKV("error", res[0]["error"]);
+    return ret;
+},
+    };
+}
+
 RPCHelpMan listdescriptors()
 {
     return RPCHelpMan{
