@@ -82,6 +82,10 @@ typedef enum ScriptError_t
     SCRIPT_ERR_OP_CODESEPARATOR,
     SCRIPT_ERR_SIG_FINDANDDELETE,
 
+    /* THC quantum vault */
+    SCRIPT_ERR_QUANTUM_WITNESS,
+    SCRIPT_ERR_QUANTUM_SIG,
+
     SCRIPT_ERR_ERROR_COUNT
 } ScriptError;
 

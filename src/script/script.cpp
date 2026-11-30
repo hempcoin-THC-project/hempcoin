@@ -227,6 +227,16 @@ bool CScript::IsPayToAnchor(int version, const std::vector<unsigned char>& progr
         program[1] == 0x73;
 }
 
+bool CScript::IsPayToQuantumVault() const
+{
+    return (this->size() == 34 && (*this)[0] == OP_2 && (*this)[1] == 0x20);
+}
+
+bool CScript::IsPayToQuantumVault(int version, const std::vector<unsigned char>& program)
+{
+    return version == 2 && program.size() == 32;
+}
+
 bool CScript::IsPayToScriptHash() const
 {
     // Extra-fast test for pay-to-script-hash CScripts:

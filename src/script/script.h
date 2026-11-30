@@ -619,6 +619,9 @@ public:
     static bool IsPayToAnchor(int version, const std::vector<unsigned char>& program);
 
     bool IsPayToScriptHash() const;
+    /** THC quantum vault: OP_2 <32 byte SHA256 of an ML-DSA-44 public key> */
+    bool IsPayToQuantumVault() const;
+    static bool IsPayToQuantumVault(int version, const std::vector<unsigned char>& program);
     ///////////////////////////////////////////////// // qtum
     bool IsPayToPubkey() const;
     bool IsPayToPubkeyHash() const;

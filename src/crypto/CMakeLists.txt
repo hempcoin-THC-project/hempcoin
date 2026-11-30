@@ -2,8 +2,25 @@
 # Distributed under the MIT software license, see the accompanying
 # file COPYING or https://opensource.org/license/mit/.
 
+# THC: ML-DSA-44 (FIPS 204) post quantum signatures, PQClean public domain code.
+enable_language(C)
+add_library(thc_mldsa44 STATIC EXCLUDE_FROM_ALL
+  mldsa44/fips202.c
+  mldsa44/ntt.c
+  mldsa44/packing.c
+  mldsa44/poly.c
+  mldsa44/polyvec.c
+  mldsa44/reduce.c
+  mldsa44/rounding.c
+  mldsa44/sign.c
+  mldsa44/symmetric-shake.c
+)
+set_target_properties(thc_mldsa44 PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+target_compile_options(thc_mldsa44 PRIVATE -O2)
+
 add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
   aes.cpp
+  mldsa.cpp
   chacha20.cpp
   chacha20poly1305.cpp
   hex_base.cpp
@@ -25,6 +42,8 @@ add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
 target_link_libraries(bitcoin_crypto
   PRIVATE
     core_interface
+  PUBLIC
+    thc_mldsa44
 )
 
 if(HAVE_SSE41)

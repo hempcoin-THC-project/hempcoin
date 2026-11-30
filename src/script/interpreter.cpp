@@ -5,6 +5,8 @@
 
 #include <script/interpreter.h>
 
+#include <crypto/mldsa.h>
+
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
@@ -1839,6 +1841,15 @@ bool GenericTransactionSignatureChecker<T>::CheckECDSASignature(const std::vecto
 }
 
 template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckQuantumSignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode) const
+{
+    if (amount < 0) return HandleMissingData(m_mdb);
+    // Same commitment as a SegWit v0 SIGHASH_ALL signature: every input, every output, this input's amount.
+    const uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, SIGHASH_ALL, amount, SigVersion::WITNESS_V0, this->txdata, &m_sighash_cache);
+    return mldsa44::Verify(sig, sighash, pubkey);
+}
+
+template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey_in, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
 {
     assert(sigversion == SigVersion::TAPROOT || sigversion == SigVersion::TAPSCRIPT);
@@ -2144,6 +2155,22 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             }
             return set_success(serror);
         }
+    } else if (!is_p2sh && CScript::IsPayToQuantumVault(witversion, program)) {
+        // THC quantum vault. Witness: <ML-DSA-44 signature> <ML-DSA-44 public key>.
+        // Always enforced from genesis, so there is no flag and no anyone can spend window.
+        if (stack.size() != 2 || stack[0].size() != mldsa44::SIG_SIZE || stack[1].size() != mldsa44::PUBKEY_SIZE) {
+            return set_error(serror, SCRIPT_ERR_QUANTUM_WITNESS);
+        }
+        uint256 hash;
+        CSHA256().Write(stack[1].data(), stack[1].size()).Finalize(hash.begin());
+        if (memcmp(hash.begin(), program.data(), WITNESS_V2_QUANTUM_SIZE) != 0) {
+            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        }
+        const CScript script_code = CScript() << OP_2 << program;
+        if (!checker.CheckQuantumSignature(stack[0], stack[1], script_code)) {
+            return set_error(serror, SCRIPT_ERR_QUANTUM_SIG);
+        }
+        return set_success(serror);
     } else if (!is_p2sh && CScript::IsPayToAnchor(witversion, program)) {
         return true;
     } else {
