@@ -174,18 +174,18 @@ QString StyleSheet::getCurrentTheme()
 
 QStringList StyleSheet::getSupportedThemes()
 {
-    return QStringList() << "theme3" << "theme2" << "theme1";
+    return QStringList() << "theme4" << "theme3" << "theme2" << "theme1";
 }
 
 QStringList StyleSheet::getSupportedThemesNames()
 {
-    return QStringList() << "Light blue theme" << "Dark blue theme" << "Dark theme";
+    return QStringList() << "HempCoin theme" << "Light blue theme" << "Dark blue theme" << "Dark theme";
 }
 
 
 QString StyleSheet::getDefaultTheme()
 {
-    return "theme3";
+    return "theme4";
 }
 
 bool StyleSheet::setTheme(const QString &theme)

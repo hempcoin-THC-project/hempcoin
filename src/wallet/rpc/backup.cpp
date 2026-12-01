@@ -22,7 +22,10 @@
 #include <wallet/rpc/util.h>
 #include <wallet/wallet.h>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
+#include <set>
 #include <fstream>
 #include <tuple>
 #include <string>
@@ -550,6 +553,67 @@ RPCHelpMan importoldkey()
     ret.pushKV("address", EncodeDestination(PKHash(key.GetPubKey())));
     ret.pushKV("success", res.isArray() && res.size() > 0 && res[0]["success"].get_bool());
     if (res.isArray() && res.size() > 0 && res[0].exists("error")) ret.pushKV("error", res[0]["error"]);
+    return ret;
+},
+    };
+}
+
+RPCHelpMan importoldkeys()
+{
+    return RPCHelpMan{
+        "importoldkeys",
+        "HempCoin: import many private keys from the old THC chain in one go, with a single rescan.\n"
+        "Each key is set up for staking. Keys already in the wallet are skipped.\n",
+        {
+            {"privkeys", RPCArg::Type::ARR, RPCArg::Optional::NO, "Private keys exactly as the old wallet exported them",
+                {{"privkey", RPCArg::Type::STR, RPCArg::Optional::OMITTED, ""}}},
+            {"label", RPCArg::Type::STR, RPCArg::Default{""}, "Optional label for all of them"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::NUM, "imported", "Keys imported"},
+            {RPCResult::Type::NUM, "invalid", "Entries that were not valid keys"},
+            {RPCResult::Type::NUM, "failed", "Keys the wallet refused"},
+            {RPCResult::Type::ARR, "addresses", "T addresses of the imported keys", {{RPCResult::Type::STR, "", ""}}},
+        }},
+        RPCExamples{HelpExampleCli("importoldkeys", "'[\"Uwho...\",\"Uxyz...\"]'")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    const UniValue& keys = request.params[0].get_array();
+    const std::string label = request.params[1].isNull() ? "" : request.params[1].get_str();
+    UniValue reqs(UniValue::VARR);
+    UniValue addrs(UniValue::VARR);
+    int invalid = 0;
+    std::set<std::string> seen;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        std::string wif = keys[i].get_str();
+        wif.erase(std::remove_if(wif.begin(), wif.end(), [](unsigned char c) { return std::isspace(c); }), wif.end());
+        if (wif.empty() || !seen.insert(wif).second) continue;
+        CKey key = DecodeSecret(wif);
+        if (!key.IsValid()) { ++invalid; continue; }
+        const std::string desc = "pkh(" + wif + ")";
+        UniValue item(UniValue::VOBJ);
+        item.pushKV("desc", desc + "#" + GetDescriptorChecksum(desc));
+        item.pushKV("timestamp", 0);
+        item.pushKV("importforstaking", true);
+        if (!label.empty()) item.pushKV("label", label);
+        reqs.push_back(item);
+        addrs.push_back(EncodeDestination(PKHash(key.GetPubKey())));
+    }
+    int imported = 0, failed = 0;
+    if (!reqs.empty()) {
+        JSONRPCRequest inner = request;
+        inner.params = UniValue(UniValue::VARR);
+        inner.params.push_back(reqs);
+        UniValue res = importdescriptors().HandleRequest(inner);
+        for (size_t i = 0; i < res.size(); ++i) {
+            if (res[i]["success"].get_bool()) ++imported; else ++failed;
+        }
+    }
+    UniValue ret(UniValue::VOBJ);
+    ret.pushKV("imported", imported);
+    ret.pushKV("invalid", invalid);
+    ret.pushKV("failed", failed);
+    ret.pushKV("addresses", addrs);
     return ret;
 },
     };

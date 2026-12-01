@@ -173,6 +173,7 @@ private:
     QAction* callContractAction = nullptr;
     QAction* QRCTokenAction = nullptr;
     QAction* stakeAction = nullptr;
+    QAction* thcToolsAction = nullptr;
     QAction* sendTokenAction = nullptr;
     QAction* receiveTokenAction = nullptr;
     QAction* addTokenAction = nullptr;
@@ -330,6 +331,8 @@ public Q_SLOTS:
     void gotoTokenPage();
     /** Switch to stake page */
     void gotoStakePage();
+    /** Switch to HempCoin tools page */
+    void gotoThcToolsPage();
     /** Switch to delegation page */
     void gotoDelegationPage();
     /** Switch to super staker page */

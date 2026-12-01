@@ -1,0 +1,26 @@
+/*--------------------------------------------
+Button White CSS
+--------------------------------------------*/
+QPushButton {
+    color: #397e42; 
+    background: #ffffff;
+    border-bottom: 1px solid #a9ccae;
+    border-radius: 12px;
+    padding: 6px;
+}
+QPushButton:hover{
+    border: 1px solid #c1dac4;
+    color: #397e42;
+    padding-top: 5px;
+}
+QPushButton:pressed {
+    background: #adceb1;
+    border: none;
+    color: #ffffff;
+}
+QPushButton:disabled {
+    background: #f5f9f6;
+    border: 1px solid #c1dac4;
+    color: #a1c6a6;
+    padding-top: 5px;
+}

@@ -1,0 +1,23 @@
+/*--------------------------------------------
+Button Transparent bordered CSS
+--------------------------------------------*/
+QPushButton {
+    color: white; 
+    background-color: transparent;
+    border: 1px solid #34743d;
+    border-radius: 12px;
+    min-width: 5em;
+    padding: 6px;
+    margin: 0px;
+}
+QPushButton:hover{
+    border: 1px solid #4eae5b;
+}
+QPushButton:pressed {
+    border: 1px solid #42944d;
+    color: rgba(255, 255, 255, 80%);
+}
+QPushButton::disabled {
+    color: rgba(255, 255, 255, 40%);
+    border-color: rgba(57, 126, 66, 60%);
+}

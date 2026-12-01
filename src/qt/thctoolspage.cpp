@@ -1,0 +1,720 @@
+// Copyright (c) 2026 The HempCoin developers
+// Distributed under the MIT software license.
+
+#include <qt/thctoolspage.h>
+
+#include <interfaces/node.h>
+#include <qt/clientmodel.h>
+#include <qt/guiutil.h>
+#include <qt/platformstyle.h>
+#include <qt/walletmodel.h>
+#include <univalue.h>
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+#include <cmath>
+
+namespace {
+const QString EXPLORER = QStringLiteral("https://explorer.hempcoin.org");
+const QString WEBSITE = QStringLiteral("https://hempcoin.org");
+constexpr int REWARD_START = 730;
+constexpr int HALVING = 7884000;
+
+// Brand palette, matching hempcoin.org
+const QString C_BG = "#060e07", C_CARD = "#0c1e0e", C_BORDER = "#1f4a26", C_G300 = "#6cc478", C_G500 = "#2d8a3a",
+              C_GOLD = "#c9a84c", C_GOLD2 = "#f0d080", C_TXT = "#e2f0e4", C_MUTED = "#7aaa82";
+
+QString pageStyle()
+{
+    return QString(R"(
+#thcTools { background: %1; }
+#thcTools QLabel { color: %7; font-family: "DM Sans"; }
+#thcTools QLabel#thcHeader { font-family: "Syne"; font-weight: 800; font-size: 36px; color: white; }
+#thcTools QLabel#thcHeader2 { font-family: "Syne"; font-weight: 800; font-size: 36px; color: %4; }
+#thcTools QLabel#thcTagline { color: %8; font-size: 14px; }
+#thcTools QFrame#thcCard { background: %2; border: 1px solid %3; border-radius: 16px; }
+#thcTools QFrame#thcCardGold { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1d2a10, stop:1 %2); border: 1px solid %9; border-radius: 16px; }
+#thcTools QLabel#thcCardTitle { color: %8; font-size: 12px; font-weight: 600; letter-spacing: 2px; }
+#thcTools QLabel#thcCardValue { font-family: "DM Sans"; font-weight: 600; font-size: 32px; color: white; }
+#thcTools QLabel#thcCardValueGold { font-family: "DM Sans"; font-weight: 600; font-size: 32px; color: %6; }
+#thcTools QLabel#thcCardSub { color: %8; font-size: 13px; }
+#thcTools QLabel#thcSection { font-family: "Syne"; font-weight: 800; font-size: 13px; color: %4; letter-spacing: 3px; }
+#thcTools QPushButton#thcTile { background: %2; border: 1px solid %3; border-radius: 14px; padding: 18px; text-align: left; color: %7; }
+#thcTools QPushButton#thcTile:hover { background: #12301a; border: 1px solid %4; }
+#thcTools QPushButton#thcTile:pressed { background: %5; }
+)").arg(C_BG, C_CARD, C_BORDER, C_G300, C_G500, C_GOLD2, C_TXT, C_MUTED, C_GOLD);
+}
+
+QString dialogStyle()
+{
+    return QString(R"(
+QDialog { background: %1; }
+QLabel { color: %6; font-family: "DM Sans"; font-size: 14px; }
+QLabel#dlgTitle { font-family: "Syne"; font-weight: 800; font-size: 24px; color: white; }
+QLabel#dlgBig { font-family: "DM Sans"; font-weight: 600; font-size: 28px; color: %5; }
+QLabel#dlgMono { font-family: monospace; font-size: 14px; color: white; background: %2; border: 1px solid %3; border-radius: 8px; padding: 10px; }
+QLabel#dlgWarn { color: #ffe6a8; background: #2a2410; border: 1px solid %7; border-radius: 8px; padding: 10px; }
+QLineEdit, QPlainTextEdit { background: %2; color: white; border: 1px solid %3; border-radius: 8px; padding: 8px; font-size: 14px; }
+QPushButton { background: %4; color: white; border: 0; border-radius: 8px; padding: 10px 18px; font-weight: 600; font-size: 14px; }
+QPushButton:hover { background: #3daa4a; }
+QPushButton:disabled { background: #23402a; color: #6f8a73; }
+QPushButton#ghost { background: transparent; border: 1px solid %3; }
+QTabWidget::pane { border: 1px solid %3; border-radius: 8px; }
+QTabBar::tab { background: %2; color: %8; padding: 10px 18px; border-top-left-radius: 8px; border-top-right-radius: 8px; }
+QTabBar::tab:selected { background: %4; color: white; }
+QTableWidget { background: %2; color: white; gridline-color: %3; border: 1px solid %3; }
+QHeaderView::section { background: %1; color: %8; border: 0; padding: 6px; }
+QCheckBox { color: %6; }
+)").arg(C_BG, C_CARD, C_BORDER, C_G500, C_GOLD2, C_TXT, C_GOLD, C_MUTED);
+}
+
+QString fmtThc(double v, int decimals = 2)
+{
+    return QLocale(QLocale::English).toString(v, 'f', decimals);
+}
+
+double sumNumbers(const UniValue& obj)
+{
+    double t = 0;
+    if (!obj.isObject()) return 0;
+    for (const std::string& k : obj.getKeys()) {
+        const UniValue& v = obj[k];
+        if (v.isNum()) t += v.get_real();
+    }
+    return t;
+}
+
+QDialog* makeDialog(QWidget* parent, const QString& title, QVBoxLayout** body)
+{
+    auto* d = new QDialog(parent);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->setWindowTitle(title);
+    d->setStyleSheet(dialogStyle());
+    d->setMinimumWidth(620);
+    auto* v = new QVBoxLayout(d);
+    v->setContentsMargins(26, 22, 26, 22);
+    v->setSpacing(12);
+    auto* t = new QLabel(title);
+    t->setObjectName("dlgTitle");
+    v->addWidget(t);
+    *body = v;
+    return d;
+}
+
+QLabel* wrapLabel(const QString& text, const QString& name = QString())
+{
+    auto* l = new QLabel(text);
+    l->setWordWrap(true);
+    l->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    if (!name.isEmpty()) l->setObjectName(name);
+    return l;
+}
+} // namespace
+
+ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) : QWidget(parent)
+{
+    setObjectName("thcTools");
+    setAttribute(Qt::WA_StyledBackground, true);
+    setStyleSheet(pageStyle());
+
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }");
+    outer->addWidget(scroll);
+
+    auto* content = new QWidget;
+    content->setObjectName("thcTools");
+    content->setAttribute(Qt::WA_StyledBackground, true);
+    scroll->setWidget(content);
+    auto* v = new QVBoxLayout(content);
+    v->setContentsMargins(32, 26, 32, 32);
+    v->setSpacing(18);
+
+    // Header
+    auto* head = new QHBoxLayout;
+    auto* h1 = new QLabel("THC ");
+    h1->setObjectName("thcHeader");
+    auto* h2 = new QLabel("Tools");
+    h2->setObjectName("thcHeader2");
+    head->addWidget(h1);
+    head->addWidget(h2);
+    head->addStretch();
+    auto* tag = new QLabel("Since 2013 · Post quantum vaults · Jackpot staking");
+    tag->setObjectName("thcTagline");
+    head->addWidget(tag, 0, Qt::AlignBottom);
+    v->addLayout(head);
+
+    // Stat cards
+    auto* stats = new QGridLayout;
+    stats->setSpacing(14);
+    stats->addWidget(statCard("YOUR THC", &balanceValue, &balanceSub, "gold"), 0, 0);
+    stats->addWidget(statCard("STAKING", &stakeValue, &stakeSub, ""), 0, 1);
+    stats->addWidget(statCard("NETWORK", &heightValue, &heightSub, ""), 0, 2);
+    stats->addWidget(statCard("QUANTUM VAULTS", &vaultValue, &vaultSub, ""), 0, 3);
+    v->addLayout(stats);
+
+    auto* sec1 = new QLabel("EVERYDAY");
+    sec1->setObjectName("thcSection");
+    v->addWidget(sec1);
+    auto* g1 = new QGridLayout;
+    g1->setSpacing(14);
+    addTileSignal(g1, 0, "Send", "Send THC to any T or thc1 address.", &ThcToolsPage::gotoSend);
+    addTileSignal(g1, 1, "Receive", "Show your address and QR code.", &ThcToolsPage::gotoReceive);
+    addTile(g1, 2, "My Staking", "Weight, status and how soon you can expect a reward.", SLOT(myStaking()));
+    addTile(g1, 3, "Jackpots", "Lucky, wildcard and mega blocks, and the latest winners.", SLOT(jackpots()));
+    v->addLayout(g1);
+
+    auto* sec2 = new QLabel("HEMPCOIN SPECIALS");
+    sec2->setObjectName("thcSection");
+    v->addWidget(sec2);
+    auto* g2 = new QGridLayout;
+    g2->setSpacing(14);
+    addTile(g2, 0, "Import Old Keys", "Paste keys from your Komodo era THC wallet. Your coins appear, ready to stake.", SLOT(importOldKeys()));
+    addTile(g2, 1, "Quantum Vault", "Create a post quantum vault, move coins in, check it or sweep it out.", SLOT(quantumVault()));
+    addTile(g2, 2, "Network Vote", "See open votes on network settings and cast yours.", SLOT(networkVote()));
+    addTile(g2, 3, "Explorer", "Blocks, jackpots, wake ups and your address on the web.", nullptr);
+    v->addLayout(g2);
+
+    auto* sec3 = new QLabel("SAFETY");
+    sec3->setObjectName("thcSection");
+    v->addWidget(sec3);
+    auto* g3 = new QGridLayout;
+    g3->setSpacing(14);
+    addTileSignal(g3, 0, "Backup Wallet", "Save a copy of your wallet file somewhere safe.", &ThcToolsPage::backupWallet);
+    addTileSignal(g3, 1, "Encrypt Wallet", "Lock your wallet with a password.", &ThcToolsPage::encryptWallet);
+    addTileSignal(g3, 2, "Sign Message", "Prove you own an address.", &ThcToolsPage::signMessage);
+    addTileSignal(g3, 3, "Verify Message", "Check someone else's signed message.", &ThcToolsPage::verifyMessage);
+    v->addLayout(g3);
+
+    auto* sec4 = new QLabel("COMMUNITY");
+    sec4->setObjectName("thcSection");
+    v->addWidget(sec4);
+    auto* g4 = new QGridLayout;
+    g4->setSpacing(14);
+    auto addLink = [&](int i, const QString& t, const QString& d, const QString& url) {
+        addTile(g4, i, t, d, nullptr);
+        auto* b = qobject_cast<QPushButton*>(g4->itemAtPosition(i / 4, i % 4)->widget());
+        connect(b, &QPushButton::clicked, this, [this, url] { openUrl(url); });
+    };
+    addLink(0, "Website", "News, the plan and the free tools.", WEBSITE);
+    addLink(1, "Share an Idea", "Tell Tim what THC should do next.", WEBSITE + "/#say");
+    addLink(2, "Key Finder", "Pull keys out of an old wallet.dat, offline.", WEBSITE + "/tools.html#keys");
+    addLink(3, "Verify Genesis", "Rebuild every launch balance yourself.", WEBSITE + "/tools.html#verify");
+    v->addLayout(g4);
+
+    // Explorer tile in section 2 opens the explorer
+    if (auto* b = qobject_cast<QPushButton*>(g2->itemAtPosition(0, 3)->widget())) {
+        connect(b, &QPushButton::clicked, this, [this] { openUrl(EXPLORER); });
+    }
+
+    auto* foot = new QLabel("No vote, key or person can ever raise the 300M cap.");
+    foot->setObjectName("thcTagline");
+    foot->setAlignment(Qt::AlignCenter);
+    v->addSpacing(8);
+    v->addWidget(foot);
+    v->addStretch();
+
+    timer = new QTimer(this);
+    connect(timer, &QTimer::timeout, this, &ThcToolsPage::refresh);
+    timer->start(15000);
+}
+
+QWidget* ThcToolsPage::statCard(const QString& title, QLabel** value, QLabel** sub, const QString& accent)
+{
+    auto* f = new QFrame;
+    f->setObjectName(accent == "gold" ? "thcCardGold" : "thcCard");
+    f->setMinimumHeight(128);
+    auto* l = new QVBoxLayout(f);
+    l->setContentsMargins(20, 16, 20, 16);
+    auto* t = new QLabel(title);
+    t->setObjectName("thcCardTitle");
+    *value = new QLabel("...");
+    (*value)->setObjectName(accent == "gold" ? "thcCardValueGold" : "thcCardValue");
+    *sub = new QLabel("");
+    (*sub)->setObjectName("thcCardSub");
+    (*sub)->setWordWrap(true);
+    l->addWidget(t);
+    l->addWidget(*value);
+    l->addWidget(*sub);
+    l->addStretch();
+    return f;
+}
+
+void ThcToolsPage::addTile(QGridLayout* grid, int index, const QString& title, const QString& text, const char* slot)
+{
+    auto* b = new QPushButton;
+    b->setObjectName("thcTile");
+    b->setCursor(Qt::PointingHandCursor);
+    b->setMinimumHeight(112);
+    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* l = new QVBoxLayout(b);
+    l->setContentsMargins(18, 14, 18, 14);
+    auto* t = new QLabel(title);
+    t->setStyleSheet(QString("font-family: 'Syne'; font-weight: 800; font-size: 18px; color: %1; background: transparent;").arg(C_G300));
+    t->setAttribute(Qt::WA_TransparentForMouseEvents);
+    auto* d = new QLabel(text);
+    d->setWordWrap(true);
+    d->setStyleSheet(QString("font-size: 13px; color: %1; background: transparent;").arg(C_MUTED));
+    d->setAttribute(Qt::WA_TransparentForMouseEvents);
+    l->addWidget(t);
+    l->addWidget(d);
+    l->addStretch();
+    grid->addWidget(b, index / 4, index % 4);
+    if (slot) connect(b, SIGNAL(clicked()), this, slot);
+}
+
+void ThcToolsPage::addTileSignal(QGridLayout* grid, int index, const QString& title, const QString& text, void (ThcToolsPage::*sig)())
+{
+    addTile(grid, index, title, text, nullptr);
+    auto* b = qobject_cast<QPushButton*>(grid->itemAtPosition(index / 4, index % 4)->widget());
+    connect(b, &QPushButton::clicked, this, sig);
+}
+
+void ThcToolsPage::setWalletModel(WalletModel* model)
+{
+    walletModel = model;
+    refresh();
+}
+
+void ThcToolsPage::setClientModel(ClientModel* model)
+{
+    clientModel = model;
+    refresh();
+}
+
+UniValue ThcToolsPage::rpc(const std::string& method, const UniValue& params, bool wallet)
+{
+    interfaces::Node* node = walletModel ? &walletModel->node() : clientModel ? &clientModel->node() : nullptr;
+    if (!node) throw std::runtime_error("Wallet is still loading");
+    std::string uri;
+    if (wallet && walletModel) {
+        QByteArray enc = QUrl::toPercentEncoding(walletModel->getWalletName());
+        uri = "/wallet/" + std::string(enc.constData(), enc.length());
+    }
+    return node->executeRpc(method, params, uri);
+}
+
+QString ThcToolsPage::rpcError(const std::exception_ptr& e) const
+{
+    try {
+        std::rethrow_exception(e);
+    } catch (const UniValue& obj) {
+        const UniValue& m = obj.find_value("message");
+        return m.isStr() ? QString::fromStdString(m.get_str()) : QString::fromStdString(obj.write());
+    } catch (const std::exception& ex) {
+        return QString::fromStdString(ex.what());
+    } catch (...) {
+        return tr("Unknown error");
+    }
+}
+
+void ThcToolsPage::refresh()
+{
+    if (!isVisible() && walletModel) {
+        // Still refresh once so the page is ready, but avoid work while hidden.
+    }
+    try {
+        UniValue b = rpc("getbalances", UniValue(UniValue::VARR));
+        double total = sumNumbers(b["mine"]);
+        balanceValue->setText(fmtThc(total));
+        balanceValue->setToolTip(QLocale(QLocale::English).toString(total, 'f', 8) + " THC");
+        double imm = b["mine"]["immature"].isNum() ? b["mine"]["immature"].get_real() : 0;
+        balanceSub->setText(imm > 0 ? tr("%1 THC maturing from staking").arg(fmtThc(imm)) : tr("THC in this wallet"));
+    } catch (...) {
+        balanceValue->setText("--");
+        balanceSub->setText(tr("Open or create a wallet"));
+    }
+    try {
+        UniValue s = rpc("getstakinginfo", UniValue(UniValue::VARR));
+        const bool on = s["staking"].isBool() && s["staking"].get_bool();
+        stakeValue->setText(on ? "ON" : "OFF");
+        stakeValue->setStyleSheet(QString("color: %1;").arg(on ? C_G300 : "#e0a050"));
+        double w = s["weight"].isNum() ? s["weight"].get_real() / 1e8 : 0;
+        qint64 et = s["expectedtime"].isNum() ? s["expectedtime"].getInt<int64_t>() : 0;
+        QString when = et <= 0 ? (on ? tr("calculating") : tr("not staking yet")) : et < 3600 ? tr("about %1 min").arg(et / 60 + 1) : et < 172800 ? tr("about %1 hours").arg(et / 3600) : tr("about %1 days").arg(et / 86400);
+        stakeSub->setText(tr("Weight %1 THC · next reward %2").arg(fmtThc(w, 0), when));
+    } catch (...) {
+        stakeValue->setText("--");
+        stakeSub->setText(tr("Staking info unavailable"));
+    }
+    try {
+        int h = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
+        heightValue->setText(QLocale(QLocale::English).toString(h));
+        if (h < REWARD_START) {
+            heightSub->setText(tr("Staking rewards start at block %1").arg(REWARD_START));
+        } else {
+            int left = HALVING - ((h - REWARD_START) % HALVING);
+            heightSub->setText(tr("Block height · next halving in %1 blocks").arg(QLocale(QLocale::English).toString(left)));
+        }
+    } catch (...) {
+        heightValue->setText("--");
+    }
+    vaultValue->setText(tr("Ready"));
+    vaultSub->setText(tr("NIST FIPS 204 signatures, enforced from block 0"));
+}
+
+void ThcToolsPage::openUrl(const QString& url)
+{
+    QDesktopServices::openUrl(QUrl(url));
+}
+
+void ThcToolsPage::importOldKeys()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Import Old Keys"), &v);
+    v->addWidget(wrapLabel(tr("Paste the private keys from your Komodo era THC wallet, one per line. "
+                              "Your coins appear in this wallet and are ready to stake. One rescan covers them all, "
+                              "so a long list can take a few minutes.")));
+    v->addWidget(wrapLabel(tr("Only have an old wallet.dat? Use the free Key Finder at hempcoin.org to pull the keys out offline, then paste them here."), "dlgWarn"));
+    auto* keys = new QPlainTextEdit;
+    keys->setPlaceholderText("Uw1...\nUx2...");
+    keys->setMinimumHeight(170);
+    v->addWidget(keys);
+    auto* label = new QLineEdit;
+    label->setPlaceholderText(tr("Label (optional), for example: Old staking wallet"));
+    v->addWidget(label);
+    auto* status = wrapLabel("");
+    v->addWidget(status);
+    auto* row = new QHBoxLayout;
+    auto* finder = new QPushButton(tr("Open Key Finder"));
+    finder->setObjectName("ghost");
+    auto* go = new QPushButton(tr("Import Keys"));
+    row->addWidget(finder);
+    row->addStretch();
+    row->addWidget(go);
+    v->addLayout(row);
+    connect(finder, &QPushButton::clicked, this, [this] { openUrl(WEBSITE + "/tools.html#keys"); });
+    connect(go, &QPushButton::clicked, d, [=, this] {
+        const QStringList parts = keys->toPlainText().split(QRegularExpression("[\\s,;]+"), Qt::SkipEmptyParts);
+        if (parts.isEmpty()) { status->setText(tr("Paste at least one key.")); return; }
+        UniValue arr(UniValue::VARR);
+        for (const QString& p : parts) arr.push_back(p.toStdString());
+        UniValue params(UniValue::VARR);
+        params.push_back(arr);
+        params.push_back(label->text().trimmed().toStdString());
+        go->setEnabled(false);
+        status->setText(tr("Importing %1 keys and scanning the chain. Please wait...").arg(parts.size()));
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        QApplication::processEvents();
+        try {
+            UniValue r = rpc("importoldkeys", params);
+            QApplication::restoreOverrideCursor();
+            keys->clear();
+            const int imported = r["imported"].getInt<int>();
+            status->setText(tr("<b style='color:%1'>Imported %2 keys.</b> %3 not valid, %4 refused. %5")
+                                .arg(imported > 0 ? C_G300 : QString("#e88080")).arg(imported).arg(r["invalid"].getInt<int>()).arg(r["failed"].getInt<int>())
+                                .arg(imported > 0 ? tr("Your balance updates in a moment.") : tr("Check that you pasted private keys, not addresses.")));
+            refresh();
+        } catch (...) {
+            QApplication::restoreOverrideCursor();
+            status->setText(tr("Import failed: %1").arg(rpcError(std::current_exception())));
+        }
+        go->setEnabled(true);
+    });
+    d->show();
+}
+
+void ThcToolsPage::quantumVault()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Quantum Vault"), &v);
+    v->addWidget(wrapLabel(tr("A vault address starts with thc1z. Coins in it can only move with a post quantum "
+                              "signature (NIST FIPS 204), enforced by every node since block 0. The seed is the only key: "
+                              "anyone with it can spend the vault, and losing it loses the coins.")));
+    auto* tabs = new QTabWidget;
+    v->addWidget(tabs);
+
+    // Create
+    auto* create = new QWidget;
+    auto* cv = new QVBoxLayout(create);
+    auto* makeBtn = new QPushButton(tr("Create a New Vault"));
+    cv->addWidget(makeBtn);
+    auto* addr = wrapLabel("", "dlgMono");
+    auto* seedWarn = wrapLabel(tr("Write this seed down on paper and keep it offline. Never share it."), "dlgWarn");
+    auto* seed = wrapLabel("", "dlgMono");
+    auto* saved = new QCheckBox(tr("I wrote my seed down on paper"));
+    auto* amt = new QLineEdit;
+    amt->setPlaceholderText(tr("Amount of THC to move into the vault"));
+    auto* sendBtn = new QPushButton(tr("Move Coins Into Vault"));
+    auto* copyAddr = new QPushButton(tr("Copy Address"));
+    copyAddr->setObjectName("ghost");
+    auto* copySeed = new QPushButton(tr("Copy Seed"));
+    copySeed->setObjectName("ghost");
+    auto* cstatus = wrapLabel("");
+    for (QWidget* w : std::initializer_list<QWidget*>{addr, copyAddr, seedWarn, seed, copySeed, saved, amt, sendBtn}) { cv->addWidget(w); w->setVisible(false); }
+    cv->addWidget(cstatus);
+    cv->addStretch();
+    sendBtn->setEnabled(false);
+    connect(saved, &QCheckBox::toggled, sendBtn, &QPushButton::setEnabled);
+    connect(copyAddr, &QPushButton::clicked, d, [addr] { QApplication::clipboard()->setText(addr->text()); });
+    connect(copySeed, &QPushButton::clicked, d, [seed] { QApplication::clipboard()->setText(seed->text()); });
+    connect(makeBtn, &QPushButton::clicked, d, [=, this] {
+        try {
+            UniValue r = rpc("createquantumvault", UniValue(UniValue::VARR), false);
+            addr->setText(QString::fromStdString(r["address"].get_str()));
+            seed->setText(QString::fromStdString(r["seed"].get_str()));
+            for (QWidget* w : std::initializer_list<QWidget*>{addr, copyAddr, seedWarn, seed, copySeed, saved, amt, sendBtn}) w->setVisible(true);
+            makeBtn->setVisible(false);
+        } catch (...) {
+            cstatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(sendBtn, &QPushButton::clicked, d, [=, this] {
+        bool ok = false;
+        double a = amt->text().trimmed().replace(",", "").toDouble(&ok);
+        if (!ok || a <= 0) { cstatus->setText(tr("Enter an amount.")); return; }
+        if (QMessageBox::question(d, tr("Move coins"), tr("Move %1 THC into the vault?").arg(fmtThc(a, 8))) != QMessageBox::Yes) return;
+        UniValue p(UniValue::VARR);
+        p.push_back(addr->text().toStdString());
+        p.push_back(UniValue(a));
+        try {
+            UniValue r = rpc("sendtoaddress", p);
+            cstatus->setText(tr("<b style='color:%1'>Sent.</b> Transaction %2").arg(C_G300, QString::fromStdString(r.get_str())));
+            refresh();
+        } catch (...) {
+            cstatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    tabs->addTab(create, tr("Create"));
+
+    // Check
+    auto* check = new QWidget;
+    auto* kv = new QVBoxLayout(check);
+    auto* cseed = new QLineEdit;
+    cseed->setEchoMode(QLineEdit::Password);
+    cseed->setPlaceholderText(tr("Vault seed"));
+    auto* checkBtn = new QPushButton(tr("Check Vault Balance"));
+    auto* big = wrapLabel("", "dlgBig");
+    auto* kstatus = wrapLabel("");
+    kv->addWidget(cseed);
+    kv->addWidget(checkBtn);
+    kv->addWidget(big);
+    kv->addWidget(kstatus);
+    kv->addStretch();
+    connect(checkBtn, &QPushButton::clicked, d, [=, this] {
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back(cseed->text().trimmed().toStdString());
+            UniValue r = rpc("createquantumvault", p, false);
+            const std::string a = r["address"].get_str();
+            UniValue scan(UniValue::VARR);
+            scan.push_back("start");
+            UniValue descs(UniValue::VARR);
+            descs.push_back("addr(" + a + ")");
+            scan.push_back(descs);
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            UniValue s = rpc("scantxoutset", scan, false);
+            QApplication::restoreOverrideCursor();
+            big->setText(fmtThc(s["total_amount"].get_real(), 8) + " THC");
+            kstatus->setText(tr("Vault %1").arg(QString::fromStdString(a)));
+        } catch (...) {
+            QApplication::restoreOverrideCursor();
+            kstatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    tabs->addTab(check, tr("Check"));
+
+    // Sweep
+    auto* sweep = new QWidget;
+    auto* sv = new QVBoxLayout(sweep);
+    auto* sseed = new QLineEdit;
+    sseed->setEchoMode(QLineEdit::Password);
+    sseed->setPlaceholderText(tr("Vault seed"));
+    auto* dest = new QLineEdit;
+    dest->setPlaceholderText(tr("Send everything to this address"));
+    auto* mine = new QPushButton(tr("Use an Address From My Wallet"));
+    mine->setObjectName("ghost");
+    auto* sweepBtn = new QPushButton(tr("Move Everything Out"));
+    auto* sstatus = wrapLabel("");
+    sv->addWidget(sseed);
+    sv->addWidget(dest);
+    sv->addWidget(mine);
+    sv->addWidget(sweepBtn);
+    sv->addWidget(sstatus);
+    sv->addStretch();
+    connect(mine, &QPushButton::clicked, d, [=, this] {
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back("Vault sweep");
+            p.push_back("legacy");
+            dest->setText(QString::fromStdString(rpc("getnewaddress", p).get_str()));
+        } catch (...) {
+            sstatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(sweepBtn, &QPushButton::clicked, d, [=, this] {
+        if (QMessageBox::question(d, tr("Sweep vault"), tr("Move every coin in this vault to %1?").arg(dest->text())) != QMessageBox::Yes) return;
+        UniValue p(UniValue::VARR);
+        p.push_back(sseed->text().trimmed().toStdString());
+        p.push_back(dest->text().trimmed().toStdString());
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        try {
+            UniValue r = rpc("sweepquantumvault", p, false);
+            QApplication::restoreOverrideCursor();
+            sstatus->setText(tr("<b style='color:%1'>Sent %2 THC</b> (fee %3). Transaction %4")
+                                 .arg(C_G300, QString::fromStdString(r["amount"].getValStr()), QString::fromStdString(r["fee"].getValStr()), QString::fromStdString(r["txid"].get_str())));
+            refresh();
+        } catch (...) {
+            QApplication::restoreOverrideCursor();
+            sstatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    tabs->addTab(sweep, tr("Sweep Out"));
+    d->resize(680, 620);
+    d->show();
+}
+
+void ThcToolsPage::jackpots()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Jackpots"), &v);
+    auto* odds = new QTableWidget(4, 3);
+    odds->setHorizontalHeaderLabels({tr("Block type"), tr("How often"), tr("Pays")});
+    const QStringList rows[4] = {{"Normal", "Most blocks", "0.9 THC"}, {"Lucky", "1 in 200", "3x the normal reward"},
+                                 {"Wildcard", "1 in 2,700, about once a day", "1,000 THC on top"}, {"Mega", "1 in 27,000, about every 10 days", "9,000 THC on top"}};
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 3; ++c) odds->setItem(r, c, new QTableWidgetItem(rows[r][c]));
+    odds->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    odds->verticalHeader()->setVisible(false);
+    odds->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    odds->setFixedHeight(170);
+    v->addWidget(odds);
+    v->addWidget(wrapLabel(tr("Nobody can pick a jackpot. Each block's type comes from the block 100 before it. Rewards halve every 8 years.")));
+    auto* summary = wrapLabel("", "dlgBig");
+    v->addWidget(summary);
+    auto* list = new QTableWidget(0, 3);
+    list->setHorizontalHeaderLabels({tr("Block"), tr("Type"), tr("Reward")});
+    list->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    list->verticalHeader()->setVisible(false);
+    list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    v->addWidget(list);
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        int tip = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
+        int megas = 0, wilds = 0, luckies = 0, lastMega = -1;
+        const int lo = std::max(REWARD_START, tip - 30000);
+        for (int h = tip; h >= lo; --h) {
+            UniValue p(UniValue::VARR);
+            p.push_back(h);
+            UniValue r = rpc("getthcblockinfo", p, false);
+            const std::string k = r["kind"].get_str();
+            if (k == "normal") continue;
+            if (k == "mega") { ++megas; if (lastMega < 0) lastMega = h; }
+            else if (k == "wildcard") ++wilds;
+            else ++luckies;
+            if (list->rowCount() < 200) {
+                int row = list->rowCount();
+                list->insertRow(row);
+                list->setItem(row, 0, new QTableWidgetItem(QLocale(QLocale::English).toString(h)));
+                auto* kind = new QTableWidgetItem(QString::fromStdString(k).toUpper());
+                if (k == "mega") kind->setForeground(QColor(C_GOLD2));
+                else if (k == "wildcard") kind->setForeground(QColor(C_G300));
+                list->setItem(row, 1, kind);
+                list->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(r["reward"].getValStr()) + " THC"));
+            }
+        }
+        QApplication::restoreOverrideCursor();
+        summary->setText(lastMega < 0 ? tr("No mega block yet in the last %1 blocks").arg(QLocale(QLocale::English).toString(tip - lo + 1))
+                                      : tr("Last mega: block %1, %2 blocks ago").arg(QLocale(QLocale::English).toString(lastMega), QLocale(QLocale::English).toString(tip - lastMega)));
+        v->addWidget(wrapLabel(tr("Last %1 blocks: %2 megas, %3 wildcards, %4 lucky blocks.").arg(QLocale(QLocale::English).toString(tip - lo + 1)).arg(megas).arg(wilds).arg(luckies)));
+    } catch (...) {
+        QApplication::restoreOverrideCursor();
+        summary->setText(rpcError(std::current_exception()));
+    }
+    d->resize(680, 720);
+    d->show();
+}
+
+void ThcToolsPage::networkVote()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Network Vote"), &v);
+    bool shown = false;
+    try {
+        UniValue r = rpc("getvotes", UniValue(UniValue::VARR), false);
+        if (r.isArray() && r.size() > 0) {
+            auto* t = new QTableWidget(r.size(), 4);
+            t->setHorizontalHeaderLabels({tr("Setting"), tr("Proposed"), tr("Yes so far"), tr("Ends at block")});
+            for (size_t i = 0; i < r.size(); ++i) {
+                t->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(r[i]["setting"].getValStr())));
+                t->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(r[i]["proposed"].getValStr())));
+                t->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(r[i]["yes_percent"].getValStr()) + "%"));
+                t->setItem(i, 3, new QTableWidgetItem(QString::fromStdString(r[i]["end_height"].getValStr())));
+            }
+            t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+            v->addWidget(t);
+            shown = true;
+        }
+    } catch (...) {
+    }
+    if (!shown) {
+        auto* big = wrapLabel(tr("No vote is open right now"), "dlgBig");
+        v->addWidget(big);
+        v->addWidget(wrapLabel(tr("When a vote on a network setting opens, it shows up here and as a banner in this wallet. "
+                                  "Voting is one click: your staking coins vote yes or no, and only coins already staking before the vote opened count.")));
+        v->addWidget(wrapLabel(tr("Proposed rules: technical settings only, hard limits on every setting, at most 2x change per vote, "
+                                  "a majority of all staking coins needed, a notice week, two weeks of voting and a two week delay. "
+                                  "Supply can never be voted on. The community decides whether the vote system ships at all."), "dlgWarn"));
+    }
+    auto* row = new QHBoxLayout;
+    auto* say = new QPushButton(tr("Share Your Opinion"));
+    row->addStretch();
+    row->addWidget(say);
+    v->addLayout(row);
+    connect(say, &QPushButton::clicked, this, [this] { openUrl(WEBSITE + "/#say"); });
+    d->show();
+}
+
+void ThcToolsPage::myStaking()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("My Staking"), &v);
+    try {
+        UniValue s = rpc("getstakinginfo", UniValue(UniValue::VARR));
+        const bool on = s["staking"].isBool() && s["staking"].get_bool();
+        auto* big = wrapLabel(on ? tr("Staking is ON") : tr("Staking is OFF"), "dlgBig");
+        v->addWidget(big);
+        double w = s["weight"].isNum() ? s["weight"].get_real() / 1e8 : 0;
+        double nw = s["netstakeweight"].isNum() ? s["netstakeweight"].get_real() / 1e8 : 0;
+        qint64 et = s["expectedtime"].isNum() ? s["expectedtime"].getInt<int64_t>() : 0;
+        v->addWidget(wrapLabel(tr("Your staking weight: <b>%1 THC</b>").arg(fmtThc(w, 2))));
+        v->addWidget(wrapLabel(tr("Whole network staking: <b>%1 THC</b>").arg(fmtThc(nw, 0))));
+        if (nw > 0) v->addWidget(wrapLabel(tr("Your share of blocks: <b>%1%</b>").arg(QString::number(w / nw * 100, 'f', 4))));
+        v->addWidget(wrapLabel(et > 0 ? tr("Expected time to your next block: <b>%1</b>").arg(et < 3600 ? tr("%1 minutes").arg(et / 60 + 1) : et < 172800 ? tr("%1 hours").arg(et / 3600) : tr("%1 days").arg(et / 86400))
+                                      : on ? tr("Working out your next reward time. Check back in a few minutes.") : tr("Keep this wallet open and unlocked for staking to start.")));
+        v->addWidget(wrapLabel(tr("Every block you stake is a jackpot ticket: lucky 1 in 200, wildcard 1 in 2,700, mega 1 in 27,000."), "dlgWarn"));
+    } catch (...) {
+        v->addWidget(wrapLabel(rpcError(std::current_exception())));
+    }
+    auto* row = new QHBoxLayout;
+    auto* open = new QPushButton(tr("Open Staking Page"));
+    row->addStretch();
+    row->addWidget(open);
+    v->addLayout(row);
+    connect(open, &QPushButton::clicked, d, [this, d] { Q_EMIT gotoStake(); d->close(); });
+    d->show();
+}

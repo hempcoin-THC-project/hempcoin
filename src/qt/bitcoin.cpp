@@ -50,6 +50,7 @@
 #include <memory>
 
 #include <QApplication>
+#include <QFont>
 #include <QDebug>
 #include <QLatin1String>
 #include <QLibraryInfo>
@@ -625,6 +626,16 @@ int GuiMain(int argc, char* argv[])
     BitcoinApplication app;
     app.parseParameters(argc, argv);
     GUIUtil::LoadFont(QStringLiteral(":/fonts/monospace"));
+    // HempCoin brand fonts: Syne for headings and numbers, DM Sans for text (SIL Open Font License)
+    GUIUtil::LoadFont(QStringLiteral(":/fonts/Syne-ExtraBold"));
+    GUIUtil::LoadFont(QStringLiteral(":/fonts/Syne-SemiBold"));
+    GUIUtil::LoadFont(QStringLiteral(":/fonts/DMSans-Regular"));
+    GUIUtil::LoadFont(QStringLiteral(":/fonts/DMSans-SemiBold"));
+    {
+        QFont f(QStringLiteral("DM Sans"));
+        f.setPointSize(10);
+        QApplication::setFont(f);
+    }
 
     /// 2. Parse command-line options. We do this after qt in order to show an error if there are problems parsing these
     // Command-line options take precedence:

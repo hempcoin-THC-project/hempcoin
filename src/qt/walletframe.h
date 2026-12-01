@@ -91,6 +91,8 @@ public Q_SLOTS:
     void gotoTokenPage();
     /** Switch to stake page */
     void gotoStakePage();
+    /** Switch to HempCoin tools page */
+    void gotoThcToolsPage();
     /** Switch to delegation page */
     void gotoDelegationPage();
     /** Switch to super staker page */

@@ -129,6 +129,12 @@
         <file alias="f2703e93f87b846a7aacec1247beaec1c583daa4">res/tokens/f2703e93f87b846a7aacec1247beaec1c583daa4.png</file>
         <file alias="fe59cbc1704e89a698571413a81f0de9d8f00c69">res/tokens/fe59cbc1704e89a698571413a81f0de9d8f00c69.png</file>
     </qresource>
+    <qresource prefix="/fonts">
+        <file alias="Syne-ExtraBold">res/fonts/thc/Syne-ExtraBold.ttf</file>
+        <file alias="Syne-SemiBold">res/fonts/thc/Syne-SemiBold.ttf</file>
+        <file alias="DMSans-Regular">res/fonts/thc/DMSans-Regular.ttf</file>
+        <file alias="DMSans-SemiBold">res/fonts/thc/DMSans-SemiBold.ttf</file>
+    </qresource>
     <qresource prefix="/styles/theme1">
         <file alias="app">res/styles/theme1/app.css</file>
         <file alias="invalid">res/styles/theme1/invalid.css</file>
@@ -145,6 +151,23 @@
         <file alias="scrollbarlight">res/styles/theme1/scrollbarlight.css</file>
         <file alias="scrollbardark">res/styles/theme1/scrollbardark.css</file>
         <file alias="config">res/styles/theme1/config.ini</file>
+    </qresource>
+    <qresource prefix="/styles/theme4">
+        <file alias="app">res/styles/theme4/app.css</file>
+        <file alias="invalid">res/styles/theme4/invalid.css</file>
+        <file alias="tableviewlight">res/styles/theme4/tableviewlight.css</file>
+        <file alias="buttondark">res/styles/theme4/buttondark.css</file>
+        <file alias="buttonlight">res/styles/theme4/buttonlight.css</file>
+        <file alias="buttongray">res/styles/theme4/buttongray.css</file>
+        <file alias="buttontransparent">res/styles/theme4/buttontransparent.css</file>
+        <file alias="buttontransparentbordered">res/styles/theme4/buttontransparentbordered.css</file>
+        <file alias="navbutton">res/styles/theme4/navbutton.css</file>
+        <file alias="navgroupbutton">res/styles/theme4/navgroupbutton.css</file>
+        <file alias="navsubgroupbutton">res/styles/theme4/navsubgroupbutton.css</file>
+        <file alias="treeview">res/styles/theme4/treeview.css</file>
+        <file alias="scrollbarlight">res/styles/theme4/scrollbarlight.css</file>
+        <file alias="scrollbardark">res/styles/theme4/scrollbardark.css</file>
+        <file alias="config">res/styles/theme4/config.ini</file>
     </qresource>
     <qresource prefix="/styles/theme1/app-icons">
         <file alias="bg">res/styles/theme1/app-icons/bg.png</file>

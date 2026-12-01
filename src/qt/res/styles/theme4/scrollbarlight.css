@@ -1,0 +1,21 @@
+/*--------------------------------------------
+Scroll Bar Vertical CSS
+--------------------------------------------*/
+QTextEdit QScrollBar:vertical {
+    border-radius: 0px;
+    border-top-right-radius: 9px;
+    border-bottom-right-radius: 9px;
+    border-left: 1px solid #43944e;
+    background: #48a054;
+    width: 19px;
+    padding: 10px 4px;
+}
+QTextEdit QScrollBar::handle:vertical {
+    border: 1px solid #3e8a48;
+    background: #25522b;
+    border-radius: 5px;
+    min-height: 30px;
+}
+QTextEdit QScrollBar::handle:vertical:disabled {
+    background: rgba(37, 82, 43, 40%);
+}

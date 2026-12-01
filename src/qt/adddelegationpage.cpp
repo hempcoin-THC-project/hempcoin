@@ -106,7 +106,7 @@ void AddDelegationPage::setModel(WalletModel *_model)
 
     if (bCreateUnsigned) {
         ui->addDelegationButton->setText(tr("Cr&eate Unsigned"));
-        ui->addDelegationButton->setToolTip(tr("Creates a Partially Signed Qtum Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.").arg(CLIENT_NAME));
+        ui->addDelegationButton->setToolTip(tr("Creates a Partially Signed HempCoin Transaction (PSBT) for use with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.").arg(CLIENT_NAME));
     }
 }
 
@@ -158,7 +158,7 @@ void AddDelegationPage::on_gasInfoChanged(quint64 blockGasLimit, quint64 minGasP
 {
     Q_UNUSED(nGasPrice)
     ui->labelGasLimit->setToolTip(tr("Gas limit. Default = %1, Min = %2, Max = %3").arg(DEFAULT_GAS_LIMIT_OP_CREATE).arg(ADD_DELEGATION_MIN_GAS_LIMIT).arg(blockGasLimit));
-    ui->labelGasPrice->setToolTip(tr("Gas price: QTUM price per gas unit. Default = %1, Min = %2").arg(QString::fromStdString(FormatMoney(DEFAULT_GAS_PRICE))).arg(QString::fromStdString(FormatMoney(minGasPrice))));
+    ui->labelGasPrice->setToolTip(tr("Gas price: THC price per gas unit. Default = %1, Min = %2").arg(QString::fromStdString(FormatMoney(DEFAULT_GAS_PRICE))).arg(QString::fromStdString(FormatMoney(minGasPrice))));
     ui->lineEditGasPrice->SetMinValue(minGasPrice);
     ui->lineEditGasLimit->setMaximum(blockGasLimit);
 }
@@ -257,7 +257,7 @@ void AddDelegationPage::on_addDelegationClicked()
         if (bCreateUnsigned) {
             questionString.append(tr("Do you want to draft this transaction?"));
             questionString.append("<br /><span style='font-size:10pt;'>");
-            questionString.append(tr("Please, review your transaction proposal. This will produce a Partially Signed Qtum Transaction (PSBT) which you can copy and then sign with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.").arg(CLIENT_NAME));
+            questionString.append(tr("Please, review your transaction proposal. This will produce a Partially Signed HempCoin Transaction (PSBT) which you can copy and then sign with e.g. an offline %1 wallet, or a PSBT-compatible hardware wallet.").arg(CLIENT_NAME));
             questionString.append("</span>");
             questionString.append(tr("<br /><br />Delegate the address to the staker<br />"));
             questionString.append(tr("<b>%1</b>?")

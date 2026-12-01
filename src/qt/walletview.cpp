@@ -25,6 +25,7 @@
 #include <qt/qrctoken.h>
 #include <qt/restoredialog.h>
 #include <qt/stakepage.h>
+#include <qt/thctoolspage.h>
 #include <qt/delegationpage.h>
 #include <qt/superstakerpage.h>
 #include <qt/hardwaresigntxdialog.h>
@@ -94,6 +95,9 @@ WalletView::WalletView(WalletModel* wallet_model, const PlatformStyle* _platform
 
     stakePage = new StakePage(platformStyle);
     stakePage->setWalletModel(walletModel);
+
+    thcToolsPage = new ThcToolsPage(platformStyle);
+    thcToolsPage->setWalletModel(walletModel);
     delegationPage = new DelegationPage(platformStyle);
     delegationPage->setModel(walletModel);
     superStakerPage = new SuperStakerPage(platformStyle);
@@ -106,6 +110,7 @@ WalletView::WalletView(WalletModel* wallet_model, const PlatformStyle* _platform
     addWidget(callContractPage);
     addWidget(QRCTokenPage);
     addWidget(stakePage);
+    addWidget(thcToolsPage);
     addWidget(delegationPage);
     addWidget(superStakerPage);
 
@@ -160,6 +165,13 @@ WalletView::WalletView(WalletModel* wallet_model, const PlatformStyle* _platform
     // Ask for passphrase if needed
     connect(walletModel, SIGNAL(requireUnlock()), this, SLOT(unlockWallet()));
     connect(stakePage, SIGNAL(requireUnlock(bool)), this, SLOT(unlockWallet(bool)));
+    connect(thcToolsPage, &ThcToolsPage::backupWallet, this, &WalletView::backupWallet);
+    connect(thcToolsPage, &ThcToolsPage::encryptWallet, this, &WalletView::encryptWallet);
+    connect(thcToolsPage, &ThcToolsPage::signMessage, this, [this] { gotoSignMessageTab(); });
+    connect(thcToolsPage, &ThcToolsPage::verifyMessage, this, [this] { gotoVerifyMessageTab(); });
+    connect(thcToolsPage, &ThcToolsPage::gotoSend, this, [this] { gotoSendCoinsPage(); });
+    connect(thcToolsPage, &ThcToolsPage::gotoReceive, this, &WalletView::gotoReceiveCoinsPage);
+    connect(thcToolsPage, &ThcToolsPage::gotoStake, this, &WalletView::gotoStakePage);
     connect(walletModel, &WalletModel::encryptionStatusChanged, stakePage, &StakePage::updateEncryptionStatus);
 
     // Show progress dialog
@@ -179,6 +191,7 @@ void WalletView::setClientModel(ClientModel *_clientModel)
     callContractPage->setClientModel(_clientModel);
     QRCTokenPage->setClientModel(_clientModel);
     stakePage->setClientModel(_clientModel);
+    thcToolsPage->setClientModel(_clientModel);
     delegationPage->setClientModel(_clientModel);
     superStakerPage->setClientModel(_clientModel);
     if (walletModel) walletModel->setClientModel(_clientModel);
@@ -290,6 +303,12 @@ void WalletView::gotoTokenPage()
 void WalletView::gotoStakePage()
 {
     setCurrentWidget(stakePage);
+}
+
+void WalletView::gotoThcToolsPage()
+{
+    setCurrentWidget(thcToolsPage);
+    thcToolsPage->refresh();
 }
 
 void WalletView::gotoDelegationPage()

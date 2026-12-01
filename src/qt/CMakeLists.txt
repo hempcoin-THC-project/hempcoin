@@ -281,6 +281,8 @@ if(ENABLE_WALLET)
       restoredialog.cpp
       restoredialog.h
       stakepage.cpp
+      thctoolspage.cpp
+      thctoolspage.h
       stakepage.h
       stakerdelegationview.cpp
       stakerdelegationview.h

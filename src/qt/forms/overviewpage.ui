@@ -103,7 +103,7 @@
             <bool>true</bool>
            </property>
            <property name="toolTip">
-            <string>The displayed information may be out of date. Your wallet automatically synchronizes with the Qtum network after a connection is established, but this process has not completed yet.</string>
+            <string>The displayed information may be out of date. Your wallet automatically synchronizes with the HempCoin network after a connection is established, but this process has not completed yet.</string>
            </property>
            <property name="text">
             <string/>
@@ -633,7 +633,7 @@
            <item>
             <widget class="QLabel" name="labelRecentTransactions">
              <property name="text">
-              <string>RecentTransactions</string>
+              <string>Recent Transactions</string>
              </property>
             </widget>
            </item>
@@ -643,7 +643,7 @@
               <bool>true</bool>
              </property>
              <property name="toolTip">
-              <string>The displayed information may be out of date. Your wallet automatically synchronizes with the Qtum network after a connection is established, but this process has not completed yet.</string>
+              <string>The displayed information may be out of date. Your wallet automatically synchronizes with the HempCoin network after a connection is established, but this process has not completed yet.</string>
              </property>
              <property name="text">
               <string/>
