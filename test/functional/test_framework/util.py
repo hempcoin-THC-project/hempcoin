@@ -453,6 +453,8 @@ def write_config(config_path, *, n, chain, extra_config="", disable_autoconnect=
         f.write("rpcservertimeout=99000\n")
         f.write("rpcdoccheck=1\n")
         f.write("fallbackfee=0.0002\n")
+        # THC: upstream wallet tests check upstream change types; THC vault change is covered by the THC suites.
+        f.write("vaultchange=0\n")
         f.write("server=1\n")
         f.write("keypool=1\n")
         f.write("discover=0\n")

@@ -6,6 +6,7 @@
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 
 #include <wallet/walletdb.h>
+#include <wallet/vaultspkm.h>
 
 #include <common/system.h>
 #include <key_io.h>
@@ -63,6 +64,8 @@ const std::string WATCHS{"watchs"};
 const std::string TOKEN{"token"};
 const std::string TOKENTX{"tokentx"};
 const std::string CONTRACTDATA{"contractdata"};
+const std::string THC_VAULT_META{"thcvaultmeta"};
+const std::string THC_VAULT_ADDR{"thcvaultaddr"};
 const std::string DELEGATION{"delegation"};
 const std::string SUPERSTAKER{"superstaker"};
 const std::unordered_set<std::string> LEGACY_TYPES{CRYPTED_KEY, CSCRIPT, DEFAULTKEY, HDCHAIN, KEYMETA, KEY, OLD_KEY, POOL, WATCHMETA, WATCHS};
@@ -239,6 +242,17 @@ bool WalletBatch::WriteCryptedDescriptorKey(const uint256& desc_id, const CPubKe
 bool WalletBatch::WriteDescriptor(const uint256& desc_id, const WalletDescriptor& descriptor)
 {
     return WriteIC(make_pair(DBKeys::WALLETDESCRIPTOR, desc_id), descriptor);
+}
+
+bool WalletBatch::WriteVaultMeta(const uint256& id, const VaultMeta& meta)
+{
+    return WriteIC(make_pair(DBKeys::THC_VAULT_META, id), meta);
+}
+
+bool WalletBatch::WriteVaultAddress(const uint256& id, const VaultAddress& addr)
+{
+    const uint64_t slot = (uint64_t(addr.internal ? 1 : 0) << 32) | addr.index;
+    return WriteIC(make_pair(DBKeys::THC_VAULT_ADDR, std::make_pair(id, slot)), addr);
 }
 
 bool WalletBatch::WriteDescriptorDerivedCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index, uint32_t der_index)
@@ -1265,6 +1279,35 @@ static DBErrors LoadSpecificRecords(CWallet* pwallet, DatabaseBatch& batch) EXCL
     });
     result = std::max(result, contract_data_res.m_result);
 
+
+    return result;
+}
+
+static DBErrors LoadVaultRecords(CWallet* pwallet, DatabaseBatch& batch) EXCLUSIVE_LOCKS_REQUIRED(pwallet->cs_wallet)
+{
+    AssertLockHeld(pwallet->cs_wallet);
+    DBErrors result = DBErrors::LOAD_OK;
+    // Load the THC vault manager
+    LoadResult vault_meta_res = LoadRecords(pwallet, batch, DBKeys::THC_VAULT_META,
+        [] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
+        uint256 id;
+        key >> id;
+        VaultMeta meta;
+        value >> meta;
+        if (id != VaultScriptPubKeyMan::ID()) { err = "Unknown vault manager id"; return DBErrors::CORRUPT; }
+        pwallet->LoadVaultSPKM().LoadMeta(meta);
+        return DBErrors::LOAD_OK;
+    });
+    result = std::max(result, vault_meta_res.m_result);
+    LoadResult vault_addr_res = LoadRecords(pwallet, batch, DBKeys::THC_VAULT_ADDR,
+        [] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
+        VaultAddress addr;
+        value >> addr;
+        pwallet->LoadVaultSPKM().LoadAddress(addr);
+        return DBErrors::LOAD_OK;
+    });
+    result = std::max(result, vault_addr_res.m_result);
+    if (VaultScriptPubKeyMan* vault = pwallet->GetVaultSPKM()) vault->FinishLoad();
     return result;
 }
 
@@ -1301,6 +1344,9 @@ DBErrors WalletBatch::LoadWallet(CWallet* pwallet)
         // may reference the unknown descriptor's ID which can result in a misleading corruption error
         // when in reality the wallet is simply too new.
         if (result == DBErrors::UNKNOWN_DESCRIPTOR) return result;
+
+        // Load THC vaults before transactions, so vault coins are recognised as the wallet's own while loading
+        result = std::max(LoadVaultRecords(pwallet, *m_batch), result);
 
         // Load address book
         result = std::max(LoadAddressBookRecords(pwallet, *m_batch), result);

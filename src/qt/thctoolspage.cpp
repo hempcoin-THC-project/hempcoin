@@ -655,51 +655,54 @@ void ThcToolsPage::quantumVault()
     });
     tabs->addTab(stake, tr("Stake From Vault"));
 
-    // Claim old coins: everything in this wallet moves into one new vault, which the claim rule requires.
+    // Claim old coins: everything moves into a vault of this wallet, which the claim rule requires.
+    // The vault key comes from this wallet's own HD key, so the normal wallet backup covers it.
     auto* claim = new QWidget;
     auto* clv = new QVBoxLayout(claim);
     clv->addWidget(wrapLabel(tr("Coins carried over from the Komodo chain can only move into a quantum vault. This moves your whole "
-                                "spendable balance into one new thc1z vault in a single step. Old style signatures stop working "
-                                "at block 2,960,000, about three years after launch, so claim before then.")));
-    auto* clBtn = new QPushButton(tr("Create Vault and Claim Everything"));
-    auto* clAddr = wrapLabel("", "dlgMono");
-    auto* clWarn = wrapLabel(tr("Write this seed down on paper and keep it offline. It is the only key to your claimed coins."), "dlgWarn");
-    auto* clSeed = wrapLabel("", "dlgMono");
-    auto* clSaved = new QCheckBox(tr("I wrote my seed down on paper"));
-    auto* clGo = new QPushButton(tr("Claim Now"));
+                                "balance into a vault of this wallet in one step. The vault key comes from this wallet, so your normal "
+                                "wallet backup covers it. Old style coins freeze the block after the quantum canary is spent, or at the "
+                                "ten year backstop if it never is, so claim early.")));
+    auto* clGo = new QPushButton(tr("Claim Everything Into My Vault"));
+    auto* clPhrase = new QPushButton(tr("Show Vault Recovery Words"));
+    auto* clWords = wrapLabel("", "dlgMono");
     auto* clStatus = wrapLabel("");
-    for (QWidget* w : std::initializer_list<QWidget*>{clAddr, clWarn, clSeed, clSaved, clGo}) { clv->addWidget(w); w->setVisible(false); }
-    clv->insertWidget(1, clBtn);
+    clv->addWidget(clGo);
+    clv->addWidget(clPhrase);
+    clv->addWidget(clWords);
     clv->addWidget(clStatus);
     clv->addStretch();
-    clGo->setEnabled(false);
-    connect(clSaved, &QCheckBox::toggled, clGo, &QPushButton::setEnabled);
-    connect(clBtn, &QPushButton::clicked, d, [=, this] {
-        try {
-            UniValue r = rpc("createquantumvault", UniValue(UniValue::VARR), false);
-            clAddr->setText(QString::fromStdString(r["address"].get_str()));
-            clSeed->setText(QString::fromStdString(r["seed"].get_str()));
-            for (QWidget* w : std::initializer_list<QWidget*>{clAddr, clWarn, clSeed, clSaved, clGo}) w->setVisible(true);
-            clBtn->setVisible(false);
-        } catch (...) {
-            clStatus->setText(rpcError(std::current_exception()));
-        }
-    });
+    clWords->setVisible(false);
     connect(clGo, &QPushButton::clicked, d, [=, this] {
         try {
             const double bal = rpc("getbalance", UniValue(UniValue::VARR)).get_real();
             if (bal <= 0) { clStatus->setText(tr("No spendable balance to claim yet.")); return; }
-            if (QMessageBox::question(d, tr("Claim"), tr("Move %1 THC into vault %2?").arg(fmtThc(bal, 8), clAddr->text())) != QMessageBox::Yes) return;
+            UniValue lp(UniValue::VARR);
+            lp.push_back("claim");
+            const std::string addr = rpc("getnewvaultaddress", lp).get_str();
+            if (QMessageBox::question(d, tr("Claim"), tr("Move %1 THC into your vault %2?").arg(fmtThc(bal, 8), QString::fromStdString(addr))) != QMessageBox::Yes) return;
             UniValue p(UniValue::VARR);
-            p.push_back(clAddr->text().toStdString());
+            p.push_back(addr);
             p.push_back(UniValue(bal));
             p.push_back("");
             p.push_back("");
-            p.push_back(true); // fee comes out of the amount, so there is no old style change output
+            p.push_back(true); // fee comes out of the amount
             UniValue r = rpc("sendtoaddress", p);
-            clStatus->setText(tr("<b style='color:%1'>Claimed.</b> Transaction %2. Your coins can stake from the vault once they are 500 blocks old.")
+            clStatus->setText(tr("<b style='color:%1'>Claimed.</b> Transaction %2. The coins stay in this wallet's balance, now post quantum protected.")
                                   .arg(C_G300, QString::fromStdString(r.get_str())));
             refresh();
+        } catch (...) {
+            clStatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(clPhrase, &QPushButton::clicked, d, [=, this] {
+        if (QMessageBox::warning(d, tr("Vault recovery words"),
+                tr("Anyone who sees these 24 words can take every vault coin in this wallet. Make sure nobody can see your screen. "
+                   "Write them on paper; never type them into a website or a chat. Show them now?"),
+                QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) return;
+        try {
+            clWords->setText(QString::fromStdString(rpc("getvaultphrase", UniValue(UniValue::VARR)).get_str()));
+            clWords->setVisible(true);
         } catch (...) {
             clStatus->setText(rpcError(std::current_exception()));
         }

@@ -23,11 +23,13 @@ add_library(bitcoin_wallet STATIC EXCLUDE_FROM_ALL
   rpc/encrypt.cpp
   rpc/signmessage.cpp
   rpc/spend.cpp
+  rpc/vault.cpp
   rpc/transactions.cpp
   rpc/util.cpp
   rpc/wallet.cpp
   scriptpubkeyman.cpp
   spend.cpp
+  vaultspkm.cpp
   sqlite.cpp
   transaction.cpp
   wallet.cpp

@@ -1340,6 +1340,12 @@ RPCHelpMan gettransaction();
 RPCHelpMan abandontransaction();
 RPCHelpMan rescanblockchain();
 RPCHelpMan abortrescan();
+RPCHelpMan getnewvaultaddress();
+RPCHelpMan getvaultinfo();
+RPCHelpMan getvaultphrase();
+RPCHelpMan restorevaultphrase();
+RPCHelpMan exportvaultaddresses();
+RPCHelpMan importvaultaddresses();
 
 std::span<const CRPCCommand> GetWalletRPCCommands()
 {
@@ -1347,6 +1353,12 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"rawtransactions", &fundrawtransaction},
         {"wallet", &abandontransaction},
         {"wallet", &abortrescan},
+        {"wallet", &getnewvaultaddress},
+        {"wallet", &getvaultinfo},
+        {"wallet", &getvaultphrase},
+        {"wallet", &restorevaultphrase},
+        {"wallet", &exportvaultaddresses},
+        {"wallet", &importvaultaddresses},
         {"wallet", &backupwallet},
         {"wallet", &bumpfee},
         {"wallet", &psbtbumpfee},

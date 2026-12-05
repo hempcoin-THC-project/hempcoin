@@ -27,6 +27,8 @@
 #include <wallet/fees.h>
 #include <wallet/receive.h>
 #include <wallet/spend.h>
+#include <wallet/vaultspkm.h>
+#include <chainparams.h>
 #include <wallet/transaction.h>
 #include <wallet/wallet.h>
 
@@ -89,8 +91,25 @@ static std::optional<int64_t> MaxInputWeight(const Descriptor& desc, const std::
     return {};
 }
 
+//! THC: signed weight of a thc1z vault input. Fixed: an ML-DSA-44 signature (2420) and public key (1312).
+static std::optional<int64_t> ThcVaultInputWeight(const CScript& spk)
+{
+    if (!spk.IsPayToQuantumVault()) return {};
+    return (32 + 4 + 4 + 1) * WITNESS_SCALE_FACTOR + 1 + (3 + 2420) + (3 + 1312);
+}
+
+//! THC: coins created in the carried over blocks (claim rule applies).
+static bool IsThcCarriedOverCoin(const CWalletTx& wtx)
+{
+    const int last = Params().GetConsensus().nThcClaimLastBlock;
+    if (last <= 0) return false;
+    const auto* conf = wtx.state<TxStateConfirmed>();
+    return conf && conf->confirmed_block_height >= 1 && conf->confirmed_block_height <= last;
+}
+
 int CalculateMaximumSignedInputSize(const CTxOut& txout, const COutPoint outpoint, const SigningProvider* provider, bool can_grind_r, const CCoinControl* coin_control)
 {
+    if (const auto w = ThcVaultInputWeight(txout.scriptPubKey)) return static_cast<int>(GetVirtualTransactionSize(*w, 0, 0));
     if (!provider) return -1;
 
     if (const auto desc = InferDescriptor(txout.scriptPubKey, *provider)) {
@@ -132,6 +151,7 @@ static std::optional<int64_t> GetSignedTxinWeight(const CWallet* wallet, const C
     if (coin_control && (weight = coin_control->GetInputWeight(txin.prevout))) {
         return weight.value();
     }
+    if (const auto w = ThcVaultInputWeight(txo.scriptPubKey)) return *w;
 
     // Otherwise, use the maximum satisfaction size provided by the descriptor.
     std::unique_ptr<Descriptor> desc{GetDescriptor(wallet, coin_control, txo.scriptPubKey)};
@@ -148,6 +168,7 @@ TxSize CalculateMaximumSignedTxSize(const CTransaction &tx, const CWallet *walle
     // Whether any input spends a witness program. Necessary to run before the next loop over the
     // inputs in order to accurately compute the compactSize length for the witness data per input.
     bool is_segwit = std::any_of(txouts.begin(), txouts.end(), [&](const CTxOut& txo) {
+        if (txo.scriptPubKey.IsPayToQuantumVault()) return true;
         std::unique_ptr<Descriptor> desc{GetDescriptor(wallet, coin_control, txo.scriptPubKey)};
         if (desc) return IsSegwit(*desc);
         return false;
@@ -441,6 +462,10 @@ CoinsResult AvailableCoins(const CWallet& wallet,
             continue;
 
         if (wallet.IsSpent(outpoint))
+            continue;
+
+        // Carried over coins can only move into vaults: leave them out unless this payment is all vaults.
+        if (coinControl && coinControl->m_allow_carried_over == false && IsThcCarriedOverCoin(wtx))
             continue;
 
         if (!allow_used_addresses && wallet.IsSpentKey(output.scriptPubKey)) {
@@ -1123,6 +1148,16 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         // Reserve a new key pair from key pool. If it fails, provide a dummy
         // destination in case we don't need change.
         CTxDestination dest;
+        // THC: change goes to a post quantum vault of this wallet whenever it has one.
+        VaultScriptPubKeyMan* vault = wallet.m_vault_change ? wallet.MaybeSetupVault() : nullptr;
+        std::optional<CTxDestination> vault_dest;
+        if (vault && vault->CanGetAddresses(/*internal=*/true)) {
+            if (auto res = vault->GetNewVaultDestination(/*internal=*/true)) vault_dest = *res;
+        }
+        if (vault_dest) {
+            dest = *vault_dest;
+            scriptChange = GetScriptForDestination(dest);
+        } else {
         auto op_dest = reservedest.GetReservedDestination(true);
         if (!op_dest) {
             error = _("Transaction needs a change address, but we can't generate it.") + Untranslated(" ") + util::ErrorString(op_dest);
@@ -1130,11 +1165,20 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
             dest = *op_dest;
             scriptChange = GetScriptForDestination(dest);
         }
+        }
         // A valid destination implies a change script (and
         // vice-versa). An empty change script will abort later, if the
         // change keypool ran out, but change is required.
         CHECK_NONFATAL(IsValidDestination(dest) != scriptChange.empty());
     }
+    // THC: carried over coins may be used only when every output is a vault (the claim rule).
+    coin_control.m_allow_carried_over = std::all_of(vecSend.begin(), vecSend.end(), [](const CRecipient& r) {
+        return GetScriptForDestination(r.dest).IsThcVault();
+    }) && (scriptChange.empty() || scriptChange.IsThcVault());
+    struct ResetCarriedOver {
+        const CCoinControl& cc;
+        ~ResetCarriedOver() { cc.m_allow_carried_over.reset(); }
+    } reset_carried_over{coin_control};
     CTxOut change_prototype_txout(0, scriptChange);
     coin_selection_params.change_output_size = GetSerializeSize(change_prototype_txout);
 

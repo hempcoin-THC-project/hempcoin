@@ -73,6 +73,8 @@ bool IsThcLegacySingleKeyOutput(const CScript& s)
     if (s.size() == 35 && s[0] == 33 && s[34] == OP_CHECKSIG) return true;
     if (s.size() == 67 && s[0] == 65 && s[66] == OP_CHECKSIG) return true;
     if (s.size() == 22 && s[0] == OP_0 && s[1] == 0x14) return true;
+    // Taproot (P2TR) puts the elliptic curve public key itself in the output, the most exposed kind of all.
+    if (s.size() == 34 && s[0] == OP_1 && s[1] == 0x20) return true;
     return false;
 }
 

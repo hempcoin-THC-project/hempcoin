@@ -70,6 +70,7 @@ namespace interfaces {
 class Wallet;
 }
 namespace wallet {
+class VaultScriptPubKeyMan;
 class CWallet;
 class WalletBatch;
 enum class DBErrors : int;
@@ -455,6 +456,8 @@ private:
     // Indexed by a unique identifier produced by each ScriptPubKeyMan using
     // ScriptPubKeyMan::GetID. In many cases it will be the hash of an internal structure
     std::map<uint256, std::unique_ptr<ScriptPubKeyMan>> m_spk_managers;
+    //! THC vault manager, kept apart from m_spk_managers so code that expects descriptor managers never sees it.
+    std::unique_ptr<ScriptPubKeyMan> m_vault_spkm;
 
     // Appends spk managers into the main 'm_spk_managers'.
     // Must be the only method adding data to it.
@@ -1196,6 +1199,17 @@ public:
 
     //! Add scriptPubKeys for this ScriptPubKeyMan into the scriptPubKey cache
     void CacheNewScriptPubKeys(const std::set<CScript>& spks, ScriptPubKeyMan* spkm);
+
+    //! THC post quantum vaults owned by this wallet (nullptr if not set up).
+    VaultScriptPubKeyMan* GetVaultSPKM() const;
+    //! Used while loading the wallet database.
+    VaultScriptPubKeyMan& LoadVaultSPKM();
+    //! Set up vaults: from the wallet's HD master key (master empty), from a given 32 byte seed, or watch only.
+    util::Result<VaultScriptPubKeyMan*> SetupVaultSPKM(const std::vector<unsigned char>& master, bool watch_only) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+    //! Set up vaults from the HD master key if the wallet can and has none yet. Quiet on failure.
+    VaultScriptPubKeyMan* MaybeSetupVault() EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+    //! Send change to a vault address (default on).
+    bool m_vault_change{true};
 
     void TopUpCallback(const std::set<CScript>& spks, ScriptPubKeyMan* spkm) override;
 

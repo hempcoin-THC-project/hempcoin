@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <wallet/wallet.h>
+#include <wallet/vaultspkm.h>
 
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 #include <addresstype.h>
@@ -324,6 +325,7 @@ public:
                 m_last_range_ends.emplace(desc_spkm->GetID(), desc_spkm->GetEndRange());
             }
         }
+        AddVaultScripts();
     }
 
     void UpdateIfNeeded()
@@ -338,6 +340,7 @@ public:
                 m_last_range_ends.at(desc_spkm->GetID()) = current_range_end;
             }
         }
+        AddVaultScripts();
     }
 
     std::optional<bool> MatchesBlock(const uint256& block_hash) const
@@ -355,6 +358,16 @@ private:
       */
     std::map<uint256, int32_t> m_last_range_ends;
     GCSFilter::ElementSet m_filter_set;
+
+    //! THC vault addresses (the set only grows; re-adding is harmless).
+    void AddVaultScripts()
+    {
+        if (const VaultScriptPubKeyMan* vault = m_wallet.GetVaultSPKM()) {
+            for (const auto& script_pub_key : vault->GetScriptPubKeys()) {
+                m_filter_set.emplace(script_pub_key.begin(), script_pub_key.end());
+            }
+        }
+    }
 
     void AddScriptPubKeys(const DescriptorScriptPubKeyMan* desc_spkm, int32_t last_range_end = 0)
     {
@@ -864,6 +877,12 @@ bool CWallet::EncryptWallet(const SecureString& strWalletPassphrase)
                 // die and let the user reload the unencrypted wallet.
                 assert(false);
             }
+        }
+        if (m_vault_spkm && !m_vault_spkm->Encrypt(plain_master_key, encrypted_batch)) {
+            encrypted_batch->TxnAbort();
+            delete encrypted_batch;
+            encrypted_batch = nullptr;
+            assert(false);
         }
 
         if (!encrypted_batch->TxnCommit()) {
@@ -2329,6 +2348,11 @@ bool CWallet::SignTransaction(CMutableTransaction& tx, const std::map<COutPoint,
             return true;
         }
     }
+    // THC vault inputs last: the descriptor managers leave them untouched, the vault manager signs them
+    // and clears the errors they recorded for them.
+    if (m_vault_spkm && m_vault_spkm->SignTransaction(tx, coins, sighash, input_errors)) {
+        return true;
+    }
 
     // At this point, one input was not fully signed otherwise we would have exited already
     return false;
@@ -2431,6 +2455,11 @@ std::optional<PSBTError> CWallet::FillPSBT(PartiallySignedTransaction& psbtx, bo
         if (n_signed) {
             (*n_signed) += n_signed_this_spkm;
         }
+    }
+    if (m_vault_spkm) {
+        int n_vault{0};
+        if (const auto error{m_vault_spkm->FillPSBT(psbtx, txdata, sighash_type, sign, bip32derivs, &n_vault, finalize)}) return error;
+        if (n_signed) (*n_signed) += n_vault;
     }
 
     RemoveUnnecessaryTransactions(psbtx);
@@ -3456,6 +3485,14 @@ std::shared_ptr<CWallet> CWallet::Create(WalletContext& context, const std::stri
     // Try to top up keypool. No-op if the wallet is locked.
     walletInstance->TopUpKeyPool();
 
+    // THC vaults: derived from the wallet's HD key, so every backup recovers them. An encrypted wallet
+    // sets them up the first time it is unlocked for a vault action.
+    walletInstance->m_vault_change = args.GetBoolArg("-vaultchange", true);
+    {
+        LOCK(walletInstance->cs_wallet);
+        walletInstance->MaybeSetupVault();
+    }
+
     // Cache the first key time
     std::optional<int64_t> time_first_key;
     for (auto spk_man : walletInstance->GetAllScriptPubKeyMans()) {
@@ -3821,6 +3858,7 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn)
                 return false;
             }
         }
+        if (m_vault_spkm && !m_vault_spkm->CheckDecryptionKey(vMasterKeyIn)) return false;
         vMasterKey = vMasterKeyIn;
     }
     NotifyStatusChanged(this);
@@ -4931,6 +4969,65 @@ void CWallet::TopUpCallback(const std::set<CScript>& spks, ScriptPubKeyMan* spkm
 {
     // Update scriptPubKey cache
     CacheNewScriptPubKeys(spks, spkm);
+}
+
+VaultScriptPubKeyMan* CWallet::GetVaultSPKM() const
+{
+    return static_cast<VaultScriptPubKeyMan*>(m_vault_spkm.get());
+}
+
+VaultScriptPubKeyMan& CWallet::LoadVaultSPKM()
+{
+    if (!m_vault_spkm) m_vault_spkm = std::make_unique<VaultScriptPubKeyMan>(*this);
+    return *GetVaultSPKM();
+}
+
+util::Result<VaultScriptPubKeyMan*> CWallet::SetupVaultSPKM(const std::vector<unsigned char>& master_in, bool watch_only)
+{
+    AssertLockHeld(cs_wallet);
+    if (m_vault_spkm) return util::Error{Untranslated("This wallet already has vaults")};
+    if (!IsWalletFlagSet(WALLET_FLAG_DESCRIPTORS)) return util::Error{Untranslated("Vaults need a descriptor wallet")};
+    WalletBatch batch(GetDatabase());
+    auto spkm = std::make_unique<VaultScriptPubKeyMan>(*this);
+    if (watch_only) {
+        if (!IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS)) return util::Error{Untranslated("Watch only vaults go in a wallet made with private keys disabled")};
+        if (!spkm->SetupWatchOnly(batch)) return util::Error{Untranslated("Could not save the vault setup")};
+    } else {
+        if (IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS)) return util::Error{Untranslated("This wallet has private keys disabled: use watch only vaults")};
+        if (IsLocked()) return util::Error{Untranslated("Unlock the wallet to set up vaults")};
+        std::vector<unsigned char> master = master_in;
+        std::string origin = "phrase";
+        if (master.empty()) {
+            const std::set<CExtPubKey> xpubs = GetActiveHDPubKeys();
+            if (xpubs.empty()) return util::Error{Untranslated("This wallet has no HD key to derive vaults from: restore vaults from a phrase instead")};
+            const CExtPubKey& xpub = *xpubs.begin();
+            const std::optional<CKey> key = GetKey(xpub.pubkey.GetID());
+            if (!key) return util::Error{Untranslated("The wallet's HD private key is not available")};
+            master = VaultScriptPubKeyMan::MasterFromHDKey(*key, xpub.chaincode);
+            origin = "hd";
+        }
+        // Keep the manager reachable during setup: the wallet caches its scripts as they are made.
+        m_vault_spkm = std::move(spkm);
+        if (!GetVaultSPKM()->SetupSeed(batch, master, origin)) {
+            m_vault_spkm.reset();
+            return util::Error{Untranslated("Could not set up vaults")};
+        }
+        memory_cleanse(master.data(), master.size());
+        WalletLogPrintf("THC vaults set up (%s)\n", origin);
+        return GetVaultSPKM();
+    }
+    m_vault_spkm = std::move(spkm);
+    return GetVaultSPKM();
+}
+
+VaultScriptPubKeyMan* CWallet::MaybeSetupVault()
+{
+    AssertLockHeld(cs_wallet);
+    if (m_vault_spkm) return GetVaultSPKM();
+    if (!IsWalletFlagSet(WALLET_FLAG_DESCRIPTORS) || IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS) ||
+        IsWalletFlagSet(WALLET_FLAG_BLANK_WALLET) || IsLocked()) return nullptr;
+    auto res = SetupVaultSPKM({}, false);
+    return res ? *res : nullptr;
 }
 
 std::set<CExtPubKey> CWallet::GetActiveHDPubKeys() const

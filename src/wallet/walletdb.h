@@ -22,6 +22,10 @@ class uint256;
 struct CBlockLocator;
 
 namespace wallet {
+struct VaultMeta;
+struct VaultAddress;
+}
+namespace wallet {
 class CMasterKey;
 class CWallet;
 class CWalletTx;
@@ -89,6 +93,8 @@ extern const std::string WATCHS;
 extern const std::string TOKEN;
 extern const std::string TOKENTX;
 extern const std::string CONTRACTDATA;
+extern const std::string THC_VAULT_META;
+extern const std::string THC_VAULT_ADDR;
 extern const std::string DELEGATION;
 extern const std::string SUPERSTAKER;
 
@@ -265,6 +271,8 @@ public:
     bool WriteDescriptorKey(const uint256& desc_id, const CPubKey& pubkey, const CPrivKey& privkey);
     bool WriteCryptedDescriptorKey(const uint256& desc_id, const CPubKey& pubkey, const std::vector<unsigned char>& secret);
     bool WriteDescriptor(const uint256& desc_id, const WalletDescriptor& descriptor);
+    bool WriteVaultMeta(const uint256& id, const VaultMeta& meta);
+    bool WriteVaultAddress(const uint256& id, const VaultAddress& addr);
     bool WriteDescriptorDerivedCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index, uint32_t der_index);
     bool WriteDescriptorParentCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index);
     bool WriteDescriptorLastHardenedCache(const CExtPubKey& xpub, const uint256& desc_id, uint32_t key_exp_index);
