@@ -3065,8 +3065,22 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
                 return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cs-delegate-reward", "CheckReward(): The block reward is not split correctly between the staker and the delegate");
         }
 
+        // THC cold staking: the stake key may restake but never take the reward. Once gas refunds (and MPoS
+        // payouts) are set aside, every remaining coinstake output must pay the same cold vault.
+        auto check_cold_reward = [&](const std::vector<CTxOut>& rest) -> bool {
+            if (!block.IsQuantumBlockSig() || block.vchBlockSigDlgt[0] != QUANTUM_COLD_BLOCK_SIG_MARKER) return true;
+            const CScript& vault = block.vtx[offset]->vout[1].scriptPubKey;
+            for (const CTxOut& out : rest) {
+                if (out.IsEmpty()) continue;  // the coinstake marker
+                if (out.scriptPubKey != vault) return false;
+            }
+            return true;
+        };
+
         //if only 1 then no MPoS logic required
         if(rewardRecipients == 1){
+            if (!check_cold_reward(vTempVouts))
+                return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cs-cold-reward", "CheckReward(): a cold staked block must pay its whole reward back into the cold vault");
             return true;
         }
 
@@ -3085,6 +3099,8 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
                 vTempVouts.erase(it);
             }
         }
+        if (!check_cold_reward(vTempVouts))
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cs-cold-reward", "CheckReward(): a cold staked block must pay its whole reward back into the cold vault");
 
         vTempVouts.clear();
     }
@@ -4140,8 +4156,10 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     if(state.IsValid() && nFees < gasRefunds) { //make sure it won't overflow
         state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-fees-greater-gasrefund", "ConnectBlock(): Less total fees than gas refund fees");
     }
-    if(state.IsValid() && !CheckReward(block, state, pindex->nHeight, params.GetConsensus(), nFees, gasRefunds, nActualStakeReward, checkVouts, nValueCoinPrev, delegateOutputExist, m_chain, m_blockman, pindex->pprev))
-        state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "block-reward-invalid", "ConnectBlock(): Reward check failed");
+    if(state.IsValid() && !CheckReward(block, state, pindex->nHeight, params.GetConsensus(), nFees, gasRefunds, nActualStakeReward, checkVouts, nValueCoinPrev, delegateOutputExist, m_chain, m_blockman, pindex->pprev)) {
+        // Keep the specific reason when CheckReward gave one.
+        if (state.IsValid()) state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "block-reward-invalid", "ConnectBlock(): Reward check failed");
+    }
 
     if (control) {
         auto parallel_result = control->Complete();
@@ -4570,22 +4588,45 @@ static void UpdateTipLog(
                    !warning_messages.empty() ? strprintf(" warning='%s'", warning_messages) : "");
 }
 
-//! THC: record on the active tip whether the quantum canary has been spent.
-static void UpdateThcCanaryState(const Consensus::Params& p, const CBlockIndex* tip, CCoinsViewCache& coins)
+//! THC: record on the active tip the height of the block that spent the quantum canary (-1 while unspent).
+//! The height is kept in <datadir>/thc_canary_spent so a restart need not search for it.
+static void UpdateThcCanaryState(const Consensus::Params& p, const CBlockIndex* tip, CCoinsViewCache& coins, const node::BlockManager& blockman)
 {
-    if (p.nThcCanaryHeight <= 0 || !tip || tip->nHeight < p.nThcCanaryHeight) {
-        ThcSetCanarySpent(false);
+    const fs::path file = gArgs.GetDataDirNet() / "thc_canary_spent";
+    if (p.nThcCanaryHeight <= 0 || !tip || tip->nHeight < p.nThcCanaryHeight || coins.HaveCoin(ThcCanaryOutpoint(p.nThcCanaryHeight))) {
+        if (ThcCanarySpentHeight() >= 0) { ThcSetCanarySpentHeight(-1); fs::remove(file); }
         return;
     }
-    const bool spent = !coins.HaveCoin(ThcCanaryOutpoint(p.nThcCanaryHeight));
-    if (spent && !ThcCanarySpent()) LogPrintf("THC quantum canary is spent as of height %d: old style coins are frozen from the next block\n", tip->nHeight);
-    ThcSetCanarySpent(spent);
+    const int known = ThcCanarySpentHeight();
+    if (known > p.nThcCanaryHeight && known <= tip->nHeight && tip->GetAncestor(known)) return;
+    // Find the block that spent it: the saved height if it still fits this chain, otherwise walk back from the tip.
+    const COutPoint canary = ThcCanaryOutpoint(p.nThcCanaryHeight);
+    auto spends_canary = [&](const CBlockIndex* idx) {
+        CBlock block;
+        if (!idx || !blockman.ReadBlock(block, *idx)) return false;
+        for (const auto& tx : block.vtx) for (const auto& in : tx->vin) if (in.prevout == canary) return true;
+        return false;
+    };
+    int found = -1;
+    {
+        std::ifstream in{file};
+        int saved{-1};
+        if (in >> saved && saved > p.nThcCanaryHeight && saved <= tip->nHeight && spends_canary(tip->GetAncestor(saved))) found = saved;
+    }
+    for (const CBlockIndex* idx = tip; found < 0 && idx && idx->nHeight > p.nThcCanaryHeight; idx = idx->pprev) {
+        if (spends_canary(idx)) found = idx->nHeight;
+    }
+    if (found < 0) found = p.nThcCanaryHeight;  // block data missing (pruned): freeze everything after the canary block
+    LogPrintf("THC quantum canary was spent in block %d: old style coins are frozen from block %d on\n", found, found + 1);
+    ThcSetCanarySpentHeight(found);
+    std::ofstream out{file, std::ios::trunc};
+    out << found << "\n";
 }
 
 void Chainstate::UpdateTip(const CBlockIndex* pindexNew)
 {
     AssertLockHeld(::cs_main);
-    if (this == &m_chainman.ActiveChainstate()) UpdateThcCanaryState(m_chainman.GetConsensus(), pindexNew, CoinsTip());
+    if (this == &m_chainman.ActiveChainstate()) UpdateThcCanaryState(m_chainman.GetConsensus(), pindexNew, CoinsTip(), m_blockman);
     const auto& coins_tip = this->CoinsTip();
 
     // The remainder of the function isn't relevant if we are not acting on
@@ -6803,7 +6844,7 @@ bool Chainstate::LoadChainTip()
     const CBlockIndex* tip = m_chain.Tip();
 
     if (tip && tip->GetBlockHash() == coins_cache.GetBestBlock()) {
-        UpdateThcCanaryState(m_chainman.GetConsensus(), tip, CoinsTip());
+        UpdateThcCanaryState(m_chainman.GetConsensus(), tip, CoinsTip(), m_blockman);
         return true;
     }
 
@@ -6813,7 +6854,7 @@ bool Chainstate::LoadChainTip()
         return false;
     }
     m_chain.SetTip(*pindex);
-    UpdateThcCanaryState(m_chainman.GetConsensus(), pindex, CoinsTip());
+    UpdateThcCanaryState(m_chainman.GetConsensus(), pindex, CoinsTip(), m_blockman);
     PruneBlockIndexCandidates();
 
     tip = m_chain.Tip();

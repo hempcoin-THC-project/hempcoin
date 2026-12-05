@@ -210,6 +210,9 @@ enum class SigVersion
 //! THC script vault limits: witness items may hold an ML-DSA-44 signature, scripts stay small.
 static constexpr size_t THC_QSCRIPT_MAX_ELEMENT_SIZE = 2420;
 static constexpr size_t THC_QSCRIPT_MAX_SCRIPT_SIZE = 3600;
+//! Each non empty OP_CHECKQSIG / OP_CHECKQSIGADD spends this much of the input's budget (its witness size + 50),
+//! so every signature check must be paid for by a signature's worth of witness bytes (as tapscript does).
+static constexpr int64_t THC_QSIG_VALIDATION_WEIGHT = 2420;
 //! THC cold staking vault: program = SHA256(0x01 || SHA256(stake pubkey) || SHA256(spend pubkey)).
 static constexpr unsigned char THC_COLDSTAKE_TAG = 0x01;
 

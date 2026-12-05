@@ -1121,7 +1121,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                     // THC script vaults only.
                     //   OP_CHECKQSIG:    (sig pubkey keyhash -- bool)
                     //   OP_CHECKQSIGADD: (sig pubkey num keyhash -- num)
-                    // An empty signature counts as "not signed" (false / +0). A non empty signature must be a valid
+                    // An empty signature with an empty key counts as "not signed" (false / +0). A non empty signature must be a valid
                     // ML-DSA-44 signature by a key whose SHA256 equals keyhash, otherwise the script fails.
                     if (sigversion != SigVersion::THC_QSCRIPT) return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
                     const bool add = (opcode == OP_CHECKQSIGADD);
@@ -1133,8 +1133,14 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                     const valtype pubkey = stacktop(add ? -3 : -2);
                     const valtype qsig = stacktop(add ? -4 : -3);
                     bool ok = false;
+                    // A skipped signer leaves both items empty, so nobody can stuff junk into the slot (no malleability).
+                    if (qsig.empty() && !pubkey.empty()) return set_error(serror, SCRIPT_ERR_QUANTUM_WITNESS);
                     if (!qsig.empty()) {
                         if (pubkey.size() != mldsa44::PUBKEY_SIZE || qsig.size() != mldsa44::SIG_SIZE) return set_error(serror, SCRIPT_ERR_QUANTUM_WITNESS);
+                        // Never assert in consensus code: a missing budget is a script failure, not a crash.
+                        if (!execdata.m_validation_weight_left_init) return set_error(serror, SCRIPT_ERR_TAPSCRIPT_VALIDATION_WEIGHT);
+                        execdata.m_validation_weight_left -= THC_QSIG_VALIDATION_WEIGHT;
+                        if (execdata.m_validation_weight_left < 0) return set_error(serror, SCRIPT_ERR_TAPSCRIPT_VALIDATION_WEIGHT);
                         uint256 h;
                         CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(h.begin());
                         if (memcmp(h.begin(), keyhash.data(), 32) != 0) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
@@ -2242,6 +2248,8 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
         uint256 hash;
         CSHA256().Write(exec_script.data(), exec_script.size()).Finalize(hash.begin());
         if (memcmp(hash.begin(), program.data(), 32) != 0) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        execdata.m_validation_weight_left = ::GetSerializeSize(witness.stack) + VALIDATION_WEIGHT_OFFSET;
+        execdata.m_validation_weight_left_init = true;
         return ExecuteWitnessScript(stack, exec_script, flags, SigVersion::THC_QSCRIPT, checker, execdata, serror);
     } else if (!is_p2sh && CScript::IsPayToColdStakeVault(witversion, program)) {
         // THC cold staking vault. Witness: <sig> <pubkey> <other key hash> <path>.

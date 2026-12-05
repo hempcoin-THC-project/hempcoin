@@ -29,8 +29,10 @@ CMutableTransaction ThcCanaryCoinbase(int height);
 COutPoint ThcCanaryOutpoint(int height);
 /** Whether the canary has been spent on the active chain. Set by the chainstate whenever the tip moves, so
  *  rules for the next block never depend on which coins a particular view happens to have cached. */
-void ThcSetCanarySpent(bool spent);
-bool ThcCanarySpent();
+//! Height of the block that spent the canary on the active chain, or -1. Old style coins are frozen for
+//! every transaction checked at a spend height above it, which keeps re-checks of older blocks correct.
+void ThcSetCanarySpentHeight(int height);
+int ThcCanarySpentHeight();
 /** True for single key elliptic curve outputs (P2PK, P2PKH, P2WPKH) that Phase A stops creating. */
 bool IsThcLegacySingleKeyOutput(const CScript& script);
 

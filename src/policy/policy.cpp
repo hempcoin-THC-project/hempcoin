@@ -91,6 +91,11 @@ bool IsStandard(const CScript& scriptPubKey, TxoutType& whichType)
             return false;
         if (m < 1 || m > n)
             return false;
+    } else if (whichType == TxoutType::WITNESS_UNKNOWN) {
+        // THC vault versions 2 to 5 only mean something with a 32 byte program. Any other length would be an
+        // output anyone can spend, so a malformed vault address must never be paid.
+        const int version = CScript::DecodeOP_N((opcodetype)scriptPubKey[0]);
+        if (version >= 2 && version <= 5 && vSolutions[1].size() != 32) return false;
     }
 
     return true;

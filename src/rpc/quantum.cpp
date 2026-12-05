@@ -362,7 +362,15 @@ static RPCHelpMan createscriptvault()
     } else if (kind == "custom") {
         const std::vector<unsigned char> raw = ParseHexV(o.find_value("script"), "script");
         script = CScript(raw.begin(), raw.end());
-        if (!script.HasValidOps()) throw JSONRPCError(RPC_INVALID_PARAMETER, "script has invalid opcodes");
+        // Every opcode must be known, the THC quantum checks included (they sit above Bitcoin's MAX_OPCODE).
+        CScript::const_iterator pc = script.begin();
+        opcodetype op;
+        std::vector<unsigned char> data;
+        while (pc < script.end()) {
+            if (!script.GetOp(pc, op, data) || (op > MAX_OPCODE && op != OP_CHECKQSIG && op != OP_CHECKQSIGADD))
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "script has invalid opcodes");
+        }
+        if (script.empty()) throw JSONRPCError(RPC_INVALID_PARAMETER, "script is empty");
     } else {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "template must be multisig, inheritance, htlc or custom");
     }
@@ -539,6 +547,7 @@ static RPCHelpMan getquantumstatus()
             {RPCResult::Type::STR, "canary_outpoint", /*optional=*/true, "txid:vout of the canary"},
             {RPCResult::Type::STR_HEX, "canary_script", "Canary output script (anyone can add to the bounty by paying it)"},
             {RPCResult::Type::STR, "canary_state", "waiting (before its block), alive, or spent"},
+            {RPCResult::Type::NUM, "canary_spent_height", /*optional=*/true, "Block that spent the canary; old style coins are frozen after it"},
             {RPCResult::Type::BOOL, "legacy_frozen", "Old style coins can no longer move"},
         }},
         RPCExamples{HelpExampleCli("getquantumstatus", "")},
@@ -564,7 +573,11 @@ static RPCHelpMan getquantumstatus()
         r.pushKV("canary_outpoint", strprintf("%s:%d", c.hash.GetHex(), c.n));
         if (height < p.nThcCanaryHeight) state = "waiting";
         else if (chainman.ActiveChainstate().CoinsTip().HaveCoin(c)) state = "alive";
-        else { state = "spent"; frozen = true; }
+        else {
+            state = "spent";
+            frozen = true;
+            r.pushKV("canary_spent_height", ThcCanarySpentHeight());
+        }
     }
     r.pushKV("canary_state", state);
     r.pushKV("legacy_frozen", frozen);

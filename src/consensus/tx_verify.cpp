@@ -38,6 +38,7 @@ CScript ThcCanaryScript()
 CMutableTransaction ThcCanaryCoinbase(int height)
 {
     CMutableTransaction tx;
+    tx.version = 2;  // fixed here so the canary outpoint never depends on a code default
     tx.vin.resize(1);
     tx.vin[0].prevout.SetNull();
     tx.vin[0].scriptSig = CScript() << height << OP_0;
@@ -62,9 +63,9 @@ COutPoint ThcCanaryOutpoint(int height)
     return cached;
 }
 
-static std::atomic<bool> g_canary_spent{false};
-void ThcSetCanarySpent(bool spent) { g_canary_spent = spent; }
-bool ThcCanarySpent() { return g_canary_spent; }
+static std::atomic<int> g_canary_spent_height{-1};
+void ThcSetCanarySpentHeight(int height) { g_canary_spent_height = height; }
+int ThcCanarySpentHeight() { return g_canary_spent_height; }
 
 bool IsThcLegacySingleKeyOutput(const CScript& s)
 {
@@ -237,7 +238,8 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
     std::optional<COutPoint> canary;
     if (thc_params.nThcCanaryHeight > 0 && nSpendHeight > thc_params.nThcCanaryHeight) {
         canary = ThcCanaryOutpoint(thc_params.nThcCanaryHeight);
-        if (ThcCanarySpent()) sunset_active = true;
+        const int spent_at = ThcCanarySpentHeight();
+        if (spent_at >= 0 && nSpendHeight > spent_at) sunset_active = true;
     }
     bool spends_migrated_coin = false;
     bool spends_canary = false;
