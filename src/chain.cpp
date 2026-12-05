@@ -4,6 +4,16 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <chain.h>
+
+std::function<bool(const uint256&, std::vector<unsigned char>&)> g_load_offloaded_block_sig;
+
+bool LoadOffloadedBlockSig(const uint256& hash, std::vector<unsigned char>& out)
+{
+    if (!g_load_offloaded_block_sig || !g_load_offloaded_block_sig(hash, out)) {
+        throw std::runtime_error("THC: could not read an offloaded block signature from the block index database");
+    }
+    return true;
+}
 #include <tinyformat.h>
 #include <util/time.h>
 #include <pubkey.h>
@@ -177,7 +187,7 @@ const CBlockIndex* LastCommonAncestor(const CBlockIndex* pa, const CBlockIndex* 
 
 std::vector<unsigned char> CBlockIndex::GetBlockSignature() const
 {
-    if(vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
+    if(IsQuantumBlockSigData(vchBlockSigDlgt) || vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
     {
         return vchBlockSigDlgt;
     }
@@ -187,7 +197,7 @@ std::vector<unsigned char> CBlockIndex::GetBlockSignature() const
 
 std::vector<unsigned char> CBlockIndex::GetProofOfDelegation() const
 {
-    if(vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
+    if(IsQuantumBlockSigData(vchBlockSigDlgt) || vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
     {
         return std::vector<unsigned char>();
     }
@@ -198,5 +208,5 @@ std::vector<unsigned char> CBlockIndex::GetProofOfDelegation() const
 
 bool CBlockIndex::HasProofOfDelegation() const
 {
-    return vchBlockSigDlgt.size() >= 2 * CPubKey::COMPACT_SIGNATURE_SIZE;
+    return !IsQuantumBlockSigData(vchBlockSigDlgt) && vchBlockSigDlgt.size() >= 2 * CPubKey::COMPACT_SIGNATURE_SIZE;
 }

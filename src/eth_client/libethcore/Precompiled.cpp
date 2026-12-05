@@ -3,6 +3,7 @@
 // Licensed under the GNU General Public License, Version 3.
 
 
+#include <crypto/mldsa.h>
 #include "Precompiled.h"
 #include "ChainOperationParams.h"
 #include <libdevcore/Log.h>
@@ -84,6 +85,31 @@ ETH_REGISTER_PRECOMPILED(btc_ecrecover)(bytesConstRef _in)
     catch (...) {}
 
     return {true, {}};
+}
+
+// THC: ML-DSA-44 (NIST FIPS 204) signature verification, in the style of Ethereum's EIP 8355 drafts.
+// Input: public key (1312 bytes) || signature (2420 bytes) || message (any length).
+// Pure FIPS 204 with an empty context string. Output: 32 byte word, 1 for a valid signature, 0 otherwise.
+// Malformed input (too short) returns 0 and still costs the base price.
+ETH_REGISTER_PRECOMPILED_PRICER(mldsa44_verify)
+(bytesConstRef _in, ChainOperationParams const& /*_chainParams*/, u256 const& /*_blockNumber*/)
+{
+    const size_t fixed = mldsa44::PUBKEY_SIZE + mldsa44::SIG_SIZE;
+    const bigint msg = _in.size() > fixed ? bigint(_in.size() - fixed) : bigint(0);
+    return 6500 + (msg + 31) / 32 * 6;
+}
+
+ETH_REGISTER_PRECOMPILED(mldsa44_verify)(bytesConstRef _in)
+{
+    h256 ret;
+    const size_t fixed = mldsa44::PUBKEY_SIZE + mldsa44::SIG_SIZE;
+    if (_in.size() >= fixed) {
+        std::span<const unsigned char> pk(_in.data(), mldsa44::PUBKEY_SIZE);
+        std::span<const unsigned char> sig(_in.data() + mldsa44::PUBKEY_SIZE, mldsa44::SIG_SIZE);
+        std::span<const unsigned char> msg(_in.data() + fixed, _in.size() - fixed);
+        if (mldsa44::VerifyCtx(sig, msg, pk, {})) ret[31] = 1;
+    }
+    return {true, ret.asBytes()};
 }
 
 ETH_REGISTER_PRECOMPILED(ecrecover)(bytesConstRef _in)

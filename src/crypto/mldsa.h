@@ -28,6 +28,18 @@ bool KeyFromSeed(std::span<const unsigned char> seed, std::vector<unsigned char>
 
 //! Deterministic signing (FIPS 204, rnd = 0) with the vault context.
 bool Sign(std::span<const unsigned char> seckey, std::span<const unsigned char> msg, std::vector<unsigned char>& sig);
+
+//! Context bound into quantum block signatures (vault staking). Distinct from CONTEXT so a
+//! transaction signature can never be replayed as a block signature or the other way round.
+extern const char* const BLOCK_CONTEXT;
+
+//! Verify or sign with an explicit FIPS 204 context string (at most 255 bytes).
+bool VerifyCtx(std::span<const unsigned char> sig, std::span<const unsigned char> msg, std::span<const unsigned char> pubkey, std::span<const unsigned char> ctx);
+bool SignCtx(std::span<const unsigned char> seckey, std::span<const unsigned char> msg, std::span<const unsigned char> ctx, std::vector<unsigned char>& sig);
+
+//! Convenience: the same calls with a C string context.
+bool VerifyWith(const char* ctx, std::span<const unsigned char> sig, std::span<const unsigned char> msg, std::span<const unsigned char> pubkey);
+bool SignWith(const char* ctx, std::span<const unsigned char> seckey, std::span<const unsigned char> msg, std::vector<unsigned char>& sig);
 } // namespace mldsa44
 
 #endif // BITCOIN_CRYPTO_MLDSA_H

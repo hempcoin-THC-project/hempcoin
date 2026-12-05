@@ -170,11 +170,26 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
                          strprintf("%s: inputs missing/spent", __func__));
     }
 
+    const Consensus::Params& thc_params = ::Params().GetConsensus();
+    const bool sunset_active = thc_params.nThcLegacySunsetHeight > 0 && nSpendHeight >= thc_params.nThcLegacySunsetHeight;
+    bool spends_migrated_coin = false;
+
     CAmount nValueIn = 0;
     for (unsigned int i = 0; i < tx.vin.size(); ++i) {
         const COutPoint &prevout = tx.vin[i].prevout;
         const Coin& coin = inputs.AccessCoin(prevout);
         assert(!coin.IsSpent());
+
+        // THC quantum migration rules.
+        const CScript& prev_script = coin.out.scriptPubKey;
+        const bool contract_owned = prev_script.HasOpCreate() || prev_script.HasOpCall();
+        if (sunset_active && !contract_owned && !prev_script.IsThcVault()) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-legacy-sunset",
+                strprintf("%s: old style signatures ended at height %d, only quantum vault coins can move", __func__, thc_params.nThcLegacySunsetHeight));
+        }
+        if (thc_params.nThcClaimLastBlock > 0 && coin.nHeight >= 1 && coin.nHeight <= thc_params.nThcClaimLastBlock) {
+            spends_migrated_coin = true;
+        }
 
         // If prev is coinbase, check that it's matured
         if ((coin.IsCoinBase() || coin.IsCoinStake()) && nSpendHeight - coin.nHeight < ::Params().GetConsensus().CoinbaseMaturity(nSpendHeight)) {
@@ -186,6 +201,16 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         nValueIn += coin.out.nValue;
         if (!MoneyRange(coin.out.nValue) || !MoneyRange(nValueIn)) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-inputvalues-outofrange");
+        }
+    }
+
+    if (spends_migrated_coin) {
+        // Claim rule: a migrated coin moves only into quantum vaults. A zero value OP_RETURN note is allowed.
+        for (const CTxOut& out : tx.vout) {
+            if (out.scriptPubKey.IsThcVault()) continue;
+            if (out.nValue == 0 && !out.scriptPubKey.empty() && out.scriptPubKey[0] == OP_RETURN && !tx.IsCoinStake()) continue;
+            return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-claim-not-vault",
+                strprintf("%s: migrated coins can only be claimed into quantum vault (thc1z) addresses", __func__));
         }
     }
 

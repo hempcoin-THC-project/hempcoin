@@ -225,7 +225,7 @@ bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 
         std::vector<std::vector<unsigned char> > vSolutions;
         TxoutType whichType = Solver(prev.scriptPubKey, vSolutions);
-        if (whichType == TxoutType::WITNESS_UNKNOWN && prev.scriptPubKey.IsPayToQuantumVault()) {
+        if (whichType == TxoutType::WITNESS_UNKNOWN && prev.scriptPubKey.IsThcVault()) {
             continue; // THC quantum vault spends are standard
         }
         if (whichType == TxoutType::NONSTANDARD || whichType == TxoutType::WITNESS_UNKNOWN) {

@@ -18,9 +18,25 @@ add_library(thc_mldsa44 STATIC EXCLUDE_FROM_ALL
 set_target_properties(thc_mldsa44 PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
 target_compile_options(thc_mldsa44 PRIVATE -O2)
 
+# THC: SLH-DSA (FIPS 205) hash based signatures, slhdsa-c (pq-code-package), ISC/MIT/Apache.
+add_library(thc_slhdsa STATIC EXCLUDE_FROM_ALL
+  slhdsa/slh_dsa.c
+  slhdsa/slh_sha2.c
+  slhdsa/sha2_256.c
+  slhdsa/sha2_512.c
+)
+set_target_properties(thc_slhdsa PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+target_compile_options(thc_slhdsa PRIVATE -O2)
+foreach(sym sha2_224 sha2_224_init sha2_256 sha2_256_compress sha2_256_copy sha2_256_final_len sha2_256_final_pad
+            sha2_256_init sha2_256_update sha2_384 sha2_384_init sha2_512 sha2_512_224 sha2_512_224_init sha2_512_256
+            sha2_512_256_init sha2_512_compress sha2_512_copy sha2_512_final_len sha2_512_final_pad sha2_512_init sha2_512_update)
+  target_compile_definitions(thc_slhdsa PRIVATE ${sym}=thcslh_${sym})
+endforeach()
+
 add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
   aes.cpp
   mldsa.cpp
+  slhdsa.cpp
   chacha20.cpp
   chacha20poly1305.cpp
   hex_base.cpp
@@ -44,6 +60,7 @@ target_link_libraries(bitcoin_crypto
     core_interface
   PUBLIC
     thc_mldsa44
+    thc_slhdsa
 )
 
 if(HAVE_SSE41)

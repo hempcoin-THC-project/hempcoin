@@ -163,6 +163,11 @@ void UpdateConstantinopleBlockHeight(int nHeight)
     const_cast<CChainParams*>(globalChainParams.get())->UpdateConstantinopleBlockHeight(nHeight);
 }
 
+void UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight)
+{
+    const_cast<CChainParams*>(globalChainParams.get())->UpdateThcQuantumRules(nClaimLastBlock, nSunsetHeight);
+}
+
 void UpdateDifficultyChangeBlockHeight(int nHeight)
 {
     const_cast<CChainParams*>(globalChainParams.get())->UpdateDifficultyChangeBlockHeight(nHeight);

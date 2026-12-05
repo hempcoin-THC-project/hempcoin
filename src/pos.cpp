@@ -361,6 +361,28 @@ bool CheckRecoveredPubKeyFromBlockSignature(CBlockIndex* pindexPrev, const CBloc
         return false;
     }
 
+    // THC vault staking. A vault coin can only be staked with an ML-DSA block signature from its own key,
+    // and an ML-DSA block signature can only stake a vault coin.
+    {
+        const bool coin_is_vault = coinPrev.out.scriptPubKey.IsPayToQuantumVault();
+        if (coin_is_vault || block.IsQuantumBlockSig()) {
+            if (!coin_is_vault || !block.IsQuantumBlockSig()) {
+                LogError("CheckRecoveredPubKeyFromBlockSignature(): vault stake and quantum block signature must go together\n");
+                return false;
+            }
+            std::vector<unsigned char> program;
+            if (!CheckQuantumBlockSignature(block, &program)) {
+                LogError("CheckRecoveredPubKeyFromBlockSignature(): bad quantum block signature\n");
+                return false;
+            }
+            if (!std::equal(program.begin(), program.end(), coinPrev.out.scriptPubKey.begin() + 2)) {
+                LogError("CheckRecoveredPubKeyFromBlockSignature(): quantum block key does not own the staked vault\n");
+                return false;
+            }
+            return true;
+        }
+    }
+
     // Recover the public key
     if (pindexPrev->nHeight + 1 >= Params().GetConsensus().nOfflineStakeHeight)
     {

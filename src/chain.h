@@ -20,6 +20,7 @@
 #include <cassert>
 #include <cstdint>
 #include <string>
+#include <functional>
 #include <vector>
 
 /**
@@ -137,6 +138,10 @@ enum BlockStatus : uint32_t {
  * candidates to be the next block. A blockindex may have multiple pprev pointing
  * to it, but at most one of them can be part of the currently active branch.
  */
+//! THC: reads an offloaded quantum block signature back from the block index DB. Set by BlockManager.
+extern std::function<bool(const uint256&, std::vector<unsigned char>&)> g_load_offloaded_block_sig;
+bool LoadOffloadedBlockSig(const uint256& hash, std::vector<unsigned char>& out);
+
 class CBlockIndex
 {
 public:
@@ -196,6 +201,9 @@ public:
     uint256 hashUTXORoot{}; // qtum
     // block signature - proof-of-stake protect the block by signing the block using a stake holder private key
     std::vector<unsigned char> vchBlockSigDlgt{};
+    //! THC: a 3.7 KB quantum block signature is kept on disk only once the index entry is saved.
+    //! vchBlockSigDlgt is then empty in memory and GetBlockHeader() reads the signature back from the block index DB.
+    bool m_sig_offloaded{false};
     uint256 nStakeModifier{};
     // proof-of-stake specific fields
     COutPoint prevoutStake{};
@@ -256,6 +264,7 @@ public:
         block.hashStateRoot = hashStateRoot; // qtum
         block.hashUTXORoot = hashUTXORoot; // qtum
         block.vchBlockSigDlgt = vchBlockSigDlgt;
+        if (m_sig_offloaded) LoadOffloadedBlockSig(*phashBlock, block.vchBlockSigDlgt);
         block.prevoutStake = prevoutStake;
         return block;
     }
@@ -408,6 +417,7 @@ public:
     explicit CDiskBlockIndex(const CBlockIndex* pindex) : CBlockIndex(*pindex)
     {
         hashPrev = (pprev ? pprev->GetBlockHash() : uint256());
+        if (pindex->m_sig_offloaded) LoadOffloadedBlockSig(pindex->GetBlockHash(), vchBlockSigDlgt);
     }
 
     SERIALIZE_METHODS(CDiskBlockIndex, obj)

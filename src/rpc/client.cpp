@@ -282,6 +282,8 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "importmempool", 1, "apply_unbroadcast_set" },
     { "importdescriptors", 0, "requests" },
     { "importoldkeys", 0, "privkeys" },
+    { "startvaultstaking", 0, "seeds" },
+    { "addanchor", 0, "height" },
     { "listdescriptors", 0, "private" },
     { "verifychain", 0, "checklevel" },
     { "verifychain", 1, "nblocks" },

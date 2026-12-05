@@ -81,7 +81,12 @@ uint256 BlockWitnessMerkleRoot(const CBlock& block, bool* mutated, bool* pfProof
     leaves[0].SetNull(); // The witness hash of the coinbase is 0.
     if(fProofOfStake)
     {
-        leaves[1].SetNull(); // The witness hash of the coinstake is 0.
+        // The witness hash of a coinstake without witness data is 0. THC vault staking puts the
+        // ML-DSA signature in the coinstake witness, so then it is committed like any other witness.
+        if (block.vtx.size() > 1 && block.vtx[1]->HasWitness())
+            leaves[1] = block.vtx[1]->GetWitnessHash().ToUint256();
+        else
+            leaves[1].SetNull();
     }
     for (size_t s = 1 + (fProofOfStake ? 1 : 0); s < block.vtx.size(); s++) {
         leaves[s] = block.vtx[s]->GetWitnessHash().ToUint256();

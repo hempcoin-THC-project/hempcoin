@@ -124,6 +124,14 @@ bool BlockTreeDB::WriteBatchSync(const std::vector<std::pair<int, const CBlockFi
     return WriteBatch(batch, true);
 }
 
+bool BlockTreeDB::ReadBlockSig(const uint256& hash, std::vector<unsigned char>& out)
+{
+    CDiskBlockIndex d;
+    if (!Read(std::make_pair(DB_BLOCK_INDEX, hash), d)) return false;
+    out = d.vchBlockSigDlgt;
+    return true;
+}
+
 bool BlockTreeDB::WriteFlag(const std::string& name, bool fValue)
 {
     return Write(std::make_pair(DB_FLAG, name), fValue ? uint8_t{'1'} : uint8_t{'0'});
@@ -172,6 +180,11 @@ bool BlockTreeDB::LoadBlockIndexGuts(const Consensus::Params& consensusParams, s
                 pindexNew->nStakeModifier = diskindex.nStakeModifier;
                 pindexNew->prevoutStake   = diskindex.prevoutStake;
                 pindexNew->vchBlockSigDlgt    = diskindex.vchBlockSigDlgt; // qtum
+                if (IsQuantumBlockSigData(pindexNew->vchBlockSigDlgt)) {
+                    // THC: keep 3.7 KB quantum block signatures on disk, not in memory.
+                    std::vector<unsigned char>().swap(pindexNew->vchBlockSigDlgt);
+                    pindexNew->m_sig_offloaded = true;
+                }
 
                 if (!CheckIndexProof(*pindexNew, consensusParams)) {
                     LogError("%s: CheckIndexProof failed: %s\n", __func__, pindexNew->ToString());
@@ -921,6 +934,14 @@ bool BlockManager::WriteBlockIndexDB()
     if (!m_block_tree_db->WriteBatchSync(vFiles, max_blockfile, vBlocks)) {
         return false;
     }
+    // THC: once an entry is safely on disk, drop its quantum block signature from memory.
+    for (const CBlockIndex* bi : vBlocks) {
+        CBlockIndex* p = const_cast<CBlockIndex*>(bi);
+        if (!p->m_sig_offloaded && IsQuantumBlockSigData(p->vchBlockSigDlgt)) {
+            std::vector<unsigned char>().swap(p->vchBlockSigDlgt);
+            p->m_sig_offloaded = true;
+        }
+    }
     return true;
 }
 
@@ -1655,6 +1676,10 @@ BlockManager::BlockManager(const util::SignalInterrupt& interrupt, Options opts)
       m_interrupt{interrupt}
 {
     m_block_tree_db = std::make_unique<BlockTreeDB>(m_opts.block_tree_db_params);
+    {
+        BlockTreeDB* db = m_block_tree_db.get();
+        g_load_offloaded_block_sig = [db](const uint256& hash, std::vector<unsigned char>& out) { return db->ReadBlockSig(hash, out); };
+    }
 
     if (m_opts.block_tree_db_params.wipe_data) {
         m_block_tree_db->WriteReindexing(true);
@@ -1664,6 +1689,11 @@ BlockManager::BlockManager(const util::SignalInterrupt& interrupt, Options opts)
             CleanupBlockRevFiles();
         }
     }
+}
+
+BlockManager::~BlockManager()
+{
+    g_load_offloaded_block_sig = nullptr;
 }
 
 class ImportingNow

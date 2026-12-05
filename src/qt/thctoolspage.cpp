@@ -194,7 +194,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     auto* g2 = new QGridLayout;
     g2->setSpacing(14);
     addTile(g2, 0, "Import Old Keys", "Paste keys from your Komodo era THC wallet. Your coins appear, ready to stake.", SLOT(importOldKeys()));
-    addTile(g2, 1, "Quantum Vault", "Create a post quantum vault, move coins in, check it or sweep it out.", SLOT(quantumVault()));
+    addTile(g2, 1, "Quantum Vault", "Claim old coins, create vaults, stake from a vault, check or sweep.", SLOT(quantumVault()));
     addTile(g2, 2, "Network Vote", "See open votes on network settings and cast yours.", SLOT(networkVote()));
     addTile(g2, 3, "Explorer", "Blocks, jackpots, wake ups and your address on the web.", nullptr);
     v->addLayout(g2);
@@ -386,9 +386,10 @@ void ThcToolsPage::importOldKeys()
 {
     QVBoxLayout* v;
     QDialog* d = makeDialog(this, tr("Import Old Keys"), &v);
-    v->addWidget(wrapLabel(tr("Paste the private keys from your Komodo era THC wallet, one per line. "
+    v->addWidget(wrapLabel(tr("Paste the private keys from your Komodo era THC wallet (they start with U), one per line. "
                               "Your coins appear in this wallet and are ready to stake. One rescan covers them all, "
-                              "so a long list can take a few minutes.")));
+                              "so a long list can take a few minutes. Coins from the old chain move only into quantum vaults: "
+                              "use Claim Old Coins in Quantum Vault once they appear.")));
     v->addWidget(wrapLabel(tr("Only have an old wallet.dat? Use the free Key Finder at hempcoin.org to pull the keys out offline, then paste them here."), "dlgWarn"));
     auto* keys = new QPlainTextEdit;
     keys->setPlaceholderText("Uw1...\nUx2...");
@@ -442,15 +443,17 @@ void ThcToolsPage::quantumVault()
 {
     QVBoxLayout* v;
     QDialog* d = makeDialog(this, tr("Quantum Vault"), &v);
-    v->addWidget(wrapLabel(tr("A vault address starts with thc1z. Coins in it can only move with a post quantum "
-                              "signature (NIST FIPS 204), enforced by every node since block 0. The seed is the only key: "
-                              "anyone with it can spend the vault, and losing it loses the coins.")));
+    v->addWidget(wrapLabel(tr("A vault address starts with thc1z (NIST FIPS 204) or thc1r (hash vault, NIST FIPS 205). "
+                              "Coins in it can only move with a post quantum signature, enforced by every node since block 0. "
+                              "Vault coins can stake. The seed is the only key: anyone with it can spend the vault, and losing it loses the coins.")));
     auto* tabs = new QTabWidget;
     v->addWidget(tabs);
 
     // Create
     auto* create = new QWidget;
     auto* cv = new QVBoxLayout(create);
+    auto* hashType = new QCheckBox(tr("Hash vault (thc1r, FIPS 205): rests on SHA-256 only, larger fees to spend"));
+    cv->addWidget(hashType);
     auto* makeBtn = new QPushButton(tr("Create a New Vault"));
     cv->addWidget(makeBtn);
     auto* addr = wrapLabel("", "dlgMono");
@@ -474,7 +477,8 @@ void ThcToolsPage::quantumVault()
     connect(copySeed, &QPushButton::clicked, d, [seed] { QApplication::clipboard()->setText(seed->text()); });
     connect(makeBtn, &QPushButton::clicked, d, [=, this] {
         try {
-            UniValue r = rpc("createquantumvault", UniValue(UniValue::VARR), false);
+            UniValue r = rpc(hashType->isChecked() ? "createhashvault" : "createquantumvault", UniValue(UniValue::VARR), false);
+            hashType->setVisible(false);
             addr->setText(QString::fromStdString(r["address"].get_str()));
             seed->setText(QString::fromStdString(r["seed"].get_str()));
             for (QWidget* w : std::initializer_list<QWidget*>{addr, copyAddr, seedWarn, seed, copySeed, saved, amt, sendBtn}) w->setVisible(true);
@@ -521,10 +525,12 @@ void ThcToolsPage::quantumVault()
             p.push_back(cseed->text().trimmed().toStdString());
             UniValue r = rpc("createquantumvault", p, false);
             const std::string a = r["address"].get_str();
+            const std::string ah = rpc("createhashvault", p, false)["address"].get_str();
             UniValue scan(UniValue::VARR);
             scan.push_back("start");
             UniValue descs(UniValue::VARR);
             descs.push_back("addr(" + a + ")");
+            descs.push_back("addr(" + ah + ")");
             scan.push_back(descs);
             QApplication::setOverrideCursor(Qt::WaitCursor);
             UniValue s = rpc("scantxoutset", scan, false);
@@ -573,7 +579,12 @@ void ThcToolsPage::quantumVault()
         p.push_back(dest->text().trimmed().toStdString());
         QApplication::setOverrideCursor(Qt::WaitCursor);
         try {
-            UniValue r = rpc("sweepquantumvault", p, false);
+            UniValue r;
+            try {
+                r = rpc("sweepquantumvault", p, false);
+            } catch (...) {
+                r = rpc("sweephashvault", p, false); // the same seed may be a hash vault
+            }
             QApplication::restoreOverrideCursor();
             sstatus->setText(tr("<b style='color:%1'>Sent %2 THC</b> (fee %3). Transaction %4")
                                  .arg(C_G300, QString::fromStdString(r["amount"].getValStr()), QString::fromStdString(r["fee"].getValStr()), QString::fromStdString(r["txid"].get_str())));
@@ -584,7 +595,117 @@ void ThcToolsPage::quantumVault()
         }
     });
     tabs->addTab(sweep, tr("Sweep Out"));
-    d->resize(680, 620);
+
+    // Stake from vault
+    auto* stake = new QWidget;
+    auto* stv = new QVBoxLayout(stake);
+    stv->addWidget(wrapLabel(tr("Stake coins held in your thc1z vault. Blocks are signed with the vault's post quantum key, "
+                                "and rewards go back into the same vault. Keep this wallet open. The seed stays in memory only "
+                                "and is wiped when you stop or close the wallet.")));
+    auto* stseed = new QLineEdit;
+    stseed->setEchoMode(QLineEdit::Password);
+    stseed->setPlaceholderText(tr("Vault seed"));
+    auto* stBig = wrapLabel("", "dlgBig");
+    auto* stInfo = wrapLabel("");
+    auto* strow = new QHBoxLayout;
+    auto* stStart = new QPushButton(tr("Start Vault Staking"));
+    auto* stStop = new QPushButton(tr("Stop"));
+    stStop->setObjectName("ghost");
+    strow->addWidget(stStop);
+    strow->addStretch();
+    strow->addWidget(stStart);
+    stv->addWidget(stseed);
+    stv->addLayout(strow);
+    stv->addWidget(stBig);
+    stv->addWidget(stInfo);
+    stv->addStretch();
+    auto showStake = [=, this] {
+        try {
+            UniValue st = rpc("getvaultstakinginfo", UniValue(UniValue::VARR), false);
+            const bool running = st["running"].get_bool();
+            stBig->setText(running ? tr("Vault staking is ON") : tr("Vault staking is OFF"));
+            stInfo->setText(tr("Vaults: <b>%1</b> &nbsp; Coins: <b>%2</b> (%3 old enough to stake) &nbsp; Weight: <b>%4 THC</b><br>Blocks staked: <b>%5</b> %6")
+                                .arg(st["vaults"].getInt<int>()).arg(st["coins"].getInt<int>()).arg(st["mature_coins"].getInt<int>())
+                                .arg(QString::fromStdString(st["weight"].getValStr())).arg(st["blocks_staked"].getInt<int>())
+                                .arg(st["last_error"].get_str().empty() ? QString() : tr("<br>Last problem: %1").arg(QString::fromStdString(st["last_error"].get_str()))));
+        } catch (...) {
+            stInfo->setText(rpcError(std::current_exception()));
+        }
+    };
+    showStake();
+    auto* stTimer = new QTimer(d);
+    connect(stTimer, &QTimer::timeout, d, showStake);
+    stTimer->start(5000);
+    connect(stStart, &QPushButton::clicked, d, [=, this] {
+        UniValue seeds(UniValue::VARR);
+        seeds.push_back(stseed->text().trimmed().toStdString());
+        UniValue p(UniValue::VARR);
+        p.push_back(seeds);
+        try {
+            rpc("startvaultstaking", p, false);
+            stseed->clear();
+            showStake();
+        } catch (...) {
+            stInfo->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(stStop, &QPushButton::clicked, d, [=, this] {
+        try { rpc("stopvaultstaking", UniValue(UniValue::VARR), false); } catch (...) {}
+        showStake();
+    });
+    tabs->addTab(stake, tr("Stake From Vault"));
+
+    // Claim old coins: everything in this wallet moves into one new vault, which the claim rule requires.
+    auto* claim = new QWidget;
+    auto* clv = new QVBoxLayout(claim);
+    clv->addWidget(wrapLabel(tr("Coins carried over from the Komodo chain can only move into a quantum vault. This moves your whole "
+                                "spendable balance into one new thc1z vault in a single step. Old style signatures stop working "
+                                "at block 2,960,000, about three years after launch, so claim before then.")));
+    auto* clBtn = new QPushButton(tr("Create Vault and Claim Everything"));
+    auto* clAddr = wrapLabel("", "dlgMono");
+    auto* clWarn = wrapLabel(tr("Write this seed down on paper and keep it offline. It is the only key to your claimed coins."), "dlgWarn");
+    auto* clSeed = wrapLabel("", "dlgMono");
+    auto* clSaved = new QCheckBox(tr("I wrote my seed down on paper"));
+    auto* clGo = new QPushButton(tr("Claim Now"));
+    auto* clStatus = wrapLabel("");
+    for (QWidget* w : std::initializer_list<QWidget*>{clAddr, clWarn, clSeed, clSaved, clGo}) { clv->addWidget(w); w->setVisible(false); }
+    clv->insertWidget(1, clBtn);
+    clv->addWidget(clStatus);
+    clv->addStretch();
+    clGo->setEnabled(false);
+    connect(clSaved, &QCheckBox::toggled, clGo, &QPushButton::setEnabled);
+    connect(clBtn, &QPushButton::clicked, d, [=, this] {
+        try {
+            UniValue r = rpc("createquantumvault", UniValue(UniValue::VARR), false);
+            clAddr->setText(QString::fromStdString(r["address"].get_str()));
+            clSeed->setText(QString::fromStdString(r["seed"].get_str()));
+            for (QWidget* w : std::initializer_list<QWidget*>{clAddr, clWarn, clSeed, clSaved, clGo}) w->setVisible(true);
+            clBtn->setVisible(false);
+        } catch (...) {
+            clStatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(clGo, &QPushButton::clicked, d, [=, this] {
+        try {
+            const double bal = rpc("getbalance", UniValue(UniValue::VARR)).get_real();
+            if (bal <= 0) { clStatus->setText(tr("No spendable balance to claim yet.")); return; }
+            if (QMessageBox::question(d, tr("Claim"), tr("Move %1 THC into vault %2?").arg(fmtThc(bal, 8), clAddr->text())) != QMessageBox::Yes) return;
+            UniValue p(UniValue::VARR);
+            p.push_back(clAddr->text().toStdString());
+            p.push_back(UniValue(bal));
+            p.push_back("");
+            p.push_back("");
+            p.push_back(true); // fee comes out of the amount, so there is no old style change output
+            UniValue r = rpc("sendtoaddress", p);
+            clStatus->setText(tr("<b style='color:%1'>Claimed.</b> Transaction %2. Your coins can stake from the vault once they are 500 blocks old.")
+                                  .arg(C_G300, QString::fromStdString(r.get_str())));
+            refresh();
+        } catch (...) {
+            clStatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    tabs->addTab(claim, tr("Claim Old Coins"));
+    d->resize(720, 660);
     d->show();
 }
 

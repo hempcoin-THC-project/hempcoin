@@ -46,6 +46,9 @@ void UpdateConstantinopleBlockHeight(int nHeight);
 /**
  * Allows modifying the difficulty change block height regtest parameter.
  */
+/** Regtest only: set the THC claim rule and legacy sunset heights. */
+void UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight);
+
 void UpdateDifficultyChangeBlockHeight(int nHeight);
 
 /**

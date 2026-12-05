@@ -94,9 +94,19 @@ std::string CBlock::ToString() const
     return s.str();
 }
 
+bool IsQuantumBlockSigData(const std::vector<unsigned char>& v)
+{
+    return v.size() == QUANTUM_BLOCK_SIG_SIZE && v[0] == QUANTUM_BLOCK_SIG_MARKER;
+}
+
+bool CBlockHeader::IsQuantumBlockSig() const
+{
+    return IsQuantumBlockSigData(vchBlockSigDlgt);
+}
+
 std::vector<unsigned char> CBlockHeader::GetBlockSignature() const
 {
-    if(vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
+    if(IsQuantumBlockSig() || vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
     {
         return vchBlockSigDlgt;
     }
@@ -106,7 +116,7 @@ std::vector<unsigned char> CBlockHeader::GetBlockSignature() const
 
 std::vector<unsigned char> CBlockHeader::GetProofOfDelegation() const
 {
-    if(vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
+    if(IsQuantumBlockSig() || vchBlockSigDlgt.size() < 2 * CPubKey::COMPACT_SIGNATURE_SIZE)
     {
         return std::vector<unsigned char>();
     }
@@ -117,7 +127,7 @@ std::vector<unsigned char> CBlockHeader::GetProofOfDelegation() const
 
 bool CBlockHeader::HasProofOfDelegation() const
 {
-    return vchBlockSigDlgt.size() >= 2 * CPubKey::COMPACT_SIGNATURE_SIZE;
+    return !IsQuantumBlockSig() && vchBlockSigDlgt.size() >= 2 * CPubKey::COMPACT_SIGNATURE_SIZE;
 }
 
 void CBlockHeader::SetBlockSignature(const std::vector<unsigned char> &vchSign)

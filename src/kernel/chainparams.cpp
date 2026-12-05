@@ -168,9 +168,8 @@ public:
         base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,(unsigned char)(THC_PUBKEY_PREFIX + 128));
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};
-        // Old keys import as is: Komodo era (188), 2014 NovaCoin era H addresses (168 = 128 + 40),
-        // PIVX era default (212), Bitcoin style (128), Litecoin style (176), Dogecoin style (158), the other T byte.
-        vLegacySecretPrefixes = {{188}, {168}, {212}, {128}, {176}, {158}, {(unsigned char)(THC_PUBKEY_PREFIX == 65 ? 194 : 193)}};
+        // Old keys: only Komodo era keys (WIF byte 188) are accepted. Coins came from the Komodo chain only.
+        vLegacySecretPrefixes = {{188}};
 
         bech32_hrp = "thc";
 
@@ -212,6 +211,10 @@ public:
         consensus.nThcMegaBonus = 9000 * COIN;
         consensus.nThcJackpotLookback = 100;
         consensus.nThcMaxSupply = 300000000 * COIN;
+        // Quantum migration. Every migrated coin claims into a vault on its first move, and old style
+        // signatures stop working about three years after rewards start (985,500 blocks a year).
+        consensus.nThcClaimLastBlock = consensus.nThcSnapshotLastBlock;
+        consensus.nThcLegacySunsetHeight = 2960000;
 #ifdef THC_TEST_JACKPOTS
         // Test builds only (defined by the test snapshot header): rewards and jackpots during the
         // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.
@@ -1025,6 +1028,12 @@ void CChainParams::UpdateDifficultyChangeBlockHeight(int nHeight)
                                 consensus.nMPoSRewardRecipients + 
                                 consensus.nCoinbaseMaturity;
     consensus.nLastMPoSBlock = 0;
+}
+
+void CChainParams::UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight)
+{
+    consensus.nThcClaimLastBlock = nClaimLastBlock;
+    consensus.nThcLegacySunsetHeight = nSunsetHeight;
 }
 
 void CChainParams::UpdateOfflineStakingBlockHeight(int nHeight)

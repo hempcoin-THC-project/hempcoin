@@ -56,6 +56,8 @@
 #include <node/mempool_persist.h>
 #include <node/mempool_persist_args.h>
 #include <node/miner.h>
+#include <node/vaultstaker.h>
+#include <support/cleanse.h>
 #include <node/peerman_args.h>
 #include <policy/feerate.h>
 #include <policy/fees.h>
@@ -295,6 +297,8 @@ void Shutdown(NodeContext& node)
     if (!lock_shutdown) return;
     LogInfo("Shutdown in progress...");
     Assert(node.args);
+
+    node::StopVaultStaking();
 
     /// Note: Shutdown() must be able to handle cases in which initialization failed part of the way,
     /// for example if the data directory was found to be locked.
@@ -686,6 +690,8 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-opsenderheight=<n>", "Use given block height to check opsender fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-btcecrecoverheight=<n>", "Use given block height to check btc_ecrecover fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-constantinopleheight=<n>", "Use given block height to check constantinople fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcclaimlastblock=<n>", "THC claim rule: coins from heights 1..n can only move into quantum vaults (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcsunsetheight=<n>", "THC legacy signature sunset height (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-difficultychangeheight=<n>", "Use given block height to check difficulty change fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-offlinestakingheight=<n>", "Use given block height to check offline staking fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-delegationsaddress=<adr>", "Use given contract delegations address for offline staking fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
@@ -731,6 +737,8 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-staker-min-tx-gas-price=<amt>", "Any contract execution with a gas price below this will not be included in a block (defaults to the value specified by the DGP)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-staker-max-tx-gas-limit=<n>", "Any contract execution with a gas limit over this amount will not be included in a block (defaults to soft block gas limit)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-staker-soft-block-gas-limit=<n>", "After this amount of gas is surpassed in a block, no more contract executions will be added to the block (defaults to consensus-critical maximum block gas limit)", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
+    argsman.AddArg("-anchorfile=<file>", "Load THC checkpoints anchored in Bitcoin. Each line: <height> <block hash> [bitcoin txid]. Verify them first with verify_anchors.py.", ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+    argsman.AddArg("-vaultstakingseedfile=<file>", "Stake THC held in quantum vaults. The file holds one 64 character hex vault seed per line. Keep it private (chmod 600).", ArgsManager::ALLOW_ANY | ArgsManager::SENSITIVE, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-aggressive-staking", "Check more often to publish immediately when valid block is found.", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-emergencystaking", "Emergency staking without blockchain synchronization.", ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
 
@@ -1254,6 +1262,13 @@ bool AppInitParameterInteraction(const ArgsManager& args)
             UpdateConstantinopleBlockHeight(constantinopleBlock);
             LogPrintf("Activate constantinople at block height %d\n.", constantinopleBlock);
         }
+    }
+
+    if (args.IsArgSet("-thcclaimlastblock") || args.IsArgSet("-thcsunsetheight")) {
+        if (!chainparams.MineBlocksOnDemand()) {
+            return InitError(Untranslated("THC quantum rule heights may only be overridden on regtest."));
+        }
+        UpdateThcQuantumRules(args.GetIntArg("-thcclaimlastblock", 0), args.GetIntArg("-thcsunsetheight", 0));
     }
 
     if (args.IsArgSet("-difficultychangeheight")) {
@@ -2525,6 +2540,39 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
     }, DUMP_BANS_INTERVAL);
 
     if (node.peerman) node.peerman->StartScheduledTasks(scheduler);
+
+    // THC Bitcoin anchored checkpoints: lines of "<height> <block hash> [bitcoin txid]".
+    if (args.IsArgSet("-anchorfile")) {
+        std::ifstream af{fs::PathFromString(args.GetArg("-anchorfile", ""))};
+        if (!af.good()) return InitError(Untranslated("Cannot open -anchorfile"));
+        std::string line;
+        int loaded = 0;
+        while (std::getline(af, line)) {
+            const auto hash_pos = line.find('#');
+            if (hash_pos != std::string::npos) line.resize(hash_pos);
+            std::istringstream ls(line);
+            int height; std::string hex;
+            if (!(ls >> height >> hex)) continue;
+            auto h = uint256::FromHex(hex);
+            std::string err;
+            if (height <= 0 || !h || !AddAnchorCheckpoint(height, *h, err)) return InitError(Untranslated("Bad -anchorfile line: " + line + " " + err));
+            ++loaded;
+        }
+        LogPrintf("Loaded %d Bitcoin anchored checkpoints\n", loaded);
+    }
+
+    // THC vault staking from a seed file (keys stay in memory only).
+    if (args.IsArgSet("-vaultstakingseedfile")) {
+        std::vector<std::vector<unsigned char>> seeds;
+        std::string err;
+        if (!node::ReadVaultSeedFile(args.GetArg("-vaultstakingseedfile", ""), seeds, err) ||
+            !node::StartVaultStaking(*node.chainman, node.mempool.get(), seeds, err)) {
+            for (auto& s : seeds) memory_cleanse(s.data(), s.size());
+            return InitError(Untranslated(err));
+        }
+        for (auto& s : seeds) memory_cleanse(s.data(), s.size());
+        LogPrintf("Vault staking started with %u vault(s)\n", seeds.size());
+    }
 
 #if HAVE_SYSTEM
     StartupNotify(args);

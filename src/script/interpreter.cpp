@@ -6,6 +6,7 @@
 #include <script/interpreter.h>
 
 #include <crypto/mldsa.h>
+#include <crypto/slhdsa.h>
 
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
@@ -1850,6 +1851,14 @@ bool GenericTransactionSignatureChecker<T>::CheckQuantumSignature(const std::vec
 }
 
 template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckHashVaultSignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode) const
+{
+    if (amount < 0) return HandleMissingData(m_mdb);
+    const uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, SIGHASH_ALL, amount, SigVersion::WITNESS_V0, this->txdata, &m_sighash_cache);
+    return slhdsa128s::Verify(sig, sighash, pubkey);
+}
+
+template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey_in, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
 {
     assert(sigversion == SigVersion::TAPROOT || sigversion == SigVersion::TAPSCRIPT);
@@ -2168,6 +2177,21 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
         }
         const CScript script_code = CScript() << OP_2 << program;
         if (!checker.CheckQuantumSignature(stack[0], stack[1], script_code)) {
+            return set_error(serror, SCRIPT_ERR_QUANTUM_SIG);
+        }
+        return set_success(serror);
+    } else if (!is_p2sh && CScript::IsPayToHashVault(witversion, program)) {
+        // THC hash vault. Witness: <SLH-DSA-SHA2-128s signature> <public key>. Security rests on SHA-256 only.
+        if (stack.size() != 2 || stack[0].size() != slhdsa128s::SIG_SIZE || stack[1].size() != slhdsa128s::PUBKEY_SIZE) {
+            return set_error(serror, SCRIPT_ERR_QUANTUM_WITNESS);
+        }
+        uint256 hash;
+        CSHA256().Write(stack[1].data(), stack[1].size()).Finalize(hash.begin());
+        if (memcmp(hash.begin(), program.data(), WITNESS_V3_HASHVAULT_SIZE) != 0) {
+            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        }
+        const CScript script_code = CScript() << OP_3 << program;
+        if (!checker.CheckHashVaultSignature(stack[0], stack[1], script_code)) {
             return set_error(serror, SCRIPT_ERR_QUANTUM_SIG);
         }
         return set_success(serror);

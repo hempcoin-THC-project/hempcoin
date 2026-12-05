@@ -11,6 +11,13 @@
 #include <uint256.h>
 #include <util/time.h>
 
+//! THC vault staking block signature layout: marker, ML-DSA-44 public key, ML-DSA-44 signature.
+static constexpr unsigned char QUANTUM_BLOCK_SIG_MARKER = 0x71;
+static constexpr size_t QUANTUM_BLOCK_PUBKEY_SIZE = 1312;
+static constexpr size_t QUANTUM_BLOCK_SIGNATURE_SIZE = 2420;
+static constexpr size_t QUANTUM_BLOCK_SIG_SIZE = 1 + QUANTUM_BLOCK_PUBKEY_SIZE + QUANTUM_BLOCK_SIGNATURE_SIZE;
+bool IsQuantumBlockSigData(const std::vector<unsigned char>& v);
+
 /** Nodes collect new transactions into a block, hash them into a hash tree,
  * and scan through nonce values to make the block's hash satisfy proof-of-work
  * requirements.  When they solve the proof-of-work, they broadcast the block
@@ -63,6 +70,10 @@ public:
     uint256 GetHash() const;
 
     uint256 GetHashWithoutSign() const;
+
+    //! THC vault staking: the block is signed with an ML-DSA-44 key. The signature field then holds
+    //! QUANTUM_BLOCK_SIG_MARKER, the 1312 byte public key and the 2420 byte signature, and no delegation.
+    bool IsQuantumBlockSig() const;
 
     std::string GetWithoutSign() const;
 

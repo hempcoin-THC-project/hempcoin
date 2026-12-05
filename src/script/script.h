@@ -622,6 +622,10 @@ public:
     /** THC quantum vault: OP_2 <32 byte SHA256 of an ML-DSA-44 public key> */
     bool IsPayToQuantumVault() const;
     static bool IsPayToQuantumVault(int version, const std::vector<unsigned char>& program);
+    bool IsPayToHashVault() const;
+    static bool IsPayToHashVault(int version, const std::vector<unsigned char>& program);
+    //! Any THC quantum vault output (ML-DSA vault, and the hash vault once added).
+    bool IsThcVault() const;
     ///////////////////////////////////////////////// // qtum
     bool IsPayToPubkey() const;
     bool IsPayToPubkeyHash() const;

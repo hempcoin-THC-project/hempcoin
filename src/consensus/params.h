@@ -232,6 +232,12 @@ struct Params {
     int nThcJackpotLookback{100};
     /** Hard supply cap, used by the supply audit RPC and tests. */
     int64_t nThcMaxSupply{0};
+    /** Claim rule: coins created at heights 1..nThcClaimLastBlock (the migrated snapshot balances) can only be
+     *  spent into quantum vault outputs. 0 turns the rule off. Applies on every network where it is set. */
+    int nThcClaimLastBlock{0};
+    /** Legacy signature sunset: from this height on, coins held by old style (elliptic curve) scripts can no
+     *  longer be spent. Only quantum vaults and contract owned outputs stay spendable. 0 turns it off. */
+    int nThcLegacySunsetHeight{0};
 
     int64_t StakeTimestampMask(int height) const
     {

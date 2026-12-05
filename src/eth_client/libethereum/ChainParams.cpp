@@ -187,6 +187,8 @@ void ChainParams::loadConfig(
     // 0x80 to 0x84 used for DGP
     precompiled.insert({Address{0x85}, PrecompiledContract{"btc_ecrecover", qip6ForkBlock}});
     // 0x86 used for Delegation Contract
+    // 0x87 THC: ML-DSA-44 (FIPS 204) signature verification, live from genesis
+    precompiled.insert({Address{0x87}, PrecompiledContract{"mldsa44_verify", 0}});
     precompiled.insert(
         {qtumutils::eth_getHistoryStorageAddress(), PrecompiledContract{"historical_hashes", pectraForkBlock + 1}});
 

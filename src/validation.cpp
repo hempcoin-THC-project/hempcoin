@@ -7,6 +7,9 @@
 
 #include <validation.h>
 
+#include <crypto/mldsa.h>
+#include <crypto/sha256.h>
+
 #include <arith_uint256.h>
 #include <chain.h>
 #include <chainparams.h>
@@ -5648,11 +5651,36 @@ bool GetBlockDelegation(const CBlock& block, const uint160& staker, uint160& add
     return true;
 }
 
+bool CheckQuantumBlockSignature(const CBlockHeader& block, std::vector<unsigned char>* program_out)
+{
+    if (!block.IsQuantumBlockSig()) return false;
+    const std::vector<unsigned char>& v = block.vchBlockSigDlgt;
+    std::span<const unsigned char> pubkey(v.data() + 1, QUANTUM_BLOCK_PUBKEY_SIZE);
+    std::span<const unsigned char> sig(v.data() + 1 + QUANTUM_BLOCK_PUBKEY_SIZE, QUANTUM_BLOCK_SIGNATURE_SIZE);
+    const uint256 hash = block.GetHashWithoutSign();
+    if (!mldsa44::VerifyWith(mldsa44::BLOCK_CONTEXT, sig, hash, pubkey)) return false;
+    if (program_out) {
+        program_out->assign(32, 0);
+        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(program_out->data());
+    }
+    return true;
+}
+
 bool CheckBlockSignature(const CBlock& block)
 {
     std::vector<unsigned char> vchBlockSig = block.GetBlockSignature();
     if (block.IsProofOfWork())
         return vchBlockSig.empty();
+
+    if (block.IsQuantumBlockSig())
+    {
+        // Vault staked block: the ML-DSA key must sign the block and the stake must return to the same vault.
+        std::vector<unsigned char> program;
+        if (!CheckQuantumBlockSignature(block, &program)) return false;
+        if (block.vtx.size() < 2 || block.vtx[1]->vout.size() < 2) return false;
+        const CScript expected = CScript() << OP_2 << program;
+        return block.vtx[1]->vout[1].scriptPubKey == expected;
+    }
 
     std::vector<unsigned char> vchPubKey;
     if(!GetBlockPublicKey(block, vchPubKey))
@@ -5983,6 +6011,36 @@ arith_uint256 CalculateClaimedHeadersWork(std::span<const CBlockHeader> headers)
  *  v0.12 and v0.15 (when no additional protection was in place) whereby an attacker could unboundedly
  *  grow our in-memory block index. See https://bitcoincore.org/en/2024/07/03/disclose-header-spam.
  */
+namespace {
+Mutex g_anchor_mutex;
+std::map<int, uint256> g_anchor_checkpoints GUARDED_BY(g_anchor_mutex);
+} // namespace
+
+bool CheckAnchorCheckpoint(int nHeight, const uint256& hash)
+{
+    LOCK(g_anchor_mutex);
+    auto it = g_anchor_checkpoints.find(nHeight);
+    return it == g_anchor_checkpoints.end() || it->second == hash;
+}
+
+bool AddAnchorCheckpoint(int nHeight, const uint256& hash, std::string& error)
+{
+    LOCK(g_anchor_mutex);
+    auto it = g_anchor_checkpoints.find(nHeight);
+    if (it != g_anchor_checkpoints.end() && it->second != hash) {
+        error = strprintf("height %d already anchored to a different block", nHeight);
+        return false;
+    }
+    g_anchor_checkpoints[nHeight] = hash;
+    return true;
+}
+
+std::map<int, uint256> GetAnchorCheckpoints()
+{
+    LOCK(g_anchor_mutex);
+    return g_anchor_checkpoints;
+}
+
 static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, BlockManager& blockman, const ChainstateManager& chainman, const CBlockIndex* pindexPrev) EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
 {
     AssertLockHeld(::cs_main);
@@ -5997,6 +6055,11 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     // Check against the hardened checkpoints
     if (chainman.m_options.checkpoints_enabled && !blockman.CheckHardened(nHeight, block.GetHash(), chainman.GetParams().Checkpoints())) {
         return state.Invalid(BlockValidationResult::BLOCK_CHECKPOINT, "bad-fork-hardened-checkpoint", strprintf("%s: expected hardened checkpoint at height %d", __func__, nHeight));
+    }
+
+    // THC: Bitcoin anchored checkpoints. A block at an anchored height must be the anchored block.
+    if (!CheckAnchorCheckpoint(nHeight, block.GetHash())) {
+        return state.Invalid(BlockValidationResult::BLOCK_CHECKPOINT, "bad-fork-anchor-checkpoint", strprintf("%s: conflicts with the Bitcoin anchored block at height %d", __func__, nHeight));
     }
 
     // Check that the block satisfies synchronized checkpoint
@@ -6506,6 +6569,10 @@ bool IsCanonicalBlockSignature(const CBlockHeader* pblock, bool checkLowS)
 
 bool CheckCanonicalBlockSignature(const CBlockHeader* pblock)
 {
+    // THC vault staking: an ML-DSA-44 block signature has one fixed layout and no delegation.
+    if(pblock->IsProofOfStake() && pblock->IsQuantumBlockSig())
+        return true;
+
     // Check compact signature size
     if(pblock->IsProofOfStake() && pblock->GetBlockSignature().size() == CPubKey::COMPACT_SIGNATURE_SIZE)
         return pblock->HasProofOfDelegation() ? pblock->GetProofOfDelegation().size() == CPubKey::COMPACT_SIGNATURE_SIZE : true;
