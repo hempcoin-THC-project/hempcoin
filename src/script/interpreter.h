@@ -204,7 +204,14 @@ enum class SigVersion
     WITNESS_V0 = 1,  //!< Witness v0 (P2WPKH and P2WSH); see BIP 141
     TAPROOT = 2,     //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, key path spending; see BIP 341
     TAPSCRIPT = 3,   //!< Witness v1 with 32-byte program, not BIP16 P2SH-wrapped, script path spending, leaf version 0xc0; see BIP 342
+    THC_QSCRIPT = 4, //!< THC witness v4 script vault: only post quantum signature checks (OP_CHECKQSIG, OP_CHECKQSIGADD)
 };
+
+//! THC script vault limits: witness items may hold an ML-DSA-44 signature, scripts stay small.
+static constexpr size_t THC_QSCRIPT_MAX_ELEMENT_SIZE = 2420;
+static constexpr size_t THC_QSCRIPT_MAX_SCRIPT_SIZE = 3600;
+//! THC cold staking vault: program = SHA256(0x01 || SHA256(stake pubkey) || SHA256(spend pubkey)).
+static constexpr unsigned char THC_COLDSTAKE_TAG = 0x01;
 
 struct ScriptExecutionData
 {
@@ -299,6 +306,11 @@ public:
     {
         return false;
     }
+    //! THC cold staking: the stake key may only sign a coinstake that returns the coins to the same vault.
+    virtual bool CheckColdStakeTx(const CScript& vaultScript) const
+    {
+        return false;
+    }
 
     virtual bool CheckLockTime(const CScriptNum& nLockTime) const
     {
@@ -347,6 +359,7 @@ public:
     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
     bool CheckQuantumSignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode) const override;
     bool CheckHashVaultSignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode) const override;
+    bool CheckColdStakeTx(const CScript& vaultScript) const override;
     bool CheckLockTime(const CScriptNum& nLockTime) const override;
     bool CheckSequence(const CScriptNum& nSequence) const override;
 };
@@ -379,6 +392,10 @@ public:
     bool CheckHashVaultSignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode) const override
     {
         return m_checker.CheckHashVaultSignature(sig, pubkey, scriptCode);
+    }
+    bool CheckColdStakeTx(const CScript& vaultScript) const override
+    {
+        return m_checker.CheckColdStakeTx(vaultScript);
     }
 
     bool CheckLockTime(const CScriptNum& nLockTime) const override

@@ -148,6 +148,8 @@ std::string GetOpName(opcodetype opcode)
 
     // Opcode added by BIP 342 (Tapscript)
     case OP_CHECKSIGADD            : return "OP_CHECKSIGADD";
+    case OP_CHECKQSIG              : return "OP_CHECKQSIG";
+    case OP_CHECKQSIGADD           : return "OP_CHECKQSIGADD";
 
     // byte code execution
     case OP_CREATE                 : return "OP_CREATE";
@@ -242,9 +244,29 @@ bool CScript::IsPayToHashVault(int version, const std::vector<unsigned char>& pr
     return version == 3 && program.size() == 32;
 }
 
+bool CScript::IsPayToScriptVault() const
+{
+    return (this->size() == 34 && (*this)[0] == OP_4 && (*this)[1] == 0x20);
+}
+
+bool CScript::IsPayToScriptVault(int version, const std::vector<unsigned char>& program)
+{
+    return version == 4 && program.size() == 32;
+}
+
+bool CScript::IsPayToColdStakeVault() const
+{
+    return (this->size() == 34 && (*this)[0] == OP_5 && (*this)[1] == 0x20);
+}
+
+bool CScript::IsPayToColdStakeVault(int version, const std::vector<unsigned char>& program)
+{
+    return version == 5 && program.size() == 32;
+}
+
 bool CScript::IsThcVault() const
 {
-    return IsPayToQuantumVault() || IsPayToHashVault();
+    return IsPayToQuantumVault() || IsPayToHashVault() || IsPayToScriptVault() || IsPayToColdStakeVault();
 }
 
 bool CScript::IsPayToQuantumVault(int version, const std::vector<unsigned char>& program)

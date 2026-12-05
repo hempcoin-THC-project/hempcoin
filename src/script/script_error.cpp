@@ -119,6 +119,8 @@ std::string ScriptErrorString(const ScriptError serror)
             return "Vault spend needs exactly a signature and the matching vault public key";
         case SCRIPT_ERR_QUANTUM_SIG:
             return "Vault signature is invalid";
+        case SCRIPT_ERR_COLDSTAKE:
+            return "Cold staking key may only restake into the same vault";
         case SCRIPT_ERR_UNKNOWN_ERROR:
         case SCRIPT_ERR_ERROR_COUNT:
         default: break;

@@ -14,6 +14,66 @@
 #include <util/check.h>
 #include <util/moneystr.h>
 #include <chainparams.h>
+#include <util/strencodings.h>
+#include <sync.h>
+
+#include <atomic>
+#include <optional>
+
+static Mutex g_canary_mutex;
+static std::vector<unsigned char> g_canary_pubkey GUARDED_BY(g_canary_mutex) = ParseHex(THC_CANARY_PUBKEY_HEX);
+
+void SetThcCanaryPubkeyForTesting(const std::vector<unsigned char>& pubkey)
+{
+    LOCK(g_canary_mutex);
+    g_canary_pubkey = pubkey;
+}
+
+CScript ThcCanaryScript()
+{
+    LOCK(g_canary_mutex);
+    return CScript() << g_canary_pubkey << OP_CHECKSIG;
+}
+
+CMutableTransaction ThcCanaryCoinbase(int height)
+{
+    CMutableTransaction tx;
+    tx.vin.resize(1);
+    tx.vin[0].prevout.SetNull();
+    tx.vin[0].scriptSig = CScript() << height << OP_0;
+    tx.vout.emplace_back(0, ThcCanaryScript());
+    tx.nLockTime = static_cast<uint32_t>(height - 1);
+    return tx;
+}
+
+COutPoint ThcCanaryOutpoint(int height)
+{
+    static int cached_height = -1;
+    static CScript cached_script;
+    static COutPoint cached;
+    static Mutex cs;
+    const CScript script = ThcCanaryScript();
+    LOCK(cs);
+    if (cached_height != height || cached_script != script) {
+        cached = COutPoint(CTransaction(ThcCanaryCoinbase(height)).GetHash(), 0);
+        cached_height = height;
+        cached_script = script;
+    }
+    return cached;
+}
+
+static std::atomic<bool> g_canary_spent{false};
+void ThcSetCanarySpent(bool spent) { g_canary_spent = spent; }
+bool ThcCanarySpent() { return g_canary_spent; }
+
+bool IsThcLegacySingleKeyOutput(const CScript& s)
+{
+    if (s.size() == 25 && s[0] == OP_DUP && s[1] == OP_HASH160 && s[2] == 0x14 && s[23] == OP_EQUALVERIFY && s[24] == OP_CHECKSIG) return true;
+    if (s.size() == 35 && s[0] == 33 && s[34] == OP_CHECKSIG) return true;
+    if (s.size() == 67 && s[0] == 65 && s[66] == OP_CHECKSIG) return true;
+    if (s.size() == 22 && s[0] == OP_0 && s[1] == 0x14) return true;
+    return false;
+}
 
 bool IsFinalTx(const CTransaction &tx, int nBlockHeight, int64_t nBlockTime)
 {
@@ -171,8 +231,17 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
     }
 
     const Consensus::Params& thc_params = ::Params().GetConsensus();
-    const bool sunset_active = thc_params.nThcLegacySunsetHeight > 0 && nSpendHeight >= thc_params.nThcLegacySunsetHeight;
+    // Old style coins freeze at the backstop height, or as soon as the canary has been spent.
+    bool sunset_active = thc_params.nThcLegacySunsetHeight > 0 && nSpendHeight >= thc_params.nThcLegacySunsetHeight;
+    // The freeze starts with the first block after the one that spent the canary.
+    std::optional<COutPoint> canary;
+    if (thc_params.nThcCanaryHeight > 0 && nSpendHeight > thc_params.nThcCanaryHeight) {
+        canary = ThcCanaryOutpoint(thc_params.nThcCanaryHeight);
+        if (ThcCanarySpent()) sunset_active = true;
+    }
     bool spends_migrated_coin = false;
+    bool spends_canary = false;
+    bool spends_canary_bounty = false;
 
     CAmount nValueIn = 0;
     for (unsigned int i = 0; i < tx.vin.size(); ++i) {
@@ -185,7 +254,11 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         const bool contract_owned = prev_script.HasOpCreate() || prev_script.HasOpCall();
         if (sunset_active && !contract_owned && !prev_script.IsThcVault()) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-legacy-sunset",
-                strprintf("%s: old style signatures ended at height %d, only quantum vault coins can move", __func__, thc_params.nThcLegacySunsetHeight));
+                strprintf("%s: old style signatures have ended (canary spent or backstop height %d reached), only quantum vault coins can move", __func__, thc_params.nThcLegacySunsetHeight));
+        }
+        if (canary) {
+            if (prevout == *canary) spends_canary = true;
+            else if (prev_script == ThcCanaryScript()) spends_canary_bounty = true;
         }
         if (thc_params.nThcClaimLastBlock > 0 && coin.nHeight >= 1 && coin.nHeight <= thc_params.nThcClaimLastBlock) {
             spends_migrated_coin = true;
@@ -201,6 +274,24 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         nValueIn += coin.out.nValue;
         if (!MoneyRange(coin.out.nValue) || !MoneyRange(nValueIn)) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-inputvalues-outofrange");
+        }
+    }
+
+    if (spends_canary_bounty && !spends_canary) {
+        // Bounty paid to the canary key can only be taken by the same transaction that spends the canary,
+        // so nobody can collect it quietly without triggering the freeze.
+        return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-canary-bounty",
+            strprintf("%s: canary bounty outputs can only be spent together with the canary", __func__));
+    }
+
+    if (thc_params.nThcLegacyOutputsEndHeight > 0 && nSpendHeight >= thc_params.nThcLegacyOutputsEndHeight &&
+        !tx.IsCoinStake() && !tx.HasOpSpend()) {
+        // Phase A: no new single key elliptic curve outputs. Paying the canary (adding to its bounty) is allowed.
+        for (const CTxOut& out : tx.vout) {
+            if (IsThcLegacySingleKeyOutput(out.scriptPubKey) && out.scriptPubKey != ThcCanaryScript()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-legacy-output",
+                    strprintf("%s: new old style single key outputs ended at height %d, pay a quantum vault instead", __func__, thc_params.nThcLegacyOutputsEndHeight));
+            }
         }
     }
 

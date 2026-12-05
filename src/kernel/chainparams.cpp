@@ -211,10 +211,15 @@ public:
         consensus.nThcMegaBonus = 9000 * COIN;
         consensus.nThcJackpotLookback = 100;
         consensus.nThcMaxSupply = 300000000 * COIN;
-        // Quantum migration. Every migrated coin claims into a vault on its first move, and old style
-        // signatures stop working about three years after rewards start (985,500 blocks a year).
+        // Quantum migration (985,500 blocks a year). Every migrated coin claims into a vault on its first move.
+        // About 1.5 years in, ordinary transactions stop creating new old style single key outputs. Old style
+        // coins freeze the moment the canary is spent, or at the backstop about 10 years in, whichever is first.
         consensus.nThcClaimLastBlock = consensus.nThcSnapshotLastBlock;
-        consensus.nThcLegacySunsetHeight = 2960000;
+        consensus.nThcLegacyOutputsEndHeight = 1480000;
+        // The canary sits in the last proof of work block, so blocks 230 to 728 stay free for claims that must
+        // be mature when staking starts.
+        consensus.nThcCanaryHeight = consensus.nLastPOWBlock;
+        consensus.nThcLegacySunsetHeight = 9860000;
 #ifdef THC_TEST_JACKPOTS
         // Test builds only (defined by the test snapshot header): rewards and jackpots during the
         // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.
@@ -1030,10 +1035,12 @@ void CChainParams::UpdateDifficultyChangeBlockHeight(int nHeight)
     consensus.nLastMPoSBlock = 0;
 }
 
-void CChainParams::UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight)
+void CChainParams::UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight, int nOutputsEndHeight, int nCanaryHeight)
 {
     consensus.nThcClaimLastBlock = nClaimLastBlock;
     consensus.nThcLegacySunsetHeight = nSunsetHeight;
+    consensus.nThcLegacyOutputsEndHeight = nOutputsEndHeight;
+    consensus.nThcCanaryHeight = nCanaryHeight;
 }
 
 void CChainParams::UpdateOfflineStakingBlockHeight(int nHeight)

@@ -2997,6 +2997,15 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
         }
     }
 
+    // THC quantum canary block: only its fixed coinbase (no reward, one zero value canary output).
+    if (consensusParams.nThcCanaryHeight > 0 && nHeight == consensusParams.nThcCanaryHeight)
+    {
+        if (!block.IsProofOfWork() || block.vtx.size() != 1 ||
+            block.vtx[0]->GetHash() != CTransaction(ThcCanaryCoinbase(nHeight)).GetHash())
+            return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-thc-canary-block", "CheckReward(): canary block must hold only the fixed canary coinbase");
+        return true;
+    }
+
     // HempCoin snapshot blocks: the coinbase carries migrated balances and must match the committed txid exactly.
     if (consensusParams.fThcRules && nHeight >= 1 && nHeight <= consensusParams.nThcSnapshotLastBlock)
     {
@@ -4561,9 +4570,22 @@ static void UpdateTipLog(
                    !warning_messages.empty() ? strprintf(" warning='%s'", warning_messages) : "");
 }
 
+//! THC: record on the active tip whether the quantum canary has been spent.
+static void UpdateThcCanaryState(const Consensus::Params& p, const CBlockIndex* tip, CCoinsViewCache& coins)
+{
+    if (p.nThcCanaryHeight <= 0 || !tip || tip->nHeight < p.nThcCanaryHeight) {
+        ThcSetCanarySpent(false);
+        return;
+    }
+    const bool spent = !coins.HaveCoin(ThcCanaryOutpoint(p.nThcCanaryHeight));
+    if (spent && !ThcCanarySpent()) LogPrintf("THC quantum canary is spent as of height %d: old style coins are frozen from the next block\n", tip->nHeight);
+    ThcSetCanarySpent(spent);
+}
+
 void Chainstate::UpdateTip(const CBlockIndex* pindexNew)
 {
     AssertLockHeld(::cs_main);
+    if (this == &m_chainman.ActiveChainstate()) UpdateThcCanaryState(m_chainman.GetConsensus(), pindexNew, CoinsTip());
     const auto& coins_tip = this->CoinsTip();
 
     // The remainder of the function isn't relevant if we are not acting on
@@ -4801,6 +4823,31 @@ bool Chainstate::ConnectTip(
     // Update m_chain & related variables.
     m_chain.SetTip(*pindexNew);
     UpdateTip(pindexNew);
+    if (m_mempool) {
+        // THC: when a quantum phase starts (Phase A height, canary spent, backstop height) mempool
+        // transactions that were valid a block ago may not be anymore. Drop them so staking never stalls.
+        const Consensus::Params& cp = m_chainman.GetConsensus();
+        const int next_height = pindexNew->nHeight + 1;
+        bool phase_change = next_height == cp.nThcLegacyOutputsEndHeight || next_height == cp.nThcLegacySunsetHeight;
+        if (!phase_change && cp.nThcCanaryHeight > 0 && pindexNew->nHeight > cp.nThcCanaryHeight) {
+            const COutPoint canary = ThcCanaryOutpoint(cp.nThcCanaryHeight);
+            for (const auto& tx : block_to_connect->vtx) {
+                for (const auto& in : tx->vin) phase_change |= in.prevout == canary;
+            }
+        }
+        if (phase_change) {
+            LogPrintf("THC quantum phase change at height %d, rechecking mempool\n", next_height);
+            CCoinsViewMemPool view_mempool(&CoinsTip(), *m_mempool);
+            std::vector<CTransactionRef> drop;
+            for (const TxMempoolInfo& info : m_mempool->infoAll()) {
+                CCoinsViewCache view(&view_mempool);
+                TxValidationState tx_state;
+                CAmount fee{0};
+                if (!view.HaveInputs(*info.tx) || !Consensus::CheckTxInputs(*info.tx, tx_state, view, next_height, fee)) drop.push_back(info.tx);
+            }
+            for (const auto& tx : drop) m_mempool->removeRecursive(*tx, MemPoolRemovalReason::REORG);
+        }
+    }
 
     const auto time_6{SteadyClock::now()};
     m_chainman.time_post_connect += time_6 - time_5;
@@ -5651,17 +5698,27 @@ bool GetBlockDelegation(const CBlock& block, const uint160& staker, uint160& add
     return true;
 }
 
-bool CheckQuantumBlockSignature(const CBlockHeader& block, std::vector<unsigned char>* program_out)
+bool CheckQuantumBlockSignature(const CBlockHeader& block, CScript* vault_script_out)
 {
     if (!block.IsQuantumBlockSig()) return false;
     const std::vector<unsigned char>& v = block.vchBlockSigDlgt;
+    const bool cold = v[0] == QUANTUM_COLD_BLOCK_SIG_MARKER;
     std::span<const unsigned char> pubkey(v.data() + 1, QUANTUM_BLOCK_PUBKEY_SIZE);
-    std::span<const unsigned char> sig(v.data() + 1 + QUANTUM_BLOCK_PUBKEY_SIZE, QUANTUM_BLOCK_SIGNATURE_SIZE);
+    const size_t sig_off = 1 + QUANTUM_BLOCK_PUBKEY_SIZE + (cold ? 32 : 0);
+    std::span<const unsigned char> sig(v.data() + sig_off, QUANTUM_BLOCK_SIGNATURE_SIZE);
     const uint256 hash = block.GetHashWithoutSign();
     if (!mldsa44::VerifyWith(mldsa44::BLOCK_CONTEXT, sig, hash, pubkey)) return false;
-    if (program_out) {
-        program_out->assign(32, 0);
-        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(program_out->data());
+    if (vault_script_out) {
+        std::vector<unsigned char> keyhash(32), program(32);
+        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(keyhash.data());
+        if (cold) {
+            // Cold staking vault: program = SHA256(0x01 || stake key hash || spend key hash).
+            const unsigned char tag = THC_COLDSTAKE_TAG;
+            CSHA256().Write(&tag, 1).Write(keyhash.data(), 32).Write(v.data() + 1 + QUANTUM_BLOCK_PUBKEY_SIZE, 32).Finalize(program.data());
+            *vault_script_out = CScript() << OP_5 << program;
+        } else {
+            *vault_script_out = CScript() << OP_2 << keyhash;
+        }
     }
     return true;
 }
@@ -5675,10 +5732,9 @@ bool CheckBlockSignature(const CBlock& block)
     if (block.IsQuantumBlockSig())
     {
         // Vault staked block: the ML-DSA key must sign the block and the stake must return to the same vault.
-        std::vector<unsigned char> program;
-        if (!CheckQuantumBlockSignature(block, &program)) return false;
+        CScript expected;
+        if (!CheckQuantumBlockSignature(block, &expected)) return false;
         if (block.vtx.size() < 2 || block.vtx[1]->vout.size() < 2) return false;
-        const CScript expected = CScript() << OP_2 << program;
         return block.vtx[1]->vout[1].scriptPubKey == expected;
     }
 
@@ -6747,6 +6803,7 @@ bool Chainstate::LoadChainTip()
     const CBlockIndex* tip = m_chain.Tip();
 
     if (tip && tip->GetBlockHash() == coins_cache.GetBestBlock()) {
+        UpdateThcCanaryState(m_chainman.GetConsensus(), tip, CoinsTip());
         return true;
     }
 
@@ -6756,6 +6813,7 @@ bool Chainstate::LoadChainTip()
         return false;
     }
     m_chain.SetTip(*pindex);
+    UpdateThcCanaryState(m_chainman.GetConsensus(), pindex, CoinsTip());
     PruneBlockIndexCandidates();
 
     tip = m_chain.Tip();

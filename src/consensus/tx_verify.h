@@ -10,6 +10,30 @@
 #include <cstdint>
 #include <vector>
 
+#include <primitives/transaction.h>
+#include <script/script.h>
+
+namespace Consensus { struct Params; }
+
+/** THC quantum canary. The key is the first secp256k1 point whose x coordinate is
+ *  SHA256("THC quantum canary v1" || counter LE32), counter 6. Nobody knows its private key, so a valid
+ *  signature for it can only come from breaking elliptic curve keys. */
+static const char* const THC_CANARY_PUBKEY_HEX = "02aec65c081c620ddfe169082b262b4d6d04d0fae4e0eeacbd6820fe9af2a75d11";
+/** The canary output script: <canary pubkey> OP_CHECKSIG. */
+CScript ThcCanaryScript();
+/** Regtest only: use a known canary key so tests can trigger the freeze. Called once at startup. */
+void SetThcCanaryPubkeyForTesting(const std::vector<unsigned char>& pubkey);
+/** The one valid coinbase for the canary block: zero reward, one zero value canary output. */
+CMutableTransaction ThcCanaryCoinbase(int height);
+/** The canary outpoint, fixed by the rules above. */
+COutPoint ThcCanaryOutpoint(int height);
+/** Whether the canary has been spent on the active chain. Set by the chainstate whenever the tip moves, so
+ *  rules for the next block never depend on which coins a particular view happens to have cached. */
+void ThcSetCanarySpent(bool spent);
+bool ThcCanarySpent();
+/** True for single key elliptic curve outputs (P2PK, P2PKH, P2WPKH) that Phase A stops creating. */
+bool IsThcLegacySingleKeyOutput(const CScript& script);
+
 class CBlockIndex;
 class CCoinsViewCache;
 class CTransaction;

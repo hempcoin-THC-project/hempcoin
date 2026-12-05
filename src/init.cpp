@@ -6,6 +6,7 @@
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 
 #include <init.h>
+#include <consensus/tx_verify.h>
 
 #include <kernel/checks.h>
 
@@ -691,7 +692,10 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-btcecrecoverheight=<n>", "Use given block height to check btc_ecrecover fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-constantinopleheight=<n>", "Use given block height to check constantinople fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcclaimlastblock=<n>", "THC claim rule: coins from heights 1..n can only move into quantum vaults (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
-    argsman.AddArg("-thcsunsetheight=<n>", "THC legacy signature sunset height (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcsunsetheight=<n>", "THC legacy signature backstop freeze height (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcoutputsendheight=<n>", "THC height where new old style single key outputs end (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thccanarypubkey=<hex>", "THC quantum canary public key (regtest-only, lets tests trigger the freeze)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thccanaryheight=<n>", "THC quantum canary block height (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-difficultychangeheight=<n>", "Use given block height to check difficulty change fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-offlinestakingheight=<n>", "Use given block height to check offline staking fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-delegationsaddress=<adr>", "Use given contract delegations address for offline staking fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
@@ -1264,11 +1268,18 @@ bool AppInitParameterInteraction(const ArgsManager& args)
         }
     }
 
-    if (args.IsArgSet("-thcclaimlastblock") || args.IsArgSet("-thcsunsetheight")) {
+    if (args.IsArgSet("-thcclaimlastblock") || args.IsArgSet("-thcsunsetheight") || args.IsArgSet("-thcoutputsendheight") || args.IsArgSet("-thccanaryheight")) {
         if (!chainparams.MineBlocksOnDemand()) {
             return InitError(Untranslated("THC quantum rule heights may only be overridden on regtest."));
         }
-        UpdateThcQuantumRules(args.GetIntArg("-thcclaimlastblock", 0), args.GetIntArg("-thcsunsetheight", 0));
+        UpdateThcQuantumRules(args.GetIntArg("-thcclaimlastblock", 0), args.GetIntArg("-thcsunsetheight", 0),
+                              args.GetIntArg("-thcoutputsendheight", 0), args.GetIntArg("-thccanaryheight", 0));
+    }
+    if (args.IsArgSet("-thccanarypubkey")) {
+        if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thccanarypubkey is regtest only."));
+        const std::string hex = args.GetArg("-thccanarypubkey", "");
+        if (hex.size() != 66 || !IsHex(hex)) return InitError(Untranslated("-thccanarypubkey must be a 33 byte compressed key in hex"));
+        SetThcCanaryPubkeyForTesting(ParseHex(hex));
     }
 
     if (args.IsArgSet("-difficultychangeheight")) {

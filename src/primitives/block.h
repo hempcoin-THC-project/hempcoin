@@ -16,6 +16,9 @@ static constexpr unsigned char QUANTUM_BLOCK_SIG_MARKER = 0x71;
 static constexpr size_t QUANTUM_BLOCK_PUBKEY_SIZE = 1312;
 static constexpr size_t QUANTUM_BLOCK_SIGNATURE_SIZE = 2420;
 static constexpr size_t QUANTUM_BLOCK_SIG_SIZE = 1 + QUANTUM_BLOCK_PUBKEY_SIZE + QUANTUM_BLOCK_SIGNATURE_SIZE;
+//! Cold staking vault block signature: marker, stake public key, spend key hash (32), signature.
+static constexpr unsigned char QUANTUM_COLD_BLOCK_SIG_MARKER = 0x72;
+static constexpr size_t QUANTUM_COLD_BLOCK_SIG_SIZE = 1 + QUANTUM_BLOCK_PUBKEY_SIZE + 32 + QUANTUM_BLOCK_SIGNATURE_SIZE;
 bool IsQuantumBlockSigData(const std::vector<unsigned char>& v);
 
 /** Nodes collect new transactions into a block, hash them into a hash tree,

@@ -40,6 +40,8 @@ struct StakeVault {
     std::vector<unsigned char> program;
     CScript script;
     std::string address;
+    bool cold{false};                       //!< cold staking vault: we hold only the stake key
+    std::vector<unsigned char> spend_keyhash; //!< SHA256 of the spend key (cold vaults)
     ~StakeVault() { memory_cleanse(seckey.data(), seckey.size()); }
 };
 
@@ -58,14 +60,26 @@ std::atomic<bool> g_running{false};
 ChainstateManager* g_chainman{nullptr};
 const CTxMemPool* g_mempool{nullptr};
 
-bool MakeStakeVault(const std::vector<unsigned char>& seed, StakeVault& v)
+bool MakeStakeVault(const std::vector<unsigned char>& entry, StakeVault& v)
 {
-    if (seed.size() != mldsa44::SEED_SIZE) return false;
+    if (entry.size() != mldsa44::SEED_SIZE && entry.size() != mldsa44::SEED_SIZE + 32) return false;
+    const std::vector<unsigned char> seed(entry.begin(), entry.begin() + mldsa44::SEED_SIZE);
     if (!mldsa44::KeyFromSeed(seed, v.pubkey, v.seckey)) return false;
-    v.program.assign(32, 0);
-    CSHA256().Write(v.pubkey.data(), v.pubkey.size()).Finalize(v.program.data());
-    v.script = CScript() << OP_2 << v.program;
-    v.address = EncodeDestination(WitnessUnknown{2, v.program});
+    std::vector<unsigned char> keyhash(32);
+    CSHA256().Write(v.pubkey.data(), v.pubkey.size()).Finalize(keyhash.data());
+    if (entry.size() == mldsa44::SEED_SIZE) {
+        v.program = keyhash;
+        v.script = CScript() << OP_2 << v.program;
+        v.address = EncodeDestination(WitnessUnknown{2, v.program});
+    } else {
+        v.cold = true;
+        v.spend_keyhash.assign(entry.begin() + mldsa44::SEED_SIZE, entry.end());
+        const unsigned char tag = THC_COLDSTAKE_TAG;
+        v.program.assign(32, 0);
+        CSHA256().Write(&tag, 1).Write(keyhash.data(), 32).Write(v.spend_keyhash.data(), 32).Finalize(v.program.data());
+        v.script = CScript() << OP_5 << v.program;
+        v.address = EncodeDestination(WitnessUnknown{5, v.program});
+    }
     return true;
 }
 
@@ -98,7 +112,7 @@ std::vector<StakeCoin> ScanVaultCoins(ChainstateManager& chainman)
         COutPoint key;
         Coin coin;
         if (!cursor->GetKey(key) || !cursor->GetValue(coin)) continue;
-        if (!coin.out.scriptPubKey.IsPayToQuantumVault()) continue;
+        if (!coin.out.scriptPubKey.IsPayToQuantumVault() && !coin.out.scriptPubKey.IsPayToColdStakeVault()) continue;
         auto it = scripts.find(coin.out.scriptPubKey);
         if (it == scripts.end()) continue;
         out.push_back(StakeCoin{key, coin, it->second});
@@ -110,8 +124,10 @@ std::vector<StakeCoin> ScanVaultCoins(ChainstateManager& chainman)
 bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, const StakeCoin& sc, uint32_t nTime)
 {
     const Consensus::Params& consensus = chainman.GetConsensus();
-    std::vector<unsigned char> pubkey, seckey, program;
+    std::vector<unsigned char> pubkey, seckey, program, spend_keyhash;
     CScript vault_script;
+    bool cold{false};
+    std::string address;
     {
         LOCK(g_mutex);
         if (sc.vault_index >= g_vaults.size()) return false;
@@ -120,6 +136,9 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
         seckey = v.seckey;
         program = v.program;
         vault_script = v.script;
+        cold = v.cold;
+        spend_keyhash = v.spend_keyhash;
+        address = v.address;
     }
 
     BlockAssembler::Options options;
@@ -150,15 +169,15 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
     cs.vout[1].scriptPubKey = vault_script;
     cs.vout[1].nValue = sc.coin.out.nValue + reward;
 
-    const CScript script_code = CScript() << OP_2 << program;
-    const uint256 sighash = SignatureHash(script_code, cs, 0, SIGHASH_ALL, sc.coin.out.nValue, SigVersion::WITNESS_V0);
+    const uint256 sighash = SignatureHash(vault_script, cs, 0, SIGHASH_ALL, sc.coin.out.nValue, SigVersion::WITNESS_V0);
     std::vector<unsigned char> txsig;
     if (!mldsa44::Sign(seckey, sighash, txsig)) {
         memory_cleanse(seckey.data(), seckey.size());
         SetError("ML-DSA signing of the coinstake failed");
         return false;
     }
-    cs.vin[0].scriptWitness.stack = {txsig, pubkey};
+    if (cold) cs.vin[0].scriptWitness.stack = {txsig, pubkey, spend_keyhash, {0x01}};
+    else cs.vin[0].scriptWitness.stack = {txsig, pubkey};
     block.vtx[1] = MakeTransactionRef(std::move(cs));
     block.prevoutStake = sc.outpoint;
     block.nTime = nTime;
@@ -174,9 +193,10 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
         return false;
     }
     std::vector<unsigned char> field;
-    field.reserve(QUANTUM_BLOCK_SIG_SIZE);
-    field.push_back(QUANTUM_BLOCK_SIG_MARKER);
+    field.reserve(QUANTUM_COLD_BLOCK_SIG_SIZE);
+    field.push_back(cold ? QUANTUM_COLD_BLOCK_SIG_MARKER : QUANTUM_BLOCK_SIG_MARKER);
     field.insert(field.end(), pubkey.begin(), pubkey.end());
+    if (cold) field.insert(field.end(), spend_keyhash.begin(), spend_keyhash.end());
     field.insert(field.end(), blocksig.begin(), blocksig.end());
     block.vchBlockSigDlgt = std::move(field);
 
@@ -192,7 +212,7 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
         g_status.last_block_hash = shared->GetHash().GetHex();
         g_status.last_error.clear();
     }
-    LogPrintf("VaultStaker: staked block %s at height %d from vault %s\n", shared->GetHash().GetHex(), pindexPrev->nHeight + 1, EncodeDestination(WitnessUnknown{2, program}));
+    LogPrintf("VaultStaker: staked block %s at height %d from vault %s\n", shared->GetHash().GetHex(), pindexPrev->nHeight + 1, address);
     return true;
 }
 
@@ -273,7 +293,7 @@ bool StartVaultStaking(ChainstateManager& chainman, const CTxMemPool* mempool, c
     for (const auto& seed : seeds) {
         auto v = std::make_unique<StakeVault>();
         if (!MakeStakeVault(seed, *v)) {
-            error = "each seed must be 32 bytes (64 hex characters)";
+            error = "each entry must be a 32 byte seed, or a stake seed plus a 32 byte spend key hash";
             return false;
         }
         fresh.push_back(std::move(v));
@@ -319,6 +339,22 @@ VaultStakerStatus GetVaultStakerStatus()
     return s;
 }
 
+bool ParseVaultStakeEntry(const std::string& text, std::vector<unsigned char>& out)
+{
+    std::string t;
+    for (char ch : text) if (!std::isspace((unsigned char)ch)) t.push_back(ch);
+    const auto colon = t.find(':');
+    const std::string seed_hex = t.substr(0, colon);
+    if (seed_hex.size() != 64 || !IsHex(seed_hex)) return false;
+    out = ParseHex(seed_hex);
+    if (colon == std::string::npos) return true;
+    const std::string hash_hex = t.substr(colon + 1);
+    if (hash_hex.size() != 64 || !IsHex(hash_hex)) return false;
+    const auto h = ParseHex(hash_hex);
+    out.insert(out.end(), h.begin(), h.end());
+    return true;
+}
+
 bool ReadVaultSeedFile(const std::string& path, std::vector<std::vector<unsigned char>>& seeds, std::string& error)
 {
     std::ifstream f{fs::PathFromString(path)};
@@ -333,11 +369,12 @@ bool ReadVaultSeedFile(const std::string& path, std::vector<std::vector<unsigned
         std::string t;
         for (char ch : line) if (!std::isspace((unsigned char)ch)) t.push_back(ch);
         if (t.empty()) continue;
-        if (t.size() != 64 || !IsHex(t)) {
-            error = "vault seed file lines must hold one 64 character hex seed";
+        std::vector<unsigned char> entry;
+        if (!ParseVaultStakeEntry(t, entry)) {
+            error = "vault seed file lines must hold a 64 character hex seed, or seed:spend_key_hash for a cold staking vault";
             return false;
         }
-        seeds.push_back(ParseHex(t));
+        seeds.push_back(std::move(entry));
     }
     return true;
 }

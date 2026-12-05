@@ -96,7 +96,8 @@ std::string CBlock::ToString() const
 
 bool IsQuantumBlockSigData(const std::vector<unsigned char>& v)
 {
-    return v.size() == QUANTUM_BLOCK_SIG_SIZE && v[0] == QUANTUM_BLOCK_SIG_MARKER;
+    return (v.size() == QUANTUM_BLOCK_SIG_SIZE && v[0] == QUANTUM_BLOCK_SIG_MARKER) ||
+           (v.size() == QUANTUM_COLD_BLOCK_SIG_SIZE && v[0] == QUANTUM_COLD_BLOCK_SIG_MARKER);
 }
 
 bool CBlockHeader::IsQuantumBlockSig() const

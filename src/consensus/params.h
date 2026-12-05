@@ -235,9 +235,17 @@ struct Params {
     /** Claim rule: coins created at heights 1..nThcClaimLastBlock (the migrated snapshot balances) can only be
      *  spent into quantum vault outputs. 0 turns the rule off. Applies on every network where it is set. */
     int nThcClaimLastBlock{0};
-    /** Legacy signature sunset: from this height on, coins held by old style (elliptic curve) scripts can no
-     *  longer be spent. Only quantum vaults and contract owned outputs stay spendable. 0 turns it off. */
+    /** Legacy signature backstop: from this height on, coins held by old style (elliptic curve) scripts can no
+     *  longer be spent. Only quantum vaults and contract owned outputs stay spendable. 0 turns it off.
+     *  The freeze starts earlier if the quantum canary is ever spent (see nThcCanaryHeight). */
     int nThcLegacySunsetHeight{0};
+    /** Phase A: from this height, ordinary transactions can no longer create new single key elliptic curve
+     *  outputs (P2PK, P2PKH, P2WPKH). Coinstakes, contract payouts and OP_RETURN are exempt. 0 turns it off. */
+    int nThcLegacyOutputsEndHeight{0};
+    /** Quantum canary: the coinbase at this height holds exactly one zero value output paying a public
+     *  "nothing up my sleeve" key nobody knows the private key for. Spending it proves elliptic curve keys
+     *  are broken and freezes every old style coin from that moment on. 0 turns it off. */
+    int nThcCanaryHeight{0};
 
     int64_t StakeTimestampMask(int height) const
     {

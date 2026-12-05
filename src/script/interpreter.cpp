@@ -407,6 +407,8 @@ static bool EvalChecksig(const valtype& sig, const valtype& pubkey, CScript::con
         return EvalChecksigTapscript(sig, pubkey, execdata, flags, checker, sigversion, serror, success);
     case SigVersion::TAPROOT:
         // Key path spending in Taproot has no script, so this is unreachable.
+    case SigVersion::THC_QSCRIPT:
+        // THC script vaults reject OP_CHECKSIG before getting here.
         break;
     }
     assert(false);
@@ -423,7 +425,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
     static const valtype vchTrue(1, 1);
 
     // sigversion cannot be TAPROOT here, as it admits no script execution.
-    assert(sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0 || sigversion == SigVersion::TAPSCRIPT);
+    assert(sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0 || sigversion == SigVersion::TAPSCRIPT || sigversion == SigVersion::THC_QSCRIPT);
 
     CScript::const_iterator pc = script.begin();
     CScript::const_iterator pend = script.end();
@@ -455,7 +457,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
             if (vchPushValue.size() > MAX_SCRIPT_ELEMENT_SIZE)
                 return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
 
-            if (sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0) {
+            if (sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0 || sigversion == SigVersion::THC_QSCRIPT) {
                 // Note how OP_RESERVED does not count towards the opcode limit.
                 if (opcode > OP_16 && ++nOpCount > MAX_OPS_PER_SCRIPT) {
                     return set_error(serror, SCRIPT_ERR_OP_COUNT);
@@ -619,7 +621,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                             return set_error(serror, SCRIPT_ERR_UNBALANCED_CONDITIONAL);
                         valtype& vch = stacktop(-1);
                         // Tapscript requires minimal IF/NOTIF inputs as a consensus rule.
-                        if (sigversion == SigVersion::TAPSCRIPT) {
+                        if (sigversion == SigVersion::TAPSCRIPT || sigversion == SigVersion::THC_QSCRIPT) {
                             // The input argument to the OP_IF and OP_NOTIF opcodes must be either
                             // exactly 0 (the empty vector) or exactly 1 (the one-byte vector with value 1).
                             if (vch.size() > 1 || (vch.size() == 1 && vch[0] != 1)) {
@@ -1055,6 +1057,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
 
                 case OP_CODESEPARATOR:
                 {
+                    if (sigversion == SigVersion::THC_QSCRIPT) return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
                     // If SCRIPT_VERIFY_CONST_SCRIPTCODE flag is set, use of OP_CODESEPARATOR is rejected in pre-segwit
                     // script, even in an unexecuted branch (this is checked above the opcode case statement).
 
@@ -1067,6 +1070,8 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                 case OP_CHECKSIG:
                 case OP_CHECKSIGVERIFY:
                 {
+                    // THC script vaults allow post quantum signature checks only.
+                    if (sigversion == SigVersion::THC_QSCRIPT) return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
                     // (sig pubkey -- bool)
                     if (stack.size() < 2)
                         return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
@@ -1092,7 +1097,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                 case OP_CHECKSIGADD:
                 {
                     // OP_CHECKSIGADD is only available in Tapscript
-                    if (sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0) return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
+                    if (sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0 || sigversion == SigVersion::THC_QSCRIPT) return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
 
                     // (sig num pubkey -- num)
                     if (stack.size() < 3) return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
@@ -1110,10 +1115,43 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                 }
                 break;
 
+                case OP_CHECKQSIG:
+                case OP_CHECKQSIGADD:
+                {
+                    // THC script vaults only.
+                    //   OP_CHECKQSIG:    (sig pubkey keyhash -- bool)
+                    //   OP_CHECKQSIGADD: (sig pubkey num keyhash -- num)
+                    // An empty signature counts as "not signed" (false / +0). A non empty signature must be a valid
+                    // ML-DSA-44 signature by a key whose SHA256 equals keyhash, otherwise the script fails.
+                    if (sigversion != SigVersion::THC_QSCRIPT) return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
+                    const bool add = (opcode == OP_CHECKQSIGADD);
+                    if (stack.size() < (add ? 4u : 3u)) return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    const valtype keyhash = stacktop(-1);
+                    if (keyhash.size() != 32) return set_error(serror, SCRIPT_ERR_QUANTUM_WITNESS);
+                    CScriptNum num(0);
+                    if (add) num = CScriptNum(stacktop(-2), true);
+                    const valtype pubkey = stacktop(add ? -3 : -2);
+                    const valtype qsig = stacktop(add ? -4 : -3);
+                    bool ok = false;
+                    if (!qsig.empty()) {
+                        if (pubkey.size() != mldsa44::PUBKEY_SIZE || qsig.size() != mldsa44::SIG_SIZE) return set_error(serror, SCRIPT_ERR_QUANTUM_WITNESS);
+                        uint256 h;
+                        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(h.begin());
+                        if (memcmp(h.begin(), keyhash.data(), 32) != 0) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+                        if (!checker.CheckQuantumSignature(qsig, pubkey, script)) return set_error(serror, SCRIPT_ERR_QUANTUM_SIG);
+                        ok = true;
+                    }
+                    for (int k = 0; k < (add ? 4 : 3); ++k) popstack(stack);
+                    if (add) stack.push_back((num + (ok ? 1 : 0)).getvch());
+                    else stack.push_back(ok ? vchTrue : vchFalse);
+                }
+                break;
+
                 case OP_CHECKMULTISIG:
                 case OP_CHECKMULTISIGVERIFY:
                 {
                     if (sigversion == SigVersion::TAPSCRIPT) return set_error(serror, SCRIPT_ERR_TAPSCRIPT_CHECKMULTISIG);
+                    if (sigversion == SigVersion::THC_QSCRIPT) return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
 
                     // ([sig ...] num_of_signatures [pubkey ...] num_of_pubkeys -- bool)
 
@@ -1851,6 +1889,19 @@ bool GenericTransactionSignatureChecker<T>::CheckQuantumSignature(const std::vec
 }
 
 template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckColdStakeTx(const CScript& vaultScript) const
+{
+    // Must be a coinstake spending this vault as its only input and returning it to the same vault,
+    // never less than it held.
+    if (nIn != 0 || txTo->vin.size() != 1 || txTo->vin[0].prevout.IsNull()) return false;
+    if (txTo->vout.size() < 2) return false;
+    if (txTo->vout[0].nValue != 0 || !txTo->vout[0].scriptPubKey.empty()) return false;
+    if (txTo->vout[1].scriptPubKey != vaultScript) return false;
+    if (amount < 0 || txTo->vout[1].nValue < amount) return false;
+    return true;
+}
+
+template <class T>
 bool GenericTransactionSignatureChecker<T>::CheckHashVaultSignature(const std::vector<unsigned char>& sig, const std::vector<unsigned char>& pubkey, const CScript& scriptCode) const
 {
     if (amount < 0) return HandleMissingData(m_mdb);
@@ -2032,9 +2083,10 @@ static bool ExecuteWitnessScript(const std::span<const valtype>& stack_span, con
         if (stack.size() > MAX_STACK_SIZE) return set_error(serror, SCRIPT_ERR_STACK_SIZE);
     }
 
-    // Disallow stack item size > MAX_SCRIPT_ELEMENT_SIZE in witness stack
+    // Disallow stack item size > MAX_SCRIPT_ELEMENT_SIZE in witness stack (THC script vaults carry ML-DSA signatures)
+    const size_t max_elem = (sigversion == SigVersion::THC_QSCRIPT) ? THC_QSCRIPT_MAX_ELEMENT_SIZE : MAX_SCRIPT_ELEMENT_SIZE;
     for (const valtype& elem : stack) {
-        if (elem.size() > MAX_SCRIPT_ELEMENT_SIZE) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+        if (elem.size() > max_elem) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
     }
 
     // Run the script interpreter.
@@ -2179,6 +2231,39 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
         if (!checker.CheckQuantumSignature(stack[0], stack[1], script_code)) {
             return set_error(serror, SCRIPT_ERR_QUANTUM_SIG);
         }
+        return set_success(serror);
+    } else if (!is_p2sh && CScript::IsPayToScriptVault(witversion, program)) {
+        // THC script vault. Witness: <items...> <witness script>; program = SHA256(witness script).
+        // The script runs with post quantum signature checks only (multisig, swaps, timelocked inheritance).
+        if (stack.size() == 0) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_WITNESS_EMPTY);
+        const valtype& script_bytes = SpanPopBack(stack);
+        if (script_bytes.size() > THC_QSCRIPT_MAX_SCRIPT_SIZE) return set_error(serror, SCRIPT_ERR_SCRIPT_SIZE);
+        const CScript exec_script(script_bytes.begin(), script_bytes.end());
+        uint256 hash;
+        CSHA256().Write(exec_script.data(), exec_script.size()).Finalize(hash.begin());
+        if (memcmp(hash.begin(), program.data(), 32) != 0) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        return ExecuteWitnessScript(stack, exec_script, flags, SigVersion::THC_QSCRIPT, checker, execdata, serror);
+    } else if (!is_p2sh && CScript::IsPayToColdStakeVault(witversion, program)) {
+        // THC cold staking vault. Witness: <sig> <pubkey> <other key hash> <path>.
+        // path 0x00: spend key signs any transaction. path 0x01: stake key signs a coinstake that pays the same vault.
+        if (stack.size() != 4 || stack[0].size() != mldsa44::SIG_SIZE || stack[1].size() != mldsa44::PUBKEY_SIZE ||
+            stack[2].size() != 32 || stack[3].size() != 1 || stack[3][0] > 1) {
+            return set_error(serror, SCRIPT_ERR_QUANTUM_WITNESS);
+        }
+        const bool stake_path = stack[3][0] == 1;
+        unsigned char keyhash[32];
+        CSHA256().Write(stack[1].data(), stack[1].size()).Finalize(keyhash);
+        const unsigned char tag = THC_COLDSTAKE_TAG;
+        uint256 prog;
+        CSHA256 h;
+        h.Write(&tag, 1);
+        if (stake_path) h.Write(keyhash, 32).Write(stack[2].data(), 32);
+        else h.Write(stack[2].data(), 32).Write(keyhash, 32);
+        h.Finalize(prog.begin());
+        if (memcmp(prog.begin(), program.data(), 32) != 0) return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
+        const CScript vault_script = CScript() << OP_5 << program;
+        if (!checker.CheckQuantumSignature(stack[0], stack[1], vault_script)) return set_error(serror, SCRIPT_ERR_QUANTUM_SIG);
+        if (stake_path && !checker.CheckColdStakeTx(vault_script)) return set_error(serror, SCRIPT_ERR_COLDSTAKE);
         return set_success(serror);
     } else if (!is_p2sh && CScript::IsPayToHashVault(witversion, program)) {
         // THC hash vault. Witness: <SLH-DSA-SHA2-128s signature> <public key>. Security rests on SHA-256 only.

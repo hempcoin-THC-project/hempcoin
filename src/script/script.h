@@ -211,6 +211,10 @@ enum opcodetype
     // Opcode added by BIP 342 (Tapscript)
     OP_CHECKSIGADD = 0xba,
 
+    // THC script vaults (witness v4 only): ML-DSA-44 signature checks against a SHA256 key hash.
+    OP_CHECKQSIG = 0xbb,
+    OP_CHECKQSIGADD = 0xbc,
+
     // Execute EXT byte code.
     OP_CREATE = 0xc1,
     OP_CALL = 0xc2,
@@ -623,6 +627,10 @@ public:
     bool IsPayToQuantumVault() const;
     static bool IsPayToQuantumVault(int version, const std::vector<unsigned char>& program);
     bool IsPayToHashVault() const;
+    bool IsPayToScriptVault() const;
+    static bool IsPayToScriptVault(int version, const std::vector<unsigned char>& program);
+    bool IsPayToColdStakeVault() const;
+    static bool IsPayToColdStakeVault(int version, const std::vector<unsigned char>& program);
     static bool IsPayToHashVault(int version, const std::vector<unsigned char>& program);
     //! Any THC quantum vault output (ML-DSA vault, and the hash vault once added).
     bool IsThcVault() const;

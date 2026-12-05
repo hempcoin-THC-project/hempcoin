@@ -296,10 +296,13 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     coinbaseTx.nLockTime = static_cast<uint32_t>(nHeight - 1);
 
     // HempCoin snapshot block: a fixed coinbase with the migrated balances and nothing else.
+    // The canary block right after works the same way with its own fixed coinbase.
     const Consensus::Params& thcParams = chainparams.GetConsensus();
-    if (thcParams.fThcRules && nHeight <= thcParams.nThcSnapshotLastBlock) {
+    const bool canary_block = thcParams.nThcCanaryHeight > 0 && nHeight == thcParams.nThcCanaryHeight;
+    if ((thcParams.fThcRules && nHeight <= thcParams.nThcSnapshotLastBlock) || canary_block) {
         if (m_options.is_coinstake) return nullptr;
-        coinbaseTx.vout = GetThcSnapshotOutputs(nHeight);
+        if (canary_block) coinbaseTx = ThcCanaryCoinbase(nHeight);
+        else coinbaseTx.vout = GetThcSnapshotOutputs(nHeight);
         pblock->vtx[0] = MakeTransactionRef(std::move(coinbaseTx));
         pblock->hashStateRoot = uint256(h256Touint(dev::h256(globalState->rootHash())));
         pblock->hashUTXORoot = uint256(h256Touint(dev::h256(globalState->rootHashUTXO())));

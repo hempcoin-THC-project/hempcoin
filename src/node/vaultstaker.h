@@ -32,7 +32,9 @@ struct VaultStakerStatus {
     std::vector<std::string> addresses;
 };
 
-//! Start or extend vault staking with the given 32 byte seeds. Seeds are held in memory only.
+//! Start or extend vault staking. Each entry is either a 32 byte vault seed (thc1z vault) or a 32 byte
+//! stake key seed followed by the 32 byte spend key hash of a cold staking vault (64 bytes in all).
+//! Seeds are held in memory only.
 //! Returns false and fills error on a bad seed. Thread safe.
 bool StartVaultStaking(ChainstateManager& chainman, const CTxMemPool* mempool, const std::vector<std::vector<unsigned char>>& seeds, std::string& error);
 
@@ -42,7 +44,10 @@ void StopVaultStaking();
 //! Current state for RPC and the GUI.
 VaultStakerStatus GetVaultStakerStatus();
 
-//! Load seeds from a file with one 64 character hex seed per line (# comments allowed).
+//! Parse "<seed hex>" or "<stake seed hex>:<spend key hash hex>" into a staking entry.
+bool ParseVaultStakeEntry(const std::string& text, std::vector<unsigned char>& out);
+
+//! Load seeds from a file with one entry per line in the format above (# comments allowed).
 bool ReadVaultSeedFile(const std::string& path, std::vector<std::vector<unsigned char>>& seeds, std::string& error);
 
 } // namespace node
