@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <net_processing.h>
+#include <thcmsg.h>
 
 #include <addrman.h>
 #include <arith_uint256.h>
@@ -1764,6 +1765,7 @@ void PeerManagerImpl::ReattemptInitialBroadcast(CScheduler& scheduler)
 void PeerManagerImpl::FinalizeNode(const CNode& node)
 {
     NodeId nodeid = node.GetId();
+    thcmsg::GetPool().PeerGone(nodeid);
     {
     LOCK(cs_main);
     {
@@ -2095,6 +2097,13 @@ PeerManagerImpl::PeerManagerImpl(CConnman& connman, AddrMan& addrman,
     if (opts.reconcile_txs) {
         m_txreconciliation = std::make_unique<TxReconciliationTracker>(TXRECONCILIATION_VERSION);
     }
+    // THC messaging: announce new envelopes to every full relay peer.
+    thcmsg::GetPool().SetRelay([this](const uint256& hash) {
+        m_connman.ForEachNode([&](CNode* node) {
+            if (!node->fSuccessfullyConnected || node->IsBlockOnlyConn() || node->fDisconnect) return;
+            MakeAndPushMessage(*node, NetMsgType::THCINV, std::vector<uint256>{hash});
+        });
+    });
 }
 
 void PeerManagerImpl::StartScheduledTasks(CScheduler& scheduler)
@@ -2105,6 +2114,7 @@ void PeerManagerImpl::StartScheduledTasks(CScheduler& scheduler)
     // timer.
     static_assert(EXTRA_PEER_CHECK_INTERVAL < STALE_CHECK_INTERVAL, "peer eviction timer should be less than stale tip check timer");
     scheduler.scheduleEvery([this] { this->CheckForStaleTipAndEvictPeers(); }, std::chrono::seconds{EXTRA_PEER_CHECK_INTERVAL});
+    scheduler.scheduleEvery([] { thcmsg::GetPool().Expire(GetTime()); }, std::chrono::seconds{60});
 
     // schedule next run for 10-15 minutes in the future
     const auto delta = 10min + FastRandomContext().randrange<std::chrono::milliseconds>(5min);
@@ -2129,6 +2139,7 @@ void PeerManagerImpl::ActiveTipChange(const CBlockIndex& new_tip, bool is_ibd)
 
 PeerManagerImpl::~PeerManagerImpl()
 {
+    thcmsg::GetPool().SetRelay(nullptr);
     // Stop clean block index thread
     StopCleanBlockIndex();
 }
@@ -3996,6 +4007,11 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         }
 
         pfrom.fSuccessfullyConnected = true;
+        // THC messaging: offer a newly connected peer what we hold so a restarted node catches up.
+        if (!pfrom.IsBlockOnlyConn()) {
+            auto inv = thcmsg::GetPool().Inventory(thcmsg::MAX_INV);
+            if (!inv.empty()) MakeAndPushMessage(pfrom, NetMsgType::THCINV, inv);
+        }
         return;
     }
 
@@ -4949,6 +4965,54 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
             }
         }
         ProcessBlock(pfrom, pblock, forceProcessing, min_pow_checked);
+        return;
+    }
+
+    if (msg_type == NetMsgType::THCINV) {
+        if (pfrom.IsBlockOnlyConn()) return;
+        std::vector<uint256> hashes;
+        vRecv >> hashes;
+        if (hashes.size() > thcmsg::MAX_INV) {
+            Misbehaving(*peer, "oversized thcinv");
+            return;
+        }
+        std::vector<uint256> want;
+        for (const auto& h : hashes) {
+            if (!thcmsg::GetPool().Have(h)) want.push_back(h);
+        }
+        if (!want.empty()) MakeAndPushMessage(pfrom, NetMsgType::THCGET, want);
+        return;
+    }
+
+    if (msg_type == NetMsgType::THCGET) {
+        if (pfrom.IsBlockOnlyConn()) return;
+        std::vector<uint256> hashes;
+        vRecv >> hashes;
+        if (hashes.size() > thcmsg::MAX_INV) {
+            Misbehaving(*peer, "oversized thcget");
+            return;
+        }
+        for (const auto& h : hashes) {
+            if (auto env = thcmsg::GetPool().Get(h)) MakeAndPushMessage(pfrom, NetMsgType::THCMSG, *env);
+        }
+        return;
+    }
+
+    if (msg_type == NetMsgType::THCMSG) {
+        if (pfrom.IsBlockOnlyConn()) return;
+        thcmsg::Envelope env;
+        vRecv >> env;
+        if (!thcmsg::GetPool().PeerAllow(pfrom.GetId(), static_cast<double>(GetTime<std::chrono::milliseconds>().count()) / 1000.0)) {
+            LogDebug(BCLog::NET, "thcmsg rate limit hit, dropping envelope from peer=%d\n", pfrom.GetId());
+            return;
+        }
+        std::string reason;
+        const auto res = thcmsg::GetPool().Accept(env, GetTime(), reason);
+        if (res == thcmsg::AcceptResult::INVALID) {
+            Misbehaving(*peer, "invalid thcmsg: " + reason);
+        } else if (res == thcmsg::AcceptResult::REJECTED) {
+            LogDebug(BCLog::NET, "thcmsg rejected from peer=%d: %s\n", pfrom.GetId(), reason);
+        }
         return;
     }
 

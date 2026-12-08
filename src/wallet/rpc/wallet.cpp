@@ -1346,6 +1346,12 @@ RPCHelpMan getvaultphrase();
 RPCHelpMan restorevaultphrase();
 RPCHelpMan exportvaultaddresses();
 RPCHelpMan importvaultaddresses();
+RPCHelpMan enablemessaging();
+RPCHelpMan getmessaginginfo();
+RPCHelpMan sendmessage();
+RPCHelpMan listmessages();
+RPCHelpMan messagecontact();
+RPCHelpMan deletemessage();
 
 std::span<const CRPCCommand> GetWalletRPCCommands()
 {
@@ -1354,6 +1360,12 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &abandontransaction},
         {"wallet", &abortrescan},
         {"wallet", &getnewvaultaddress},
+        {"wallet", &enablemessaging},
+        {"wallet", &getmessaginginfo},
+        {"wallet", &sendmessage},
+        {"wallet", &listmessages},
+        {"wallet", &messagecontact},
+        {"wallet", &deletemessage},
         {"wallet", &getvaultinfo},
         {"wallet", &getvaultphrase},
         {"wallet", &restorevaultphrase},

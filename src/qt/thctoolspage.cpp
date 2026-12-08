@@ -6,12 +6,22 @@
 #include <interfaces/node.h>
 #include <qt/clientmodel.h>
 #include <qt/guiutil.h>
+#include <qt/bitcoinunits.h>
 #include <qt/platformstyle.h>
+#include <qt/qrimagewidget.h>
+#include <qt/sendcoinsrecipient.h>
 #include <qt/walletmodel.h>
 #include <univalue.h>
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QFile>
+#include <QFileDialog>
+#include <QPointer>
+#include <QTextStream>
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDialog>
@@ -34,6 +44,8 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <memory>
+#include <thread>
 
 namespace {
 const QString EXPLORER = QStringLiteral("https://explorer.hempcoin.org");
@@ -198,6 +210,17 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     addTile(g2, 2, "Network Vote", "See open votes on network settings and cast yours.", SLOT(networkVote()));
     addTile(g2, 3, "Explorer", "Blocks, jackpots, wake ups and your address on the web.", nullptr);
     v->addLayout(g2);
+
+    auto* secC = new QLabel("CONNECT");
+    secC->setObjectName("thcSection");
+    v->addWidget(secC);
+    auto* gC = new QGridLayout;
+    gC->setSpacing(14);
+    addTile(gC, 0, "Messages", "Post quantum encrypted messages between vault addresses. Free, nothing on chain.", SLOT(messages()));
+    addTile(gC, 1, "Payment Link", "Make a thc: link and QR code with an amount and a note.", SLOT(paymentLink()));
+    addTile(gC, 2, "Sign In With THC", "Log in to a website with your vault key. No password, no coins move.", SLOT(signIn()));
+    addTile(gC, 3, "Notarize a File", "Stamp a file's fingerprint on chain as proof it existed. Check any stamp.", SLOT(notarize()));
+    v->addLayout(gC);
 
     auto* sec3 = new QLabel("SAFETY");
     sec3->setObjectName("thcSection");
@@ -840,5 +863,689 @@ void ThcToolsPage::myStaking()
     row->addWidget(open);
     v->addLayout(row);
     connect(open, &QPushButton::clicked, d, [this, d] { Q_EMIT gotoStake(); d->close(); });
+    d->show();
+}
+
+// ---------------------------------------------------------------------------------------------
+// CONNECT: messages, payment links, sign in, notary
+
+namespace {
+QString shortAddr(const QString& a)
+{
+    return a.size() > 22 ? a.left(12) + QStringLiteral("…") + a.right(8) : a;
+}
+QString when(int64_t t)
+{
+    return QDateTime::fromSecsSinceEpoch(t).toString("MMM d  h:mm ap");
+}
+QPushButton* ghostButton(const QString& text)
+{
+    auto* b = new QPushButton(text);
+    b->setObjectName("ghost");
+    return b;
+}
+//! Hex of "THCN": the marker in front of a notarized file hash.
+const QString NOTARY_TAG = QStringLiteral("54484e43");
+} // namespace
+
+void ThcToolsPage::rpcAsync(QWidget* owner, std::string method, UniValue params, std::function<void(const UniValue&, const QString&)> done)
+{
+    QPointer<QWidget> guard(owner);
+    std::thread([this, guard, method = std::move(method), params = std::move(params), done = std::move(done)] {
+        UniValue r;
+        QString err;
+        try {
+            r = rpc(method, params);
+        } catch (...) {
+            err = rpcError(std::current_exception());
+        }
+        QMetaObject::invokeMethod(qApp, [guard, done, r, err] { if (guard) done(r, err); }, Qt::QueuedConnection);
+    }).detach();
+}
+
+void ThcToolsPage::messages()
+{
+    if (!walletModel) { QMessageBox::information(this, tr("Messages"), tr("Open a wallet first.")); return; }
+    // Messages are decrypted with keys from the vault seed, so the wallet stays unlocked while this window is open.
+    std::shared_ptr<WalletModel::UnlockContext> unlock(new WalletModel::UnlockContext(walletModel->requestUnlock()));
+    if (!unlock->isValid()) return;
+
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Messages"), &v);
+    d->setMinimumSize(900, 660);
+    connect(d, &QObject::destroyed, this, [unlock] {});
+
+    auto* sub = wrapLabel(tr("End to end encrypted with ML-KEM-768 and signed by your vault key. Free: no fee and nothing on chain. "
+                             "Each message takes your computer a few seconds of work, which is what keeps spam out. "
+                             "Messages from people you have not talked to wait in Requests."));
+    v->addWidget(sub);
+
+    auto* idRow = new QHBoxLayout;
+    auto* myAddr = new QLabel(tr("Messaging is off"));
+    myAddr->setObjectName("dlgMono");
+    myAddr->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto* copyMine = ghostButton(tr("Copy My Address"));
+    auto* turnOn = new QPushButton(tr("Turn On Messaging"));
+    auto* refreshBtn = ghostButton(tr("Refresh"));
+    idRow->addWidget(myAddr, 1);
+    idRow->addWidget(copyMine);
+    idRow->addWidget(turnOn);
+    idRow->addWidget(refreshBtn);
+    v->addLayout(idRow);
+    auto* stats = new QLabel;
+    stats->setObjectName("thcCardSub");
+    stats->setStyleSheet(QString("color: %1; font-size: 13px;").arg(C_MUTED));
+    v->addWidget(stats);
+
+    auto* tabs = new QTabWidget;
+    v->addWidget(tabs, 1);
+
+    // Write tab
+    auto* write = new QWidget;
+    auto* wv = new QVBoxLayout(write);
+    auto* to = new QLineEdit;
+    to->setPlaceholderText(tr("To: vault address (thc1z...)"));
+    auto* body = new QPlainTextEdit;
+    body->setPlaceholderText(tr("Write your message"));
+    auto* wRow = new QHBoxLayout;
+    auto* counter = new QLabel("0 / 4000");
+    auto* keep = new QComboBox;
+    keep->addItem(tr("Deliver within 1 day"), 1);
+    keep->addItem(tr("Deliver within 3 days"), 3);
+    keep->addItem(tr("Deliver within 7 days"), 7);
+    keep->setCurrentIndex(2);
+    keep->setStyleSheet(QString("QComboBox { background: %1; color: white; border: 1px solid %2; border-radius: 8px; padding: 6px; }").arg(C_CARD, C_BORDER));
+    auto* sendBtn = new QPushButton(tr("Send Message"));
+    wRow->addWidget(counter);
+    wRow->addStretch();
+    wRow->addWidget(keep);
+    wRow->addWidget(sendBtn);
+    auto* wStatus = wrapLabel("");
+    wv->addWidget(to);
+    wv->addWidget(body, 1);
+    wv->addLayout(wRow);
+    wv->addWidget(wStatus);
+    connect(body, &QPlainTextEdit::textChanged, d, [body, counter] {
+        const int n = body->toPlainText().toUtf8().size();
+        counter->setText(QString("%1 / 4000").arg(n));
+        counter->setStyleSheet(n > 4000 ? "color: #ff8a80;" : "");
+    });
+
+    // Folder tabs share one builder.
+    struct Folder {
+        QString name;
+        QTableWidget* table;
+        QPlainTextEdit* reader;
+        std::vector<UniValue> rows;
+    };
+    auto folders = std::make_shared<std::vector<std::shared_ptr<Folder>>>();
+    auto refreshAll = std::make_shared<std::function<void()>>();
+
+    auto makeFolder = [&, d](const QString& name, const QString& label) {
+        auto f = std::make_shared<Folder>();
+        f->name = name;
+        auto* w = new QWidget;
+        auto* fv = new QVBoxLayout(w);
+        f->table = new QTableWidget(0, 3);
+        f->table->setHorizontalHeaderLabels({name == "sent" ? tr("To") : tr("From"), tr("When"), tr("Message")});
+        f->table->horizontalHeader()->setStretchLastSection(true);
+        f->table->verticalHeader()->setVisible(false);
+        f->table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        f->table->setSelectionMode(QAbstractItemView::SingleSelection);
+        f->table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        f->table->setColumnWidth(0, 230);
+        f->table->setColumnWidth(1, 150);
+        f->reader = new QPlainTextEdit;
+        f->reader->setReadOnly(true);
+        f->reader->setMaximumHeight(170);
+        f->reader->setPlaceholderText(tr("Pick a message to read it"));
+        fv->addWidget(f->table, 1);
+        fv->addWidget(f->reader);
+        auto* br = new QHBoxLayout;
+        br->addStretch();
+        auto current = [f]() -> const UniValue* {
+            const int r = f->table->currentRow();
+            return r >= 0 && r < (int)f->rows.size() ? &f->rows[r] : nullptr;
+        };
+        if (name == "inbox") {
+            auto* reply = new QPushButton(tr("Reply"));
+            br->addWidget(reply);
+            connect(reply, &QPushButton::clicked, d, [=] {
+                if (auto* m = current()) { to->setText(QString::fromStdString((*m)["from"].get_str())); tabs->setCurrentWidget(write); body->setFocus(); }
+            });
+        }
+        if (name == "requests") {
+            auto* accept = new QPushButton(tr("Accept Sender"));
+            br->addWidget(accept);
+            connect(accept, &QPushButton::clicked, d, [=] {
+                auto* m = current();
+                if (!m) return;
+                UniValue p(UniValue::VARR);
+                p.push_back((*m)["from"].get_str());
+                p.push_back("accept");
+                try { rpc("messagecontact", p); } catch (...) { QMessageBox::warning(d, tr("Messages"), rpcError(std::current_exception())); }
+                (*refreshAll)();
+            });
+        }
+        if (name != "sent") {
+            auto* block = ghostButton(tr("Block Sender"));
+            br->addWidget(block);
+            connect(block, &QPushButton::clicked, d, [=] {
+                auto* m = current();
+                if (!m) return;
+                const QString from = QString::fromStdString((*m)["from"].get_str());
+                if (QMessageBox::question(d, tr("Block"), tr("Block %1? Their messages are deleted and anything new from them is dropped.").arg(shortAddr(from))) != QMessageBox::Yes) return;
+                UniValue p(UniValue::VARR);
+                p.push_back(from.toStdString());
+                p.push_back("block");
+                try { rpc("messagecontact", p); } catch (...) { QMessageBox::warning(d, tr("Messages"), rpcError(std::current_exception())); }
+                (*refreshAll)();
+            });
+        }
+        auto* del = ghostButton(tr("Delete"));
+        br->addWidget(del);
+        connect(del, &QPushButton::clicked, d, [=] {
+            auto* m = current();
+            if (!m) return;
+            UniValue p(UniValue::VARR);
+            p.push_back((*m)["id"].getInt<int64_t>());
+            try { rpc("deletemessage", p); } catch (...) {}
+            (*refreshAll)();
+        });
+        fv->addLayout(br);
+        connect(f->table, &QTableWidget::currentCellChanged, d, [f](int row) {
+            if (row < 0 || row >= (int)f->rows.size()) { f->reader->clear(); return; }
+            const UniValue& m = f->rows[row];
+            const bool sent = f->name == "sent";
+            f->reader->setPlainText(QString("%1 %2\n%3\n\n%4")
+                                        .arg(sent ? QObject::tr("To") : QObject::tr("From"), QString::fromStdString(m[sent ? "to" : "from"].get_str()),
+                                             when(m["time"].getInt<int64_t>()), QString::fromStdString(m["text"].get_str())));
+        });
+        tabs->addTab(w, label);
+        folders->push_back(f);
+    };
+    makeFolder("inbox", tr("Inbox"));
+    makeFolder("requests", tr("Requests"));
+    makeFolder("sent", tr("Sent"));
+    tabs->addTab(write, tr("Write"));
+
+    // Blocked tab
+    auto* blockedW = new QWidget;
+    auto* bv = new QVBoxLayout(blockedW);
+    bv->addWidget(wrapLabel(tr("Anything these addresses send is dropped before it reaches you.")));
+    auto* blockedList = new QTableWidget(0, 1);
+    blockedList->setHorizontalHeaderLabels({tr("Blocked address")});
+    blockedList->horizontalHeader()->setStretchLastSection(true);
+    blockedList->verticalHeader()->setVisible(false);
+    blockedList->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    blockedList->setSelectionBehavior(QAbstractItemView::SelectRows);
+    auto* unblock = ghostButton(tr("Unblock"));
+    bv->addWidget(blockedList, 1);
+    bv->addWidget(unblock, 0, Qt::AlignRight);
+    tabs->addTab(blockedW, tr("Blocked"));
+
+    *refreshAll = [=]() {
+        UniValue info;
+        try { info = rpc("getmessaginginfo", UniValue(UniValue::VARR)); } catch (...) { stats->setText(rpcError(std::current_exception())); return; }
+        const bool on = info["enabled"].isBool() && info["enabled"].get_bool();
+        const QString addr = info["address"].isStr() ? QString::fromStdString(info["address"].get_str()) : QString();
+        myAddr->setText(on ? addr : tr("Messaging is off. Turn it on so people can write to you."));
+        turnOn->setVisible(!on);
+        copyMine->setEnabled(on);
+        sendBtn->setEnabled(on);
+        const int unread = info["unread"].isNum() ? info["unread"].getInt<int>() : 0;
+        const int req = info["requests"].isNum() ? info["requests"].getInt<int>() : 0;
+        const int mult = info["work_multiplier"].getInt<int>();
+        stats->setText(tr("%1 unread · %2 waiting in Requests · node holds %3 messages and %4 keys%5")
+                           .arg(unread).arg(req).arg(info["pool_messages"].getInt<int>()).arg(info["pool_keys"].getInt<int>())
+                           .arg(mult > 1 ? tr(" · network busy, %1x work per message").arg(mult) : QString()));
+        tabs->setTabText(0, unread ? tr("Inbox (%1)").arg(unread) : tr("Inbox"));
+        tabs->setTabText(1, req ? tr("Requests (%1)").arg(req) : tr("Requests"));
+        if (!on) return;
+        for (auto& f : *folders) {
+            UniValue p(UniValue::VARR);
+            p.push_back(f->name.toStdString());
+            p.push_back(200);
+            UniValue list;
+            try { list = rpc("listmessages", p); } catch (...) { continue; }
+            const int keepRow = f->table->currentRow();
+            f->rows = list.getValues();
+            f->table->setRowCount(f->rows.size());
+            for (size_t i = 0; i < f->rows.size(); ++i) {
+                const UniValue& m = f->rows[i];
+                const bool sent = f->name == "sent";
+                QString text = QString::fromStdString(m["text"].get_str()).simplified();
+                if (text.size() > 90) text = text.left(90) + QStringLiteral("…");
+                QStringList cells{shortAddr(QString::fromStdString(m[sent ? "to" : "from"].get_str())), when(m["time"].getInt<int64_t>()), text};
+                for (int c = 0; c < 3; ++c) {
+                    auto* it = new QTableWidgetItem(cells[c]);
+                    if (!m["read"].get_bool()) { QFont fnt = it->font(); fnt.setBold(true); it->setFont(fnt); }
+                    f->table->setItem(i, c, it);
+                }
+            }
+            if (keepRow >= 0 && keepRow < (int)f->rows.size()) f->table->selectRow(keepRow);
+        }
+        UniValue p(UniValue::VARR);
+        p.push_back("");
+        p.push_back("list");
+        try {
+            const UniValue c = rpc("messagecontact", p);
+            blockedList->setRowCount(c["blocked"].size());
+            for (size_t i = 0; i < c["blocked"].size(); ++i) blockedList->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(c["blocked"][i].get_str())));
+        } catch (...) {}
+    };
+
+    // Opening a folder marks what is shown as read.
+    connect(tabs, &QTabWidget::currentChanged, d, [=](int idx) {
+        if (idx < 0 || idx >= (int)folders->size()) return;
+        UniValue p(UniValue::VARR);
+        p.push_back((*folders)[idx]->name.toStdString());
+        p.push_back(200);
+        p.push_back(true);
+        try { rpc("listmessages", p); } catch (...) {}
+    });
+    connect(unblock, &QPushButton::clicked, d, [=] {
+        const int r = blockedList->currentRow();
+        if (r < 0) return;
+        UniValue p(UniValue::VARR);
+        p.push_back(blockedList->item(r, 0)->text().toStdString());
+        p.push_back("unblock");
+        try { rpc("messagecontact", p); } catch (...) {}
+        (*refreshAll)();
+    });
+    connect(copyMine, &QPushButton::clicked, d, [myAddr] { QApplication::clipboard()->setText(myAddr->text()); });
+    connect(refreshBtn, &QPushButton::clicked, d, [refreshAll] { (*refreshAll)(); });
+    connect(turnOn, &QPushButton::clicked, d, [=] {
+        turnOn->setEnabled(false);
+        turnOn->setText(tr("Publishing your key..."));
+        rpcAsync(d, "enablemessaging", UniValue(UniValue::VARR), [=](const UniValue&, const QString& err) {
+            turnOn->setEnabled(true);
+            turnOn->setText(tr("Turn On Messaging"));
+            if (!err.isEmpty()) QMessageBox::warning(d, tr("Messages"), err);
+            (*refreshAll)();
+        });
+    });
+    connect(sendBtn, &QPushButton::clicked, d, [=] {
+        const QString addr = to->text().trimmed();
+        const QString text = body->toPlainText();
+        if (addr.isEmpty() || text.trimmed().isEmpty()) { wStatus->setText(tr("Add an address and a message.")); return; }
+        if (text.toUtf8().size() > 4000) { wStatus->setText(tr("Too long. 4000 bytes at most.")); return; }
+        sendBtn->setEnabled(false);
+        wStatus->setText(tr("Encrypting and doing the anti spam work. This takes a few seconds..."));
+        UniValue p(UniValue::VARR);
+        p.push_back(addr.toStdString());
+        p.push_back(text.toStdString());
+        p.push_back(keep->currentData().toInt());
+        rpcAsync(d, "sendmessage", p, [=](const UniValue& r, const QString& err) {
+            sendBtn->setEnabled(true);
+            if (!err.isEmpty()) { wStatus->setText(QString("<b style='color:#ff8a80'>%1</b>").arg(err.toHtmlEscaped())); return; }
+            wStatus->setText(tr("<b style='color:%1'>Sent.</b> Took %2 seconds of work.").arg(C_G300).arg(r["work_seconds"].get_real(), 0, 'f', 1));
+            body->clear();
+            (*refreshAll)();
+        });
+    });
+
+    auto* timer = new QTimer(d);
+    connect(timer, &QTimer::timeout, d, [refreshAll] { (*refreshAll)(); });
+    timer->start(20000);
+    (*refreshAll)();
+    d->show();
+}
+
+void ThcToolsPage::paymentLink()
+{
+    if (!walletModel) { QMessageBox::information(this, tr("Payment Link"), tr("Open a wallet first.")); return; }
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Payment Link"), &v);
+    d->setMinimumWidth(760);
+    v->addWidget(wrapLabel(tr("Make a link or QR code someone can pay with in one tap. It fills in the address, amount and note in their "
+                              "THC wallet. Paste the link in a chat, an invoice or your website, or print the QR at a counter.")));
+    auto* row = new QHBoxLayout;
+    auto* left = new QVBoxLayout;
+    auto* addr = new QLineEdit;
+    addr->setPlaceholderText(tr("Pay to (vault address)"));
+    auto* fresh = ghostButton(tr("New Vault Address"));
+    auto* addrRow = new QHBoxLayout;
+    addrRow->addWidget(addr, 1);
+    addrRow->addWidget(fresh);
+    auto* amount = new QLineEdit;
+    amount->setPlaceholderText(tr("Amount in THC (optional)"));
+    auto* label = new QLineEdit;
+    label->setPlaceholderText(tr("Your name or shop (optional)"));
+    auto* note = new QLineEdit;
+    note->setPlaceholderText(tr("Note, for example: Invoice 1042 (optional)"));
+    auto* link = new QPlainTextEdit;
+    link->setReadOnly(true);
+    link->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    link->setWordWrapMode(QTextOption::WrapAnywhere);
+    link->setFixedHeight(92);
+    link->setStyleSheet("font-family: monospace; font-size: 13px;");
+    auto* btns = new QHBoxLayout;
+    auto* copyLink = new QPushButton(tr("Copy Link"));
+    auto* saveQr = ghostButton(tr("Save QR Image"));
+    btns->addWidget(copyLink);
+    btns->addWidget(saveQr);
+    btns->addStretch();
+    left->addLayout(addrRow);
+    left->addWidget(amount);
+    left->addWidget(label);
+    left->addWidget(note);
+    left->addWidget(new QLabel(tr("Link")));
+    left->addWidget(link);
+    left->addLayout(btns);
+    left->addStretch();
+    auto* qr = new QRImageWidget;
+    qr->setFixedSize(340, 340);
+    qr->setAlignment(Qt::AlignCenter);
+    qr->setStyleSheet("background: white; border-radius: 12px;");
+    row->addLayout(left, 1);
+    row->addWidget(qr, 0, Qt::AlignTop);
+    v->addLayout(row);
+    auto* status = wrapLabel("");
+    v->addWidget(status);
+
+    auto update = [=] {
+        SendCoinsRecipient r;
+        r.address = addr->text().trimmed();
+        r.label = label->text().trimmed();
+        r.message = note->text().trimmed();
+        r.amount = 0;
+        status->clear();
+        if (!amount->text().trimmed().isEmpty() && !BitcoinUnits::parse(BitcoinUnits::Unit::BTC, amount->text().trimmed(), &r.amount)) {
+            status->setText(tr("That amount is not a number."));
+        }
+        if (r.address.isEmpty()) { link->clear(); qr->setQR(""); return; }
+        const QString uri = GUIUtil::formatBitcoinURI(r);
+        link->setPlainText(uri);
+        qr->setQR(uri, shortAddr(r.address));
+    };
+    connect(addr, &QLineEdit::textChanged, d, update);
+    connect(amount, &QLineEdit::textChanged, d, update);
+    connect(label, &QLineEdit::textChanged, d, update);
+    connect(note, &QLineEdit::textChanged, d, update);
+    auto newAddr = [=] {
+        UniValue p(UniValue::VARR);
+        p.push_back("Payment link");
+        try { addr->setText(QString::fromStdString(rpc("getnewvaultaddress", p).get_str())); } catch (...) { status->setText(rpcError(std::current_exception())); }
+    };
+    connect(fresh, &QPushButton::clicked, d, newAddr);
+    connect(copyLink, &QPushButton::clicked, d, [=] { QApplication::clipboard()->setText(link->toPlainText()); status->setText(tr("Link copied.")); });
+    connect(saveQr, &QPushButton::clicked, d, [qr] { qr->saveImage(); });
+    newAddr();
+    d->show();
+}
+
+void ThcToolsPage::signIn()
+{
+    if (!walletModel) { QMessageBox::information(this, tr("Sign In With THC"), tr("Open a wallet first.")); return; }
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Sign In With THC"), &v);
+    d->setMinimumWidth(760);
+    auto* tabs = new QTabWidget;
+    v->addWidget(tabs);
+
+    // Sign
+    auto* sw = new QWidget;
+    auto* sv = new QVBoxLayout(sw);
+    sv->addWidget(wrapLabel(tr("A website that supports Sign In With THC shows you a sign in code. Paste it here. Your wallet signs it with a "
+                               "post quantum vault key and gives you a reply to paste back. No password, nothing sent on chain, no coins move.")));
+    auto* challenge = new QPlainTextEdit;
+    challenge->setPlaceholderText(tr("Paste the sign in code from the website"));
+    challenge->setMaximumHeight(110);
+    auto* site = wrapLabel("", "dlgWarn");
+    site->setVisible(false);
+    auto* addr = new QLineEdit;
+    addr->setPlaceholderText(tr("Sign as (vault address)"));
+    auto* signBtn = new QPushButton(tr("Sign"));
+    auto* reply = new QPlainTextEdit;
+    reply->setReadOnly(true);
+    reply->setPlaceholderText(tr("Your reply appears here"));
+    reply->setMaximumHeight(120);
+    auto* copyReply = ghostButton(tr("Copy Reply"));
+    auto* sstatus = wrapLabel("");
+    sv->addWidget(challenge);
+    sv->addWidget(site);
+    sv->addWidget(addr);
+    sv->addWidget(signBtn, 0, Qt::AlignLeft);
+    sv->addWidget(reply);
+    sv->addWidget(copyReply, 0, Qt::AlignLeft);
+    sv->addWidget(sstatus);
+    tabs->addTab(sw, tr("Sign In"));
+
+    // Default to the wallet's messaging identity (first vault address) when it can be read.
+    try {
+        const UniValue info = rpc("getmessaginginfo", UniValue(UniValue::VARR));
+        if (info["address"].isStr()) addr->setText(QString::fromStdString(info["address"].get_str()));
+    } catch (...) {}
+
+    connect(challenge, &QPlainTextEdit::textChanged, d, [=] {
+        const QStringList lines = challenge->toPlainText().trimmed().split('\n');
+        if (challenge->toPlainText().trimmed().isEmpty()) { site->setVisible(false); return; }
+        site->setVisible(true);
+        if (lines.size() >= 3 && lines[0].trimmed() == "THC login v1") {
+            site->setText(tr("You are signing in to <b>%1</b>. Only continue if that is the site you are on.").arg(lines[1].trimmed().toHtmlEscaped()));
+        } else {
+            site->setText(tr("This is not a THC sign in code. Only sign text you have read and understand."));
+        }
+    });
+    connect(signBtn, &QPushButton::clicked, d, [=] {
+        const QString msg = challenge->toPlainText().trimmed();
+        if (msg.isEmpty() || addr->text().trimmed().isEmpty()) { sstatus->setText(tr("Paste a code and pick an address.")); return; }
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        UniValue p(UniValue::VARR);
+        p.push_back(addr->text().trimmed().toStdString());
+        p.push_back(msg.toStdString());
+        try {
+            const std::string sig = rpc("signmessage", p).get_str();
+            UniValue out(UniValue::VOBJ);
+            out.pushKV("address", addr->text().trimmed().toStdString());
+            out.pushKV("signature", sig);
+            reply->setPlainText(QString::fromStdString(out.write()));
+            sstatus->setText(tr("<b style='color:%1'>Signed.</b> Copy the reply into the website.").arg(C_G300));
+        } catch (...) {
+            sstatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(copyReply, &QPushButton::clicked, d, [=] { QApplication::clipboard()->setText(reply->toPlainText()); sstatus->setText(tr("Reply copied.")); });
+
+    // Verify
+    auto* vw = new QWidget;
+    auto* vv = new QVBoxLayout(vw);
+    vv->addWidget(wrapLabel(tr("Check that a message was signed by a vault address. Works for sign in replies and any signed text.")));
+    auto* vaddr = new QLineEdit;
+    vaddr->setPlaceholderText(tr("Address"));
+    auto* vmsg = new QPlainTextEdit;
+    vmsg->setPlaceholderText(tr("The exact message that was signed"));
+    vmsg->setMaximumHeight(110);
+    auto* vsig = new QPlainTextEdit;
+    vsig->setPlaceholderText(tr("Signature, or the whole reply"));
+    vsig->setMaximumHeight(110);
+    auto* vbtn = new QPushButton(tr("Verify"));
+    auto* vres = new QLabel;
+    vres->setObjectName("dlgBig");
+    vv->addWidget(vaddr);
+    vv->addWidget(vmsg);
+    vv->addWidget(vsig);
+    vv->addWidget(vbtn, 0, Qt::AlignLeft);
+    vv->addWidget(vres);
+    tabs->addTab(vw, tr("Verify"));
+    connect(vbtn, &QPushButton::clicked, d, [=] {
+        std::string a = vaddr->text().trimmed().toStdString();
+        std::string sig = vsig->toPlainText().trimmed().toStdString();
+        UniValue parsed;
+        if (parsed.read(sig) && parsed.isObject()) {   // a pasted reply
+            if (parsed["signature"].isStr()) sig = parsed["signature"].get_str();
+            if (a.empty() && parsed["address"].isStr()) a = parsed["address"].get_str();
+        }
+        UniValue p(UniValue::VARR);
+        p.push_back(a);
+        p.push_back(sig);
+        p.push_back(vmsg->toPlainText().trimmed().toStdString());
+        try {
+            const bool ok = rpc("verifymessage", p, false).get_bool();
+            vres->setText(ok ? tr("Valid signature") : tr("Not valid"));
+            vres->setStyleSheet(ok ? QString("color: %1;").arg(C_G300) : "color: #ff8a80;");
+        } catch (...) {
+            vres->setText(rpcError(std::current_exception()));
+            vres->setStyleSheet("color: #ff8a80; font-size: 14px;");
+        }
+    });
+    d->show();
+}
+
+void ThcToolsPage::notarize()
+{
+    if (!walletModel) { QMessageBox::information(this, tr("Notarize a File"), tr("Open a wallet first.")); return; }
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Notarize a File"), &v);
+    d->setMinimumWidth(760);
+    auto* tabs = new QTabWidget;
+    v->addWidget(tabs);
+
+    auto hashFile = [](const QString& path) -> QString {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) return {};
+        QCryptographicHash h(QCryptographicHash::Sha256);
+        h.addData(&f);
+        return QString::fromLatin1(h.result().toHex());
+    };
+
+    // Stamp
+    auto* sw = new QWidget;
+    auto* sv = new QVBoxLayout(sw);
+    sv->addWidget(wrapLabel(tr("Puts the file's SHA-256 fingerprint in a THC transaction. The file itself never leaves your computer. "
+                               "Later anyone can check the file against the stamp and see the date it was made. Costs one normal transaction fee.")));
+    auto* pick = new QPushButton(tr("Choose File"));
+    auto* fileLbl = wrapLabel(tr("No file chosen"));
+    auto* hashLbl = wrapLabel("", "dlgMono");
+    hashLbl->setVisible(false);
+    auto* stamp = new QPushButton(tr("Stamp On Chain"));
+    stamp->setEnabled(false);
+    auto* receipt = new QPlainTextEdit;
+    receipt->setReadOnly(true);
+    receipt->setVisible(false);
+    receipt->setMinimumHeight(170);
+    auto* saveReceipt = ghostButton(tr("Save Receipt"));
+    saveReceipt->setVisible(false);
+    auto* sstatus = wrapLabel("");
+    sv->addWidget(pick, 0, Qt::AlignLeft);
+    sv->addWidget(fileLbl);
+    sv->addWidget(hashLbl);
+    sv->addWidget(stamp, 0, Qt::AlignLeft);
+    sv->addWidget(sstatus);
+    sv->addWidget(receipt);
+    sv->addWidget(saveReceipt, 0, Qt::AlignLeft);
+    sv->addStretch();
+    tabs->addTab(sw, tr("Stamp a File"));
+    auto chosen = std::make_shared<QString>();
+    auto digest = std::make_shared<QString>();
+    connect(pick, &QPushButton::clicked, d, [=] {
+        const QString path = QFileDialog::getOpenFileName(d, tr("Choose a file to stamp"));
+        if (path.isEmpty()) return;
+        *chosen = path;
+        *digest = hashFile(path);
+        fileLbl->setText(QFileInfo(path).fileName());
+        hashLbl->setText(tr("Fingerprint (SHA-256)\n%1").arg(*digest));
+        hashLbl->setVisible(true);
+        stamp->setEnabled(!digest->isEmpty());
+        receipt->setVisible(false);
+        saveReceipt->setVisible(false);
+        sstatus->clear();
+    });
+    connect(stamp, &QPushButton::clicked, d, [=] {
+        if (digest->isEmpty()) return;
+        if (QMessageBox::question(d, tr("Stamp"), tr("Stamp the fingerprint of %1 on chain? This sends one transaction with a small fee.").arg(QFileInfo(*chosen).fileName())) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        UniValue out(UniValue::VOBJ);
+        out.pushKV("data", QString(NOTARY_TAG + *digest).toStdString());
+        UniValue outs(UniValue::VARR);
+        outs.push_back(out);
+        UniValue p(UniValue::VARR);
+        p.push_back(outs);
+        try {
+            const UniValue r = rpc("send", p);
+            const QString txid = QString::fromStdString(r["txid"].get_str());
+            receipt->setPlainText(tr("HempCoin THC notary receipt\nFile: %1\nSHA-256: %2\nTransaction: %3\nStamped: %4\nCheck it: Notarize a File > Check a File, or %5/tx/%3")
+                                      .arg(QFileInfo(*chosen).fileName(), *digest, txid, QDateTime::currentDateTime().toString(Qt::ISODate), EXPLORER));
+            receipt->setVisible(true);
+            saveReceipt->setVisible(true);
+            sstatus->setText(tr("<b style='color:%1'>Stamped.</b> It is final once the transaction is in a block, usually within a few minutes.").arg(C_G300));
+        } catch (...) {
+            sstatus->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(saveReceipt, &QPushButton::clicked, d, [=] {
+        const QString path = QFileDialog::getSaveFileName(d, tr("Save receipt"), QFileInfo(*chosen).fileName() + ".thc-receipt.txt");
+        if (path.isEmpty()) return;
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text)) QTextStream(&f) << receipt->toPlainText() << "\n";
+    });
+
+    // Check
+    auto* cw = new QWidget;
+    auto* cv = new QVBoxLayout(cw);
+    cv->addWidget(wrapLabel(tr("Pick the file and paste the transaction from its receipt. Any change to the file, even one letter, makes it fail.")));
+    auto* cpick = new QPushButton(tr("Choose File"));
+    auto* cfile = wrapLabel(tr("No file chosen"));
+    auto* ctx = new QLineEdit;
+    ctx->setPlaceholderText(tr("Transaction ID from the receipt"));
+    auto* cbtn = new QPushButton(tr("Check"));
+    auto* cres = wrapLabel("");
+    cv->addWidget(cpick, 0, Qt::AlignLeft);
+    cv->addWidget(cfile);
+    cv->addWidget(ctx);
+    cv->addWidget(cbtn, 0, Qt::AlignLeft);
+    cv->addWidget(cres);
+    cv->addStretch();
+    tabs->addTab(cw, tr("Check a File"));
+    auto cdigest = std::make_shared<QString>();
+    connect(cpick, &QPushButton::clicked, d, [=] {
+        const QString path = QFileDialog::getOpenFileName(d, tr("Choose the file to check"));
+        if (path.isEmpty()) return;
+        *cdigest = hashFile(path);
+        cfile->setText(tr("%1\nSHA-256 %2").arg(QFileInfo(path).fileName(), *cdigest));
+    });
+    connect(cbtn, &QPushButton::clicked, d, [=] {
+        if (cdigest->isEmpty() || ctx->text().trimmed().isEmpty()) { cres->setText(tr("Pick a file and paste a transaction ID.")); return; }
+        UniValue tx;
+        int64_t blocktime = 0, confirmations = 0;
+        try {
+            // A wallet transaction first (your own stamps), then the node (needs -txindex for other people's).
+            UniValue p(UniValue::VARR);
+            p.push_back(ctx->text().trimmed().toStdString());
+            p.push_back(false);
+            p.push_back(true);
+            const UniValue w = rpc("gettransaction", p);
+            tx = w["decoded"];
+            if (w["blocktime"].isNum()) blocktime = w["blocktime"].getInt<int64_t>();
+            confirmations = w["confirmations"].getInt<int64_t>();
+        } catch (...) {
+            try {
+                UniValue p(UniValue::VARR);
+                p.push_back(ctx->text().trimmed().toStdString());
+                p.push_back(true);
+                tx = rpc("getrawtransaction", p, false);
+                if (tx["blocktime"].isNum()) blocktime = tx["blocktime"].getInt<int64_t>();
+                if (tx["confirmations"].isNum()) confirmations = tx["confirmations"].getInt<int64_t>();
+            } catch (...) {
+                cres->setText(tr("Transaction not found. If it is not one of yours, this node needs -txindex=1, or check it on the explorer."));
+                return;
+            }
+        }
+        const std::string want = QString("6a24" + NOTARY_TAG + *cdigest).toStdString();
+        bool match = false;
+        for (const auto& o : tx["vout"].getValues()) {
+            if (o["scriptPubKey"]["hex"].isStr() && o["scriptPubKey"]["hex"].get_str() == want) match = true;
+        }
+        if (match) {
+            cres->setText(tr("<span style='font-size:22px; color:%1'><b>Match.</b></span><br>This exact file was stamped %2.")
+                              .arg(C_G300, confirmations > 0 && blocktime ? tr("on %1 (%2 confirmations)").arg(QDateTime::fromSecsSinceEpoch(blocktime).toString("MMMM d, yyyy h:mm ap")).arg(confirmations)
+                                                                          : tr("and is waiting to go into a block")));
+        } else {
+            cres->setText(tr("<span style='font-size:22px; color:#ff8a80'><b>No match.</b></span><br>That transaction does not hold this file's fingerprint. The file changed or it is the wrong transaction."));
+        }
+    });
     d->show();
 }

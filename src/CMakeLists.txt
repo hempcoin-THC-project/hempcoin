@@ -266,6 +266,7 @@ add_library(bitcoin_common STATIC EXCLUDE_FROM_ALL
   eth_client/utils/libscrypt/crypto_scrypt-nosse.c
   eth_client/utils/libscrypt/sha256.c
   eth_client/utils/libscrypt/slowequals.c
+  thcmsg.cpp
 )
 
 link_directories(${CMAKE_BINARY_DIR}/lib)

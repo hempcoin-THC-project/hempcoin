@@ -6,6 +6,7 @@
 #include <key_io.h>
 #include <rpc/util.h>
 #include <wallet/rpc/util.h>
+#include <wallet/vaultspkm.h>
 #include <wallet/wallet.h>
 
 #include <univalue.h>
@@ -51,6 +52,20 @@ RPCHelpMan signmessage()
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
             }
 
+            // THC: vault addresses (thc1z) sign with their ML-DSA-44 key. The signature carries the public key.
+            if (const auto* wu = std::get_if<WitnessUnknown>(&dest); wu && wu->GetWitnessVersion() == 2 && wu->GetWitnessProgram().size() == 32) {
+                const VaultScriptPubKeyMan* vault = pwallet->GetVaultSPKM();
+                if (!vault) throw JSONRPCError(RPC_WALLET_ERROR, "This wallet has no vaults");
+                uint256 program{std::span<const unsigned char>(wu->GetWitnessProgram())};
+                const uint256 h = MessageHash(strMessage);
+                std::vector<unsigned char> pub, sig;
+                std::string error;
+                if (!vault->SignWithProgram(program, VAULT_MESSAGE_CONTEXT, std::span<const unsigned char>(h.begin(), 32), pub, sig, error)) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, error);
+                }
+                pub.insert(pub.end(), sig.begin(), sig.end());
+                return EncodeBase64(pub);
+            }
             const PKHash* pkhash = std::get_if<PKHash>(&dest);
             if (!pkhash) {
                 throw JSONRPCError(RPC_TYPE_ERROR, "Address does not refer to key");

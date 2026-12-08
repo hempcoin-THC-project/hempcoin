@@ -6,6 +6,7 @@
 
 #include <addresstype.h>
 #include <crypto/mldsa.h>
+#include <crypto/mlkem.h>
 #include <crypto/sha256.h>
 #include <hash.h>
 #include <psbt.h>
@@ -517,6 +518,53 @@ std::optional<common::PSBTError> VaultScriptPubKeyMan::FillPSBT(PartiallySignedT
         if (n_signed) ++*n_signed;
     }
     return std::nullopt;
+}
+
+VaultScriptPubKeyMan::MessagingKeys::~MessagingKeys()
+{
+    if (!sig_sec.empty()) memory_cleanse(sig_sec.data(), sig_sec.size());
+    if (!kem_sec.empty()) memory_cleanse(kem_sec.data(), kem_sec.size());
+    if (!store_key.empty()) memory_cleanse(store_key.data(), store_key.size());
+}
+
+bool VaultScriptPubKeyMan::GetMessagingKeys(MessagingKeys& out, std::string& error) const
+{
+    LOCK(cs_vault);
+    std::vector<unsigned char> seed;
+    if (!GetSeed(seed)) { error = m_meta.watch_only ? "watch only vault wallet has no messaging keys" : "Unlock the wallet first"; return false; }
+    bool ok = DeriveKey(seed, /*internal=*/false, 0, out.sig_pub, out.sig_sec);
+    unsigned char kem_seed[64];
+    static const char* const KEM_TAG_A = "THC msg kem v1 a";
+    static const char* const KEM_TAG_B = "THC msg kem v1 b";
+    static const char* const STORE_TAG = "THC msg store v1";
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(KEM_TAG_A), strlen(KEM_TAG_A)).Write(seed.data(), seed.size()).Finalize(kem_seed);
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(KEM_TAG_B), strlen(KEM_TAG_B)).Write(seed.data(), seed.size()).Finalize(kem_seed + 32);
+    ok = ok && mlkem768::KeyFromSeed(std::span<const unsigned char>(kem_seed, 64), out.kem_pub, out.kem_sec);
+    out.store_key.resize(32);
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(STORE_TAG), strlen(STORE_TAG)).Write(seed.data(), seed.size()).Finalize(out.store_key.data());
+    memory_cleanse(kem_seed, sizeof(kem_seed));
+    memory_cleanse(seed.data(), seed.size());
+    if (!ok) { error = "key derivation failed"; return false; }
+    CSHA256().Write(out.sig_pub.data(), out.sig_pub.size()).Finalize(out.program.begin());
+    return true;
+}
+
+bool VaultScriptPubKeyMan::SignWithProgram(const uint256& program, const char* ctx, std::span<const unsigned char> msg,
+                                           std::vector<unsigned char>& pub, std::vector<unsigned char>& sig, std::string& error) const
+{
+    LOCK(cs_vault);
+    auto it = m_scripts.find(VaultScript(program));
+    if (it == m_scripts.end()) { error = "That vault address is not in this wallet"; return false; }
+    std::vector<unsigned char> seed;
+    if (!GetSeed(seed)) { error = m_meta.watch_only ? "watch only vault wallet: sign on the offline signing wallet" : "Unlock the wallet first"; return false; }
+    std::vector<unsigned char> sk;
+    const bool derived = DeriveKey(seed, it->second.internal, it->second.index, pub, sk);
+    memory_cleanse(seed.data(), seed.size());
+    if (!derived) { error = "key derivation failed"; return false; }
+    const bool ok = mldsa44::SignWith(ctx, sk, msg, sig);
+    memory_cleanse(sk.data(), sk.size());
+    if (!ok) { error = "signing failed"; return false; }
+    return true;
 }
 
 } // namespace wallet

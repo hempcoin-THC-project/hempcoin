@@ -264,6 +264,10 @@ inline constexpr const char* WTXIDRELAY{"wtxidrelay"};
  * txreconciliation, as described by BIP 330.
  */
 inline constexpr const char* SENDTXRCNCL{"sendtxrcncl"};
+/** THC wallet messaging: inventory, request and envelope (see thcmsg.h). */
+inline constexpr const char* THCINV{"thcinv"};
+inline constexpr const char* THCGET{"thcget"};
+inline constexpr const char* THCMSG{"thcmsg"};
 }; // namespace NetMsgType
 
 /** All known message types (see above). Keep this in the same order as the list of messages above. */
@@ -303,6 +307,9 @@ inline const std::array ALL_NET_MESSAGE_TYPES{std::to_array<std::string>({
     NetMsgType::CFCHECKPT,
     NetMsgType::WTXIDRELAY,
     NetMsgType::SENDTXRCNCL,
+    NetMsgType::THCINV,
+    NetMsgType::THCGET,
+    NetMsgType::THCMSG,
 })};
 
 /** nServices flags */

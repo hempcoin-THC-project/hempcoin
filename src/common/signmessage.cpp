@@ -4,6 +4,8 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <common/signmessage.h>
+#include <crypto/mldsa.h>
+#include <crypto/sha256.h>
 #include <hash.h>
 #include <key.h>
 #include <key_io.h>
@@ -23,6 +25,7 @@
  * inadvertently signing a transaction.
  */
 const std::string MESSAGE_MAGIC = SignStr::strMessageMagic;
+const char* const VAULT_MESSAGE_CONTEXT = "THC signed message v1";
 
 MessageVerificationResult MessageVerify(
     const std::string& address,
@@ -32,6 +35,22 @@ MessageVerificationResult MessageVerify(
     CTxDestination destination = DecodeDestination(address);
     if (!IsValidDestination(destination)) {
         return MessageVerificationResult::ERR_INVALID_ADDRESS;
+    }
+
+    // THC: a vault address (thc1z) is the SHA256 of an ML-DSA-44 public key. The signature carries
+    // the public key followed by the FIPS 204 signature of the message hash.
+    if (const auto* wu = std::get_if<WitnessUnknown>(&destination); wu && wu->GetWitnessVersion() == 2) {
+        auto blob = DecodeBase64(signature);
+        if (!blob || blob->size() != mldsa44::PUBKEY_SIZE + mldsa44::SIG_SIZE) return MessageVerificationResult::ERR_MALFORMED_SIGNATURE;
+        std::span<const unsigned char> pub(blob->data(), mldsa44::PUBKEY_SIZE);
+        std::span<const unsigned char> sig(blob->data() + mldsa44::PUBKEY_SIZE, mldsa44::SIG_SIZE);
+        uint256 program;
+        CSHA256().Write(pub.data(), pub.size()).Finalize(program.begin());
+        const auto& prog = wu->GetWitnessProgram();
+        if (prog.size() != 32 || !std::equal(prog.begin(), prog.end(), program.begin())) return MessageVerificationResult::ERR_NOT_SIGNED;
+        const uint256 h = MessageHash(message);
+        if (!mldsa44::VerifyWith(VAULT_MESSAGE_CONTEXT, sig, std::span<const unsigned char>(h.begin(), 32), pub)) return MessageVerificationResult::ERR_NOT_SIGNED;
+        return MessageVerificationResult::OK;
     }
 
     if (std::get_if<PKHash>(&destination) == nullptr) {

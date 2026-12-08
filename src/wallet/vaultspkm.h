@@ -86,6 +86,18 @@ public:
     static std::string SeedToPhrase(std::span<const unsigned char> seed);
 
     VaultMeta GetMeta() const;
+
+    //! THC messaging identity: the ML-DSA key of receiving vault address 0, an ML-KEM-768 key and a
+    //! storage key, all from the vault seed. Wallet must be unlocked.
+    struct MessagingKeys {
+        uint256 program;
+        std::vector<unsigned char> sig_pub, sig_sec, kem_pub, kem_sec, store_key;
+        ~MessagingKeys();
+    };
+    bool GetMessagingKeys(MessagingKeys& out, std::string& error) const;
+    //! Sign msg with the key of one of this wallet's vault addresses. Returns the public key too.
+    bool SignWithProgram(const uint256& program, const char* ctx, std::span<const unsigned char> msg,
+                         std::vector<unsigned char>& pub, std::vector<unsigned char>& sig, std::string& error) const;
     size_t PoolSize(bool internal) const;
 
     // ScriptPubKeyMan

@@ -18,6 +18,24 @@ add_library(thc_mldsa44 STATIC EXCLUDE_FROM_ALL
 set_target_properties(thc_mldsa44 PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
 target_compile_options(thc_mldsa44 PRIVATE -O2)
 
+# THC: ML-KEM-768 (FIPS 203) key encapsulation for wallet messaging, PQClean public domain code.
+# Shares the renamed SHA3/SHAKE code compiled into thc_mldsa44.
+add_library(thc_mlkem768 STATIC EXCLUDE_FROM_ALL
+  mlkem768/cbd.c
+  mlkem768/indcpa.c
+  mlkem768/kem.c
+  mlkem768/ntt.c
+  mlkem768/poly.c
+  mlkem768/polyvec.c
+  mlkem768/randombytes.c
+  mlkem768/reduce.c
+  mlkem768/symmetric-shake.c
+  mlkem768/verify.c
+)
+set_target_properties(thc_mlkem768 PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99)
+target_compile_options(thc_mlkem768 PRIVATE -O2)
+target_link_libraries(thc_mlkem768 PUBLIC thc_mldsa44)
+
 # THC: SLH-DSA (FIPS 205) hash based signatures, slhdsa-c (pq-code-package), ISC/MIT/Apache.
 add_library(thc_slhdsa STATIC EXCLUDE_FROM_ALL
   slhdsa/slh_dsa.c
@@ -36,6 +54,7 @@ endforeach()
 add_library(bitcoin_crypto STATIC EXCLUDE_FROM_ALL
   aes.cpp
   mldsa.cpp
+  mlkem.cpp
   slhdsa.cpp
   chacha20.cpp
   chacha20poly1305.cpp
@@ -60,6 +79,7 @@ target_link_libraries(bitcoin_crypto
     core_interface
   PUBLIC
     thc_mldsa44
+    thc_mlkem768
     thc_slhdsa
 )
 

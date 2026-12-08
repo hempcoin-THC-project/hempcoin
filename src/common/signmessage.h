@@ -13,6 +13,8 @@
 class CKey;
 
 extern const std::string MESSAGE_MAGIC;
+//! THC: FIPS 204 context for messages signed by vault (thc1z) keys.
+extern const char* const VAULT_MESSAGE_CONTEXT;
 
 /** The result of a signed message verification.
  * Message verification takes as an input:

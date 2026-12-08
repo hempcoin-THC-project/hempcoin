@@ -12,6 +12,9 @@ class ClientModel;
 class PlatformStyle;
 class WalletModel;
 class QLabel;
+#include <functional>
+#include <string>
+
 class QTimer;
 class QGridLayout;
 class UniValue;
@@ -45,6 +48,10 @@ private Q_SLOTS:
     void networkVote();
     void myStaking();
     void openUrl(const QString& url);
+    void messages();
+    void paymentLink();
+    void signIn();
+    void notarize();
 
 private:
     UniValue rpc(const std::string& method, const UniValue& params, bool wallet = true);
@@ -52,6 +59,8 @@ private:
     QWidget* statCard(const QString& title, QLabel** value, QLabel** sub, const QString& accent);
     void addTile(QGridLayout* grid, int index, const QString& title, const QString& text, const char* slot);
     void addTileSignal(QGridLayout* grid, int index, const QString& title, const QString& text, void (ThcToolsPage::*sig)());
+    //! Run an RPC call off the GUI thread (proof of work takes seconds) and hand the result back on it.
+    void rpcAsync(QWidget* owner, std::string method, UniValue params, std::function<void(const UniValue&, const QString&)> done);
 
     WalletModel* walletModel{nullptr};
     ClientModel* clientModel{nullptr};
