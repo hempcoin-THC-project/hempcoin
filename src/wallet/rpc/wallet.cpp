@@ -1352,6 +1352,15 @@ RPCHelpMan sendmessage();
 RPCHelpMan listmessages();
 RPCHelpMan messagecontact();
 RPCHelpMan deletemessage();
+RPCHelpMan checksend();
+RPCHelpMan createguardedvault();
+RPCHelpMan listguardedvaults();
+RPCHelpMan guardedsend();
+RPCHelpMan startrecovery();
+RPCHelpMan listapprovals();
+RPCHelpMan answerapproval();
+RPCHelpMan setsendlimit();
+RPCHelpMan getsendlimit();
 
 std::span<const CRPCCommand> GetWalletRPCCommands()
 {
@@ -1366,6 +1375,15 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &listmessages},
         {"wallet", &messagecontact},
         {"wallet", &deletemessage},
+        {"wallet", &checksend},
+        {"wallet", &createguardedvault},
+        {"wallet", &listguardedvaults},
+        {"wallet", &guardedsend},
+        {"wallet", &startrecovery},
+        {"wallet", &listapprovals},
+        {"wallet", &answerapproval},
+        {"wallet", &setsendlimit},
+        {"wallet", &getsendlimit},
         {"wallet", &getvaultinfo},
         {"wallet", &getvaultphrase},
         {"wallet", &restorevaultphrase},

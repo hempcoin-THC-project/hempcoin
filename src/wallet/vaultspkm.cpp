@@ -186,10 +186,21 @@ bool VaultScriptPubKeyMan::SetupWatchOnly(WalletBatch& batch)
     return WriteMeta(batch);
 }
 
+static CScript GuardedSpk(const CScript& ws)
+{
+    uint256 program;
+    CSHA256().Write(ws.data(), ws.size()).Finalize(program.begin());
+    return CScript() << OP_4 << std::vector<unsigned char>(program.begin(), program.end());
+}
+
 void VaultScriptPubKeyMan::LoadMeta(const VaultMeta& meta)
 {
     LOCK(cs_vault);
     m_meta = meta;
+    for (const auto& g : meta.guarded) {
+        const CScript ws(g.begin(), g.end());
+        m_guarded[GuardedSpk(ws)] = ws;
+    }
     if (!meta.crypted && !meta.watch_only) {
         m_plain_seed = meta.secret;
         m_meta.secret.clear();
@@ -208,6 +219,7 @@ void VaultScriptPubKeyMan::FinishLoad()
     {
         LOCK(cs_vault);
         for (const auto& [script, _] : m_scripts) spks.insert(script);
+        for (const auto& [script, _] : m_guarded) spks.insert(script);
     }
     m_storage.TopUpCallback(spks, this);
 }
@@ -354,7 +366,36 @@ size_t VaultScriptPubKeyMan::PoolSize(bool internal) const
 bool VaultScriptPubKeyMan::IsMine(const CScript& script) const
 {
     LOCK(cs_vault);
-    return m_scripts.count(script) > 0;
+    return m_scripts.count(script) > 0 || m_guarded.count(script) > 0;
+}
+
+bool VaultScriptPubKeyMan::IsGuarded(const CScript& script_pubkey) const
+{
+    LOCK(cs_vault);
+    return m_guarded.count(script_pubkey) > 0;
+}
+
+std::vector<CScript> VaultScriptPubKeyMan::GetGuardedScripts() const
+{
+    LOCK(cs_vault);
+    std::vector<CScript> out;
+    for (const auto& [_, ws] : m_guarded) out.push_back(ws);
+    return out;
+}
+
+bool VaultScriptPubKeyMan::AddGuarded(WalletBatch& batch, const CScript& witness_script)
+{
+    const CScript spk = GuardedSpk(witness_script);
+    {
+        LOCK(cs_vault);
+        if (m_guarded.count(spk)) return true;
+        m_guarded[spk] = witness_script;
+        m_meta.guarded.emplace_back(witness_script.begin(), witness_script.end());
+        m_meta.version = VaultMeta::CURRENT_VERSION;
+        if (!WriteMeta(batch)) return false;
+    }
+    m_storage.TopUpCallback({spk}, this);
+    return true;
 }
 
 bool VaultScriptPubKeyMan::CheckDecryptionKey(const CKeyingMaterial& master_key)
@@ -441,6 +482,7 @@ std::unordered_set<CScript, SaltedSipHasher> VaultScriptPubKeyMan::GetScriptPubK
     LOCK(cs_vault);
     std::unordered_set<CScript, SaltedSipHasher> out;
     for (const auto& [script, _] : m_scripts) out.insert(script);
+    for (const auto& [script, _] : m_guarded) out.insert(script);
     return out;
 }
 

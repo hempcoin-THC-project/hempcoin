@@ -16,6 +16,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QSpinBox>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
@@ -221,6 +222,17 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     addTile(gC, 2, "Sign In With THC", "Log in to a website with your vault key. No password, no coins move.", SLOT(signIn()));
     addTile(gC, 3, "Notarize a File", "Stamp a file's fingerprint on chain as proof it existed. Check any stamp.", SLOT(notarize()));
     v->addLayout(gC);
+
+    auto* secP = new QLabel("PROTECT");
+    secP->setObjectName("thcSection");
+    v->addWidget(secP);
+    auto* gP = new QGridLayout;
+    gP->setSpacing(14);
+    addTile(gP, 0, "Guarded Vault", "Savings that need a second approval to move, and guardians who can recover them if you lose access.", SLOT(guardedVault()));
+    addTile(gP, 1, "Approvals", "Requests waiting for you to approve, and your own waiting for others.", SLOT(approvals()));
+    addTile(gP, 2, "Scam Shield", "Daily limit and a check for lookalike addresses before you pay.", SLOT(scamShield()));
+    addTile(gP, 3, "AI Payments", "Let an AI assistant pay small amounts in THC, inside limits you set.", SLOT(agentPayments()));
+    v->addLayout(gP);
 
     auto* sec3 = new QLabel("SAFETY");
     sec3->setObjectName("thcSection");
@@ -1547,5 +1559,443 @@ void ThcToolsPage::notarize()
             cres->setText(tr("<span style='font-size:22px; color:#ff8a80'><b>No match.</b></span><br>That transaction does not hold this file's fingerprint. The file changed or it is the wrong transaction."));
         }
     });
+    d->show();
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// PROTECT: guarded vaults, approvals, scam shield, AI agent payments
+
+namespace {
+QStringList addressLines(const QString& text)
+{
+    QStringList out;
+    for (const QString& l : text.split(QRegularExpression("[\\s,]+"), Qt::SkipEmptyParts)) out << l.trimmed();
+    return out;
+}
+UniValue toArray(const QStringList& l)
+{
+    UniValue a(UniValue::VARR);
+    for (const auto& x : l) a.push_back(x.toStdString());
+    return a;
+}
+QTableWidget* plainTable(const QStringList& headers)
+{
+    auto* t = new QTableWidget(0, headers.size());
+    t->setHorizontalHeaderLabels(headers);
+    t->horizontalHeader()->setStretchLastSection(true);
+    t->verticalHeader()->setVisible(false);
+    t->setSelectionBehavior(QAbstractItemView::SelectRows);
+    t->setSelectionMode(QAbstractItemView::SingleSelection);
+    t->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    return t;
+}
+QString outputsText(const UniValue& outs)
+{
+    QStringList parts;
+    for (const auto& o : outs.getValues()) {
+        const QString amt = QLocale(QLocale::English).toString(o["amount"].get_real(), 'f', 2);
+        parts << (o["back_to_vault"].get_bool() ? QObject::tr("%1 THC back to the vault").arg(amt)
+                                                : QObject::tr("%1 THC to %2").arg(amt, QString::fromStdString(o["address"].get_str())));
+    }
+    return parts.join("\n");
+}
+} // namespace
+
+void ThcToolsPage::guardedVault(int tab)
+{
+    if (!walletModel) { QMessageBox::information(this, tr("Guarded Vault"), tr("Open a wallet first.")); return; }
+    std::shared_ptr<WalletModel::UnlockContext> unlock(new WalletModel::UnlockContext(walletModel->requestUnlock()));
+    if (!unlock->isValid()) return;
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Guarded Vault"), &v);
+    d->setMinimumSize(960, 680);
+    connect(d, &QObject::destroyed, this, [unlock] {});
+    v->addWidget(wrapLabel(tr("Coins in a guarded vault move only with your key plus one approver: your other computer or someone you trust "
+                              "taps Approve in their THC wallet. A thief with just your key gets nothing. If you lose your wallet, your "
+                              "guardians can send the coins to your new wallet once they have rested for the waiting period you pick.")));
+    auto* tabs = new QTabWidget;
+    v->addWidget(tabs, 1);
+    auto refreshAll = std::make_shared<std::function<void()>>();
+
+    // My vaults
+    auto* mw = new QWidget;
+    auto* mv = new QVBoxLayout(mw);
+    auto* mine = plainTable({tr("Name"), tr("Balance"), tr("Approvers"), tr("Guardians"), tr("Wait"), tr("Address")});
+    mine->setColumnWidth(0, 120);
+    mine->setColumnWidth(1, 130);
+    mine->setColumnWidth(2, 90);
+    mine->setColumnWidth(3, 110);
+    mine->setColumnWidth(4, 80);
+    mv->addWidget(mine, 1);
+    auto* moveBox = new QFrame;
+    auto* mb = new QHBoxLayout(moveBox);
+    auto* mTo = new QLineEdit;
+    mTo->setPlaceholderText(tr("Move to address"));
+    auto* mAmt = new QLineEdit;
+    mAmt->setPlaceholderText(tr("Amount"));
+    mAmt->setMaximumWidth(140);
+    auto* mNote = new QLineEdit;
+    mNote->setPlaceholderText(tr("Note for your approver"));
+    auto* mGo = new QPushButton(tr("Ask to Move"));
+    auto* mCopy = ghostButton(tr("Copy Address"));
+    mb->addWidget(mTo, 3);
+    mb->addWidget(mAmt, 1);
+    mb->addWidget(mNote, 2);
+    mb->addWidget(mGo);
+    mb->addWidget(mCopy);
+    mv->addWidget(moveBox);
+    auto* mStatus = wrapLabel("");
+    mv->addWidget(mStatus);
+    tabs->addTab(mw, tr("My Vaults"));
+    auto vaultRows = std::make_shared<std::vector<UniValue>>();
+
+    // New vault
+    auto* nw = new QWidget;
+    auto* nv = new QVBoxLayout(nw);
+    auto* nName = new QLineEdit;
+    nName->setPlaceholderText(tr("Name, for example: Savings"));
+    auto* nAppr = new QPlainTextEdit;
+    nAppr->setPlaceholderText(tr("Approvers: messaging addresses, one per line (your laptop wallet, your partner). Any one of them plus you can move coins."));
+    nAppr->setMaximumHeight(90);
+    auto* nGuard = new QPlainTextEdit;
+    nGuard->setPlaceholderText(tr("Guardians: messaging addresses, one per line (family, a friend, your lawyer, your laptop). They can recover if you lose access."));
+    nGuard->setMaximumHeight(110);
+    auto* nRow = new QHBoxLayout;
+    auto* nReq = new QSpinBox;
+    nReq->setRange(1, 7);
+    nReq->setValue(2);
+    nReq->setPrefix(tr("Guardians needed: "));
+    auto* nDays = new QSpinBox;
+    nDays->setRange(1, 24);
+    nDays->setValue(14);
+    nDays->setPrefix(tr("Waiting period: "));
+    nDays->setSuffix(tr(" days"));
+    for (auto* sb : {nReq, nDays}) sb->setStyleSheet(QString("QSpinBox { background: %1; color: white; border: 1px solid %2; border-radius: 8px; padding: 6px; }").arg(C_CARD, C_BORDER));
+    nRow->addWidget(nReq);
+    nRow->addWidget(nDays);
+    nRow->addStretch();
+    auto* nGo = new QPushButton(tr("Create Guarded Vault"));
+    auto* nStatus = wrapLabel("");
+    nv->addWidget(nName);
+    nv->addWidget(nAppr);
+    nv->addWidget(nGuard);
+    nv->addLayout(nRow);
+    nv->addWidget(wrapLabel(tr("Everyone you list must have messaging turned on. They each get an invite message. "
+                               "Pick guardians who don't know each other well, and need at least 2, so no one person can take the coins."), "dlgWarn"));
+    nv->addWidget(nGo, 0, Qt::AlignLeft);
+    nv->addWidget(nStatus);
+    nv->addStretch();
+    tabs->addTab(nw, tr("New Vault"));
+
+    // Approvals
+    auto* aw = new QWidget;
+    auto* av = new QVBoxLayout(aw);
+    auto* appr = plainTable({tr("Request"), tr("Vault"), tr("From"), tr("Status"), tr("Where the coins go")});
+    appr->setColumnWidth(0, 150);
+    appr->setColumnWidth(1, 110);
+    appr->setColumnWidth(2, 170);
+    appr->setColumnWidth(3, 130);
+    auto* aDetail = new QPlainTextEdit;
+    aDetail->setReadOnly(true);
+    aDetail->setMaximumHeight(140);
+    aDetail->setPlaceholderText(tr("Pick a request to see exactly where the coins go"));
+    auto* aRow = new QHBoxLayout;
+    auto* aYes = new QPushButton(tr("Approve"));
+    auto* aNo = ghostButton(tr("Decline"));
+    aRow->addStretch();
+    aRow->addWidget(aYes);
+    aRow->addWidget(aNo);
+    av->addWidget(appr, 1);
+    av->addWidget(aDetail);
+    av->addLayout(aRow);
+    tabs->addTab(aw, tr("Approvals"));
+    auto apprRows = std::make_shared<std::vector<UniValue>>();
+
+    // Guarding
+    auto* gw = new QWidget;
+    auto* gv = new QVBoxLayout(gw);
+    gv->addWidget(wrapLabel(tr("Vaults other people asked you to help protect. If the owner loses access, start a recovery here and "
+                               "send the coins to their new wallet. The other guardians must agree, and the owner is told.")));
+    auto* guarding = plainTable({tr("Vault"), tr("Owner"), tr("Your role"), tr("Address")});
+    guarding->setColumnWidth(0, 130);
+    guarding->setColumnWidth(1, 260);
+    guarding->setColumnWidth(2, 160);
+    auto* gRow = new QHBoxLayout;
+    auto* gTo = new QLineEdit;
+    gTo->setPlaceholderText(tr("Owner's new address"));
+    auto* gGo = new QPushButton(tr("Start Recovery"));
+    gRow->addWidget(gTo, 1);
+    gRow->addWidget(gGo);
+    auto* gStatus = wrapLabel("");
+    gv->addWidget(guarding, 1);
+    gv->addLayout(gRow);
+    gv->addWidget(gStatus);
+    tabs->addTab(gw, tr("I'm a Guardian"));
+    auto guardRows = std::make_shared<std::vector<UniValue>>();
+
+    *refreshAll = [=]() {
+        try {
+            const UniValue r = rpc("listguardedvaults", UniValue(UniValue::VARR));
+            *vaultRows = r["owned"].getValues();
+            mine->setRowCount(vaultRows->size());
+            for (size_t i = 0; i < vaultRows->size(); ++i) {
+                const UniValue& x = (*vaultRows)[i];
+                QStringList cells{QString::fromStdString(x["name"].get_str()), fmtThc(x["balance"].get_real()) + " THC",
+                                  QString::number(x["approvers"].size()),
+                                  tr("%1 of %2").arg(x["required"].getInt<int>()).arg(x["guardians"].size()),
+                                  tr("%1 days").arg(x["delay_days"].get_real(), 0, 'f', 0), QString::fromStdString(x["address"].get_str())};
+                for (int c = 0; c < cells.size(); ++c) mine->setItem(i, c, new QTableWidgetItem(cells[c]));
+            }
+            if (!vaultRows->empty() && mine->currentRow() < 0) mine->selectRow(0);
+            *guardRows = r["guarding"].getValues();
+            guarding->setRowCount(guardRows->size());
+            for (size_t i = 0; i < guardRows->size(); ++i) {
+                const UniValue& x = (*guardRows)[i];
+                QStringList roles;
+                for (const auto& ro : x["roles"].getValues()) roles << (ro.get_str() == "approver" ? tr("approver") : tr("guardian"));
+                QStringList cells{QString::fromStdString(x["name"].get_str()), shortAddr(QString::fromStdString(x["owner"].get_str())), roles.join(", "), QString::fromStdString(x["address"].get_str())};
+                for (int c = 0; c < cells.size(); ++c) guarding->setItem(i, c, new QTableWidgetItem(cells[c]));
+            }
+        } catch (...) {
+            mStatus->setText(rpcError(std::current_exception()));
+        }
+        try {
+            const UniValue r = rpc("listapprovals", UniValue(UniValue::VARR));
+            *apprRows = r.getValues();
+            appr->setRowCount(apprRows->size());
+            int waiting = 0;
+            for (size_t i = 0; i < apprRows->size(); ++i) {
+                const UniValue& x = (*apprRows)[i];
+                const bool in = x["dir"].get_str() == "in";
+                const bool rec = x["kind"].get_str() == "recovery";
+                const QString st = QString::fromStdString(x["status"].get_str());
+                QString status = st == "pending" ? tr("Needs you") : st == "waiting" ? tr("Waiting for approval") : st == "sent" ? tr("Sent") :
+                                 st == "approved" ? tr("You approved") : st == "declined" ? tr("Declined") : tr("Failed");
+                if (in && st == "pending") ++waiting;
+                QStringList cells{in ? (rec ? tr("Recovery to approve") : tr("Send to approve")) : (rec ? tr("Your recovery") : tr("Your send")),
+                                  QString::fromStdString(x["vault_name"].isStr() ? x["vault_name"].get_str() : ""),
+                                  in ? shortAddr(QString::fromStdString(x["from"].get_str())) : tr("You"), status,
+                                  outputsText(x["outputs"]).replace('\n', "  ·  ")};
+                for (int c = 0; c < cells.size(); ++c) {
+                    auto* it = new QTableWidgetItem(cells[c]);
+                    if (in && st == "pending") { QFont f = it->font(); f.setBold(true); it->setFont(f); }
+                    appr->setItem(i, c, it);
+                }
+            }
+            tabs->setTabText(2, waiting ? tr("Approvals (%1)").arg(waiting) : tr("Approvals"));
+        } catch (...) {}
+    };
+
+    connect(appr, &QTableWidget::currentCellChanged, d, [=](int row) {
+        if (row < 0 || row >= (int)apprRows->size()) { aDetail->clear(); return; }
+        const UniValue& x = (*apprRows)[row];
+        const bool in = x["dir"].get_str() == "in";
+        QString t = (x["kind"].get_str() == "recovery" ? tr("Recovery of vault %1\n") : tr("Payment from vault %1\n")).arg(QString::fromStdString(x["vault"].get_str()));
+        if (in) t += tr("Asked by %1\n").arg(QString::fromStdString(x["from"].get_str()));
+        if (x["note"].isStr() && !x["note"].get_str().empty()) t += tr("Note: %1\n").arg(QString::fromStdString(x["note"].get_str()));
+        t += "\n" + outputsText(x["outputs"]);
+        if (x["txid"].isStr()) t += tr("\n\nTransaction %1").arg(QString::fromStdString(x["txid"].get_str()));
+        if (x["error"].isStr()) t += tr("\n\nProblem: %1").arg(QString::fromStdString(x["error"].get_str()));
+        aDetail->setPlainText(t);
+        const bool pending = in && x["status"].get_str() == "pending";
+        aYes->setEnabled(pending);
+        aNo->setEnabled(pending);
+    });
+    auto answer = [=](bool yes) {
+        const int row = appr->currentRow();
+        if (row < 0 || row >= (int)apprRows->size()) return;
+        const UniValue& x = (*apprRows)[row];
+        if (yes && QMessageBox::question(d, tr("Approve"), tr("Approve this?\n\n%1\n\nOnly approve if the owner really asked you. Call them if unsure.").arg(outputsText(x["outputs"]))) != QMessageBox::Yes) return;
+        UniValue p(UniValue::VARR);
+        p.push_back(x["id"].get_str());
+        p.push_back(yes);
+        aYes->setEnabled(false);
+        aNo->setEnabled(false);
+        rpcAsync(d, "answerapproval", p, [=](const UniValue&, const QString& err) {
+            if (!err.isEmpty()) QMessageBox::warning(d, tr("Approvals"), err);
+            (*refreshAll)();
+        });
+    };
+    connect(aYes, &QPushButton::clicked, d, [=] { answer(true); });
+    connect(aNo, &QPushButton::clicked, d, [=] { answer(false); });
+
+    connect(mCopy, &QPushButton::clicked, d, [=] {
+        const int r = mine->currentRow();
+        if (r >= 0 && r < (int)vaultRows->size()) QApplication::clipboard()->setText(QString::fromStdString((*vaultRows)[r]["address"].get_str()));
+    });
+    connect(mGo, &QPushButton::clicked, d, [=] {
+        const int r = mine->currentRow();
+        if (r < 0 || r >= (int)vaultRows->size()) { mStatus->setText(tr("Pick a vault first.")); return; }
+        UniValue p(UniValue::VARR);
+        p.push_back((*vaultRows)[r]["address"].get_str());
+        p.push_back(mTo->text().trimmed().toStdString());
+        p.push_back(mAmt->text().trimmed().toStdString());
+        p.push_back(mNote->text().trimmed().toStdString());
+        mGo->setEnabled(false);
+        mStatus->setText(tr("Signing and sending the request to your approvers..."));
+        rpcAsync(d, "guardedsend", p, [=](const UniValue& res, const QString& err) {
+            mGo->setEnabled(true);
+            if (!err.isEmpty()) { mStatus->setText(QString("<b style='color:#ff8a80'>%1</b>").arg(err.toHtmlEscaped())); return; }
+            mStatus->setText(tr("<b style='color:%1'>Request sent</b> to %2 approver(s). The coins move as soon as one approves. Fee %3 THC.")
+                                 .arg(C_G300).arg(res["asked"].size()).arg(QString::fromStdString(res["fee"].getValStr())));
+            mTo->clear();
+            mAmt->clear();
+            mNote->clear();
+            (*refreshAll)();
+        });
+    });
+    connect(nGo, &QPushButton::clicked, d, [=] {
+        const QStringList a = addressLines(nAppr->toPlainText()), g = addressLines(nGuard->toPlainText());
+        if (a.isEmpty() || g.isEmpty()) { nStatus->setText(tr("Add at least one approver and one guardian.")); return; }
+        UniValue p(UniValue::VARR);
+        p.push_back(toArray(a));
+        p.push_back(toArray(g));
+        p.push_back(std::min(nReq->value(), (int)g.size()));
+        p.push_back(nDays->value());
+        p.push_back(nName->text().trimmed().isEmpty() ? std::string("Savings") : nName->text().trimmed().toStdString());
+        nGo->setEnabled(false);
+        nStatus->setText(tr("Creating the vault and sending invites..."));
+        rpcAsync(d, "createguardedvault", p, [=](const UniValue& res, const QString& err) {
+            nGo->setEnabled(true);
+            if (!err.isEmpty()) { nStatus->setText(QString("<b style='color:#ff8a80'>%1</b>").arg(err.toHtmlEscaped())); return; }
+            nStatus->setText(tr("<b style='color:%1'>Created.</b> Send savings to %2. Invites went to %3 people.")
+                                 .arg(C_G300, QString::fromStdString(res["address"].get_str())).arg(res["invited"].size()));
+            (*refreshAll)();
+        });
+    });
+    connect(gGo, &QPushButton::clicked, d, [=] {
+        const int r = guarding->currentRow();
+        if (r < 0 || r >= (int)guardRows->size()) { gStatus->setText(tr("Pick a vault first.")); return; }
+        const UniValue x = (*guardRows)[r];
+        if (gTo->text().trimmed().isEmpty()) { gStatus->setText(tr("Enter the owner's new address.")); return; }
+        if (QMessageBox::warning(d, tr("Start recovery"), tr("Only do this if the owner told you they lost access, and you checked it is really them. "
+                                                             "The owner gets a message. Continue?"), QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) return;
+        gStatus->setText(tr("Finding the vault's coins..."));
+        // A guardian's wallet does not hold the vault, so ask the node which coins sit at its address.
+        UniValue scan(UniValue::VARR);
+        scan.push_back("start");
+        UniValue objs(UniValue::VARR);
+        objs.push_back("addr(" + x["address"].get_str() + ")");
+        scan.push_back(objs);
+        UniValue found;
+        try { found = rpc("scantxoutset", scan, false); } catch (...) { gStatus->setText(rpcError(std::current_exception())); return; }
+        UniValue utxos(UniValue::VARR);
+        for (const auto& u : found["unspents"].getValues()) {
+            UniValue o(UniValue::VOBJ);
+            o.pushKV("txid", u["txid"]);
+            o.pushKV("vout", u["vout"]);
+            o.pushKV("amount", u["amount"]);
+            utxos.push_back(o);
+        }
+        if (utxos.empty()) { gStatus->setText(tr("The vault is empty.")); return; }
+        UniValue p(UniValue::VARR);
+        p.push_back(x["address"].get_str());
+        p.push_back(gTo->text().trimmed().toStdString());
+        p.push_back(utxos);
+        rpcAsync(d, "startrecovery", p, [=](const UniValue& res, const QString& err) {
+            if (!err.isEmpty()) { gStatus->setText(QString("<b style='color:#ff8a80'>%1</b>").arg(err.toHtmlEscaped())); return; }
+            const std::string st = res["status"].get_str();
+            gStatus->setText(st == "sent" ? tr("<b style='color:%1'>Recovered.</b> Transaction %2").arg(C_G300, QString::fromStdString(res["txid"].get_str()))
+                             : st == "failed" ? tr("<b style='color:#ff8a80'>Not yet:</b> %1").arg(QString::fromStdString(res["error"].get_str()))
+                                              : tr("<b style='color:%1'>Recovery started.</b> The other guardians got a request to approve.").arg(C_G300));
+            (*refreshAll)();
+        });
+    });
+
+    auto* timer = new QTimer(d);
+    connect(timer, &QTimer::timeout, d, [refreshAll] { (*refreshAll)(); });
+    timer->start(20000);
+    (*refreshAll)();
+    tabs->setCurrentIndex(tab);
+    d->show();
+}
+
+void ThcToolsPage::scamShield()
+{
+    if (!walletModel) { QMessageBox::information(this, tr("Scam Shield"), tr("Open a wallet first.")); return; }
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Scam Shield"), &v);
+    d->setMinimumWidth(760);
+    v->addWidget(wrapLabel(tr("Every send is checked before you confirm it. You get a warning for an address that looks like one you "
+                              "used before but isn't (the most common trick), a first payment to someone new, and a send of more than half "
+                              "your balance. Above your daily limit the Send button waits 10 seconds so you can think twice.")));
+    auto* limRow = new QHBoxLayout;
+    auto* lim = new QLineEdit;
+    lim->setPlaceholderText(tr("Daily limit in THC (0 = off)"));
+    auto* save = new QPushButton(tr("Save Limit"));
+    limRow->addWidget(lim, 1);
+    limRow->addWidget(save);
+    v->addLayout(limRow);
+    auto* limInfo = wrapLabel("");
+    v->addWidget(limInfo);
+    v->addSpacing(8);
+    v->addWidget(new QLabel(tr("Check an address before you pay it")));
+    auto* chkRow = new QHBoxLayout;
+    auto* addr = new QLineEdit;
+    addr->setPlaceholderText(tr("Address"));
+    auto* amt = new QLineEdit;
+    amt->setPlaceholderText(tr("Amount"));
+    amt->setMaximumWidth(150);
+    auto* chk = new QPushButton(tr("Check"));
+    chkRow->addWidget(addr, 1);
+    chkRow->addWidget(amt);
+    chkRow->addWidget(chk);
+    v->addLayout(chkRow);
+    auto* res = wrapLabel("");
+    res->setMinimumHeight(150);
+    res->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    v->addWidget(res);
+    d->setMinimumHeight(600);
+    auto loadLimit = [=] {
+        try {
+            const UniValue r = rpc("getsendlimit", UniValue(UniValue::VARR));
+            const double l = r["daily_limit"].get_real();
+            limInfo->setText(l > 0 ? tr("Limit %1 THC a day. Sent in the last 24 hours: %2 THC.").arg(fmtThc(l), fmtThc(r["sent_last_24h"].get_real()))
+                                   : tr("No daily limit set. Sent in the last 24 hours: %1 THC.").arg(fmtThc(r["sent_last_24h"].get_real())));
+            if (l > 0) lim->setText(QString::number(l, 'f', 0));
+        } catch (...) { limInfo->setText(rpcError(std::current_exception())); }
+    };
+    connect(save, &QPushButton::clicked, d, [=] {
+        UniValue p(UniValue::VARR);
+        p.push_back(lim->text().trimmed().isEmpty() ? std::string("0") : lim->text().trimmed().toStdString());
+        try { rpc("setsendlimit", p); } catch (...) { limInfo->setText(rpcError(std::current_exception())); return; }
+        loadLimit();
+    });
+    connect(chk, &QPushButton::clicked, d, [=] {
+        UniValue p(UniValue::VARR);
+        p.push_back(addr->text().trimmed().toStdString());
+        p.push_back(amt->text().trimmed().isEmpty() ? std::string("0") : amt->text().trimmed().toStdString());
+        try {
+            const UniValue r = rpc("checksend", p);
+            if (r["warnings"].empty()) { res->setText(tr("<b style='color:%1'>No warnings.</b> You have paid this address before.").arg(C_G300)); return; }
+            QString html;
+            for (const auto& w : r["warnings"].getValues()) {
+                const bool high = w["level"].get_str() == "high";
+                html += QString("<p style='color:%1'><b>%2</b> %3</p>").arg(high ? "#ff8a80" : "#ffe6a8", high ? tr("Warning:") : tr("Note:"), QString::fromStdString(w["message"].get_str()).toHtmlEscaped());
+            }
+            res->setText(html);
+        } catch (...) { res->setText(rpcError(std::current_exception())); }
+    });
+    loadLimit();
+    d->show();
+}
+
+void ThcToolsPage::agentPayments()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("AI Agent Payments"), &v);
+    d->setMinimumWidth(760);
+    v->addWidget(wrapLabel(tr("The THC agent server lets an AI assistant (Claude, ChatGPT and others that support MCP) read the chain and, "
+                              "if you allow it, pay websites that ask for payment with the x402 standard. It pays from a separate wallet "
+                              "you fund, never this one, and only inside the limits below.")));
+    v->addWidget(wrapLabel(tr("1. Make a separate wallet for the agent (File > Create Wallet, name it agent) and send it a small amount.\n"
+                              "2. In the agent server's config set wallet = agent, per_payment_max, daily_max and allowed_sites.\n"
+                              "3. Payments show up in that wallet's history with the site they paid. Empty it any time.")));
+    v->addWidget(wrapLabel(tr("Spending is off until you turn it on. Keep only pocket money in the agent wallet: anything an AI can "
+                              "spend, a bad website can try to trick it into spending."), "dlgWarn"));
+    auto* open = new QPushButton(tr("Agent Server Instructions"));
+    connect(open, &QPushButton::clicked, d, [this] { openUrl(WEBSITE + "/developers.html#agents"); });
+    v->addWidget(open, 0, Qt::AlignLeft);
     d->show();
 }

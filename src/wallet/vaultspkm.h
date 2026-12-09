@@ -24,7 +24,7 @@ struct VaultAddress {
 
 /** Stored state of the vault manager (one per wallet). */
 struct VaultMeta {
-    static constexpr int CURRENT_VERSION = 1;
+    static constexpr int CURRENT_VERSION = 2;
     int version{CURRENT_VERSION};
     bool watch_only{false};
     bool crypted{false};
@@ -33,8 +33,13 @@ struct VaultMeta {
     uint32_t next_internal{0};           //!< next unused change index
     int64_t create_time{0};
     std::string origin;                  //!< "hd" (from the wallet HD key), "phrase" or "watch"
+    std::vector<std::vector<unsigned char>> guarded;   //!< version 2: witness scripts of guarded vaults this wallet owns
 
-    SERIALIZE_METHODS(VaultMeta, obj) { READWRITE(obj.version, obj.watch_only, obj.crypted, obj.secret, obj.next_external, obj.next_internal, obj.create_time, obj.origin); }
+    SERIALIZE_METHODS(VaultMeta, obj)
+    {
+        READWRITE(obj.version, obj.watch_only, obj.crypted, obj.secret, obj.next_external, obj.next_internal, obj.create_time, obj.origin);
+        if (obj.version >= 2) READWRITE(obj.guarded);
+    }
 };
 
 /**
@@ -95,6 +100,11 @@ public:
         ~MessagingKeys();
     };
     bool GetMessagingKeys(MessagingKeys& out, std::string& error) const;
+    //! Guarded vaults (thc1y, owner plus approver, or guardians after a wait). Their coins count in the balance
+    //! but normal coin selection leaves them out: they move only through an approved request.
+    bool AddGuarded(WalletBatch& batch, const CScript& witness_script);
+    bool IsGuarded(const CScript& script_pubkey) const;
+    std::vector<CScript> GetGuardedScripts() const;
     //! Sign msg with the key of one of this wallet's vault addresses. Returns the public key too.
     bool SignWithProgram(const uint256& program, const char* ctx, std::span<const unsigned char> msg,
                          std::vector<unsigned char>& pub, std::vector<unsigned char>& sig, std::string& error) const;
@@ -125,6 +135,7 @@ private:
     VaultMeta m_meta GUARDED_BY(cs_vault);
     std::vector<unsigned char> m_plain_seed GUARDED_BY(cs_vault);  //!< only while the wallet is not encrypted
     std::map<CScript, VaultAddress> m_scripts GUARDED_BY(cs_vault);
+    std::map<CScript, CScript> m_guarded GUARDED_BY(cs_vault);   //!< scriptPubKey -> witness script
     std::map<std::pair<bool, uint32_t>, CScript> m_by_index GUARDED_BY(cs_vault);
     uint32_t m_derived[2] GUARDED_BY(cs_vault){0, 0};           //!< addresses known per chain (external, internal)
 

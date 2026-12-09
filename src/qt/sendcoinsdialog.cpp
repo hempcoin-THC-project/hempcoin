@@ -5,6 +5,8 @@
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 
 #include <qt/sendcoinsdialog.h>
+#include <QUrl>
+#include <univalue.h>
 #include <qt/forms/ui_sendcoinsdialog.h>
 
 #include <qt/addresstablemodel.h>
@@ -497,7 +499,37 @@ void SendCoinsDialog::sendButtonClicked([[maybe_unused]] bool checked)
     const QString confirmation = bCreateUnsigned ? tr("Confirm transaction proposal") : tr("Confirm send coins");
     const bool enable_send{!bCreateUnsigned};
     const bool always_show_unsigned{model->getOptionsModel()->getEnablePSBTControls()};
-    auto confirmationDialog = new SendConfirmationDialog(confirmation, question_string, informative_text, detailed_text, SEND_CONFIRM_DELAY, enable_send, always_show_unsigned, this);
+    // THC scam shield: look at every recipient before the person confirms. Warnings go on top and a
+    // high risk send gets a longer wait before the Send button works.
+    int delay = SEND_CONFIRM_DELAY;
+    {
+        QStringList shield;
+        bool high = false;
+        QByteArray enc = QUrl::toPercentEncoding(model->getWalletName());
+        const std::string uri = "/wallet/" + std::string(enc.constData(), enc.length());
+        for (const SendCoinsRecipient& rcp : m_current_transaction->getRecipients()) {
+            try {
+                UniValue p(UniValue::VARR);
+                p.push_back(rcp.address.toStdString());
+                p.push_back(ValueFromAmount(rcp.amount));
+                const UniValue r = model->node().executeRpc("checksend", p, uri);
+                for (const UniValue& w : r["warnings"].getValues()) {
+                    if (w["code"].get_str() == "own") continue;
+                    const bool h = w["level"].get_str() == "high";
+                    high |= h;
+                    shield << QString("<p style='margin:4px 0; color:%1;'><b>%2</b> %3</p>")
+                                  .arg(h ? "#ff8a80" : "#ffe6a8", h ? tr("Warning:") : tr("Note:"), QString::fromStdString(w["message"].get_str()).toHtmlEscaped());
+                }
+            } catch (...) {
+            }
+        }
+        if (!shield.isEmpty()) {
+            question_string = QString("<div style='border:1px solid %1; padding:8px; margin-bottom:10px;'><b>%2</b>%3</div>")
+                                  .arg(high ? "#ff8a80" : "#c9a84c", tr("Scam shield"), shield.join("")) + question_string;
+            if (high) delay = 10;
+        }
+    }
+    auto confirmationDialog = new SendConfirmationDialog(confirmation, question_string, informative_text, detailed_text, delay, enable_send, always_show_unsigned, this);
     confirmationDialog->setAttribute(Qt::WA_DeleteOnClose);
     // TODO: Replace QDialog::exec() with safer QDialog::show().
     const auto retval = static_cast<QMessageBox::StandardButton>(confirmationDialog->exec());

@@ -61,8 +61,20 @@ Nobody can move these dates. They are consensus rules with no switch, key or vot
 | `messagecontact address action` | accept, block, unblock, remove or list. |
 | `deletemessage id`, `getmessaginginfo` | Delete one; status of the wallet and the node's message pool. |
 | `signmessage` / `verifymessage` | Now work with thc1z vault addresses (FIPS 204). This is Sign In With THC. |
+| `createguardedvault approvers guardians required [delay_days] [name]` | Guarded vault (thc1y): your key plus one approver any time, or `required` guardians once the coins rested (1 to 24 days). Invites go out by message. |
+| `guardedsend vault address amount [note]` | Sign your half and ask the approvers. It broadcasts when one approves. Change returns to the vault. |
+| `listapprovals`, `answerapproval id true/false` | Requests waiting for you and your own. Approving signs and replies by message. |
+| `startrecovery vault address utxos` | Guardians move a lost owner's vault to a new address. The owner always gets a message. |
+| `listguardedvaults` | Vaults you own with balances, and ones you guard. |
+| `checksend address [amount]`, `setsendlimit`, `getsendlimit` | Scam shield: lookalike addresses, first time payees, large sends, daily limit. |
 
 Wallet: THC Tools has a new CONNECT row. Messages (inbox, requests, sent, write, blocked), Payment Link (thc: link and QR with amount and note, pays straight to a vault), Sign In With THC (sign a site's login code, verify any signature), Notarize a File (stamps `THCN + SHA-256` in an OP_RETURN, checks a file against a transaction). Payment links now use `thc:`; old `qtum:` links still open. The Windows installer and macOS bundle register `thc:`.
+
+Guarded vault script: `IF <owner> CHECKQSIG VERIFY <a1> CHECKQSIG <a2> CHECKQSIGADD ... 1 NUMEQUAL ELSE <delay> CSV DROP <g1> CHECKQSIG ... <k> NUMEQUAL ENDIF`. No consensus change: it is a normal thc1y script vault. The wallet tracks it (it counts in the balance) but coin selection skips it, so a stolen wallet file alone can't move it. The waiting period counts from the coins' last move (Bitcoin style relative lock, at most 65,535 blocks, about 24 days). Moving the coins with an approval restarts it.
+
+Scam shield runs on every send in the desktop wallet. High risk warnings make the Send button wait 10 seconds.
+
+AI agent server 1.1: `thc_pay_url` pays x402 (HTTP 402) offers in THC, `thc_spending` shows limits and history. Off unless `THC_ALLOW_SEND=1` and the site is in `THC_X402_SITES`; per payment and daily caps; the site broadcasts. `thc_x402.py` is the seller kit (checks amount, node acceptance and reuse, then broadcasts).
 
 Messaging anti spam: proof of work on every envelope scaled by size and days kept (about 1 to 5 seconds a message on a normal PC), doubled up to 8x as a node's pool fills, 30 envelopes a minute per peer, disconnect for invalid ones, 64 MB pool cap, 200 waiting messages per recipient, 7 day expiry, signed senders, a Requests folder and blocking. Messages are stored in the wallet folder in `thcmessages.dat`, encrypted with a key from the vault seed.
 
@@ -87,6 +99,8 @@ Anchoring: `anchor/anchor.py` writes `THCA + height + block hash` into a Bitcoin
 | test_fuzz_script_cold.py: 2,000 random corruptions of script and cold vault spends | 5 of 5 |
 | test_stress.py: two nodes vault staking with traffic, 1,500 transaction and 300 block corruptions, restart, fresh node P2P sync | 13 of 13 |
 | feature_thc_messaging.py: key relay across nodes, delivery, requests, accept, block, size and address rules, a 200 message flood stopped, vault sign in | pass |
+| feature_thc_guarded.py: vault create and invites across nodes, deposit counted but skipped by normal sends, approved send, declined request, early recovery refused, recovery by 2 of 3 guardians after the wait, owner notified, restart, scam shield | pass (4 runs in a row) |
+| x402 on regtest: agent paid a demo shop twice, third refused by the daily cap, site not allowed refused, per call cap, underpayment refused, reused payment refused | pass |
 | Desktop wallet by hand on regtest: all four CONNECT screens, a payment link paid into a vault, a stamped file matched and an edited copy refused | pass |
 | Mainnet settings: genesis hash unchanged, Komodo key imports, other formats refused | checked |
 
@@ -100,5 +114,5 @@ Each vault staked block header holds 3.7 KB of signature. The node keeps those s
 
 1. Smart contracts cannot yet be called from vault coins (the contract sender must be an old style address). Contracts work normally until the freeze, so this must be finished well before the backstop, or sooner if the canary falls.
 2. Offline staking delegation still uses old style keys and stops at the freeze. Cold staking vaults replace it.
-3. New crypto code (vault staking, hash vault, script vaults, cold staking, precompile, ML-KEM messaging and its P2P relay) should get an outside review before mainnet.
+3. New crypto code (vault staking, hash vault, script vaults, cold staking, precompile, ML-KEM messaging and its P2P relay, guarded vaults) should get an outside review before mainnet.
 4. Messaging recipient tags are stable per address, so a node can see how many messages one address gets (not who sends them or what they say). The node's message pool is held in memory, so a restarted node refills from its peers.

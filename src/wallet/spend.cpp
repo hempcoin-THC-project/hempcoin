@@ -468,6 +468,10 @@ CoinsResult AvailableCoins(const CWallet& wallet,
         if (coinControl && coinControl->m_allow_carried_over == false && IsThcCarriedOverCoin(wtx))
             continue;
 
+        // Guarded vault coins need an approver's signature, so ordinary sends never pick them.
+        if (const auto* vault = wallet.GetVaultSPKM(); vault && vault->IsGuarded(output.scriptPubKey) && !(coinControl && coinControl->m_allow_guarded))
+            continue;
+
         if (!allow_used_addresses && wallet.IsSpentKey(output.scriptPubKey)) {
             continue;
         }

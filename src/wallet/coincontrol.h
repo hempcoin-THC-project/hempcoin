@@ -92,6 +92,8 @@ public:
     //! rule only lets them move into vaults, so the wallet sets this when it builds a payment: true when every output
     //! is a vault. Unset (listing coins, coin control) shows every coin.
     mutable std::optional<bool> m_allow_carried_over;
+    //! THC: let coin selection use guarded vault coins (only the guarded vault code sets this).
+    bool m_allow_guarded{false};
     //! If true, the selection process can add extra unselected inputs from the wallet
     //! while requires all selected inputs be used
     bool m_allow_other_inputs = true;

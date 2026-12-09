@@ -25,6 +25,7 @@ add_library(bitcoin_wallet STATIC EXCLUDE_FROM_ALL
   rpc/spend.cpp
   rpc/vault.cpp
   rpc/messaging.cpp
+  rpc/scamshield.cpp
   rpc/transactions.cpp
   rpc/util.cpp
   rpc/wallet.cpp
