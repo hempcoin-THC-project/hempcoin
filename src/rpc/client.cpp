@@ -46,6 +46,7 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "listmessages", 2, "mark_read" },
     { "deletemessage", 0, "id" },
     { "checksend", 1, "amount" },
+    { "sendtobase", 1, "amount" },
     { "createguardedvault", 0, "approvers" },
     { "createguardedvault", 1, "guardians" },
     { "createguardedvault", 2, "required" },

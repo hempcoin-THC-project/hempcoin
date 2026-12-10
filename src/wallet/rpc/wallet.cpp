@@ -1353,6 +1353,8 @@ RPCHelpMan listmessages();
 RPCHelpMan messagecontact();
 RPCHelpMan deletemessage();
 RPCHelpMan checksend();
+RPCHelpMan getbasebridgeinfo();
+RPCHelpMan sendtobase();
 RPCHelpMan createguardedvault();
 RPCHelpMan listguardedvaults();
 RPCHelpMan guardedsend();
@@ -1376,6 +1378,8 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &messagecontact},
         {"wallet", &deletemessage},
         {"wallet", &checksend},
+        {"wallet", &getbasebridgeinfo},
+        {"wallet", &sendtobase},
         {"wallet", &createguardedvault},
         {"wallet", &listguardedvaults},
         {"wallet", &guardedsend},

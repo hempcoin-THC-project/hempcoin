@@ -16,6 +16,7 @@
 #include <serialize.h>
 #include <sync.h>
 #include <uint256.h>
+#include <util/fs.h>
 
 #include <array>
 #include <atomic>
@@ -135,6 +136,10 @@ public:
     void PeerGone(int64_t peer) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
 
     void SetRelay(std::function<void(const uint256&)> fn) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
+
+    //! Keep messages across restarts: written at shutdown, read back at start (expired ones are dropped).
+    bool Save(const fs::path& path) const EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
+    size_t Load(const fs::path& path, int64_t now) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
 
 private:
     struct Entry {

@@ -56,6 +56,9 @@ private Q_SLOTS:
     void approvals() { guardedVault(2); }
     void scamShield();
     void agentPayments();
+    void sendToBase();
+    void officialBase();
+    void buyGuide();
 
 private:
     UniValue rpc(const std::string& method, const UniValue& params, bool wallet = true);

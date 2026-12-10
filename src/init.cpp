@@ -6,6 +6,7 @@
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 
 #include <init.h>
+#include <thcmsg.h>
 #include <consensus/tx_verify.h>
 
 #include <kernel/checks.h>
@@ -356,6 +357,7 @@ void Shutdown(NodeContext& node)
     node.addrman.reset();
     node.netgroupman.reset();
 
+    if (node.args) thcmsg::GetPool().Save(node.args->GetDataDirNet() / "thcmsg.dat");
     if (node.mempool && node.mempool->GetLoadTried() && ShouldPersistMempool(*node.args)) {
         DumpMempool(*node.mempool, MempoolPath(*node.args));
     }
@@ -2324,6 +2326,8 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
         // Load mempool from disk
         if (auto* pool{chainman.ActiveChainstate().GetMempool()}) {
             LoadMempool(*pool, ShouldPersistMempool(args) ? MempoolPath(args) : fs::path{}, chainman.ActiveChainstate(), {});
+            const size_t thc_msgs = thcmsg::GetPool().Load(args.GetDataDirNet() / "thcmsg.dat", GetTime());
+            if (thc_msgs) LogInfo("Loaded %u THC messages from disk\n", thc_msgs);
             pool->SetLoadTried(!chainman.m_interrupt);
         }
     });

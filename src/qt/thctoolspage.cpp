@@ -234,6 +234,16 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     addTile(gP, 3, "AI Payments", "Let an AI assistant pay small amounts in THC, inside limits you set.", SLOT(agentPayments()));
     v->addLayout(gP);
 
+    auto* secB = new QLabel("THC ON BASE");
+    secB->setObjectName("thcSection");
+    v->addWidget(secB);
+    auto* gB = new QGridLayout;
+    gB->setSpacing(14);
+    addTile(gB, 0, "Send to Base", "Move THC to Base so it shows in Coinbase, MetaMask and Phantom. Fully backed, one for one.", SLOT(sendToBase()));
+    addTile(gB, 1, "Official THC on Base", "The one real THC contract on Base. Anything else using the THC name is fake.", SLOT(officialBase()));
+    addTile(gB, 2, "How to Buy THC", "Step by step for the Coinbase app, Phantom and MetaMask.", SLOT(buyGuide()));
+    v->addLayout(gB);
+
     auto* sec3 = new QLabel("SAFETY");
     sec3->setObjectName("thcSection");
     v->addWidget(sec3);
@@ -1998,4 +2008,101 @@ void ThcToolsPage::agentPayments()
     connect(open, &QPushButton::clicked, d, [this] { openUrl(WEBSITE + "/developers.html#agents"); });
     v->addWidget(open, 0, Qt::AlignLeft);
     d->show();
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// THC ON BASE
+
+void ThcToolsPage::officialBase()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Official THC on Base"), &v);
+    d->setMinimumWidth(760);
+    UniValue info;
+    try { info = rpc("getbasebridgeinfo", UniValue(UniValue::VARR)); } catch (...) {}
+    const bool live = info["enabled"].isBool() && info["enabled"].get_bool();
+    if (!live) {
+        v->addWidget(wrapLabel(tr("THC on Base is not live yet. It launches after the HempCoin mainnet, and its one official address will appear "
+                                  "right here in your wallet and on hempcoin.org/official.html.")));
+        v->addWidget(wrapLabel(tr("Until then, any token on Base, Ethereum or Solana calling itself THC or HempCoin is fake. Do not buy it."), "dlgWarn"));
+        d->show();
+        return;
+    }
+    const QString token = QString::fromStdString(info["base_token"].get_str());
+    v->addWidget(wrapLabel(tr("This is the only real THC contract on Base. It is built into this wallet, so it can't be changed by a website, a message or a search result.")));
+    auto* addr = new QLabel(token);
+    addr->setObjectName("dlgBig");
+    addr->setStyleSheet(QString("font-family: monospace; font-size: 20px; color: %1;").arg(C_G300));
+    addr->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    v->addWidget(addr);
+    auto* row = new QHBoxLayout;
+    auto* copy = new QPushButton(tr("Copy Address"));
+    auto* scan = ghostButton(tr("View on Basescan"));
+    auto* site = ghostButton(tr("Check on hempcoin.org"));
+    row->addWidget(copy);
+    row->addWidget(scan);
+    row->addWidget(site);
+    row->addStretch();
+    v->addLayout(row);
+    v->addWidget(wrapLabel(tr("Before you buy, check that the contract address in your app matches this one, every character. Scammers make "
+                              "tokens with the same name, symbol and logo. The address is the only thing they can't copy."), "dlgWarn"));
+    v->addWidget(wrapLabel(tr("Bridge vault on the HempCoin chain: %1\nEvery THC on Base is backed by one THC locked there. Live check: hempcoin.org/reserves.html")
+                               .arg(QString::fromStdString(info["bridge_address"].get_str()))));
+    connect(copy, &QPushButton::clicked, d, [token] { QApplication::clipboard()->setText(token); });
+    connect(scan, &QPushButton::clicked, d, [this, token] { openUrl("https://basescan.org/token/" + token); });
+    connect(site, &QPushButton::clicked, d, [this] { openUrl(WEBSITE + "/official.html"); });
+    d->show();
+}
+
+void ThcToolsPage::sendToBase()
+{
+    if (!walletModel) { QMessageBox::information(this, tr("Send to Base"), tr("Open a wallet first.")); return; }
+    UniValue info;
+    try { info = rpc("getbasebridgeinfo", UniValue(UniValue::VARR)); } catch (...) {}
+    if (!(info["enabled"].isBool() && info["enabled"].get_bool())) { officialBase(); return; }
+    const QString token = QString::fromStdString(info["base_token"].get_str());
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Send to Base"), &v);
+    d->setMinimumWidth(760);
+    v->addWidget(wrapLabel(tr("Your THC is locked in the official bridge vault and the same amount of THC appears at your Base address in about "
+                              "an hour (120 confirmations). Then it shows in Coinbase Wallet, the Coinbase app, MetaMask and Phantom, and you can "
+                              "trade or hold it there. Bring it back any time from hempcoin.org/bridge.html.")));
+    auto* to = new QLineEdit;
+    to->setPlaceholderText(tr("Your Base address (starts with 0x). In Coinbase Wallet, MetaMask or Phantom, copy your Base or Ethereum address."));
+    auto* amt = new QLineEdit;
+    amt->setPlaceholderText(tr("Amount of THC (at least 1)"));
+    auto* go = new QPushButton(tr("Send to Base"));
+    auto* status = wrapLabel("");
+    v->addWidget(to);
+    v->addWidget(amt);
+    v->addWidget(go, 0, Qt::AlignLeft);
+    v->addWidget(wrapLabel(tr("It arrives as THC from the official contract %1. Never send THC to anyone who says they will 'bridge it for you'.").arg(token), "dlgWarn"));
+    v->addWidget(status);
+    connect(go, &QPushButton::clicked, d, [=] {
+        const QString a = to->text().trimmed(), n = amt->text().trimmed();
+        if (a.isEmpty() || n.isEmpty()) { status->setText(tr("Add your Base address and an amount.")); return; }
+        if (QMessageBox::question(d, tr("Send to Base"), tr("Move %1 THC to Base?\n\nArrives at: %2\nToken: %3 (official)\n\nThis can't be undone from here; "
+                                                             "to come back, redeem on Base.").arg(n, a, token)) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        UniValue p(UniValue::VARR);
+        p.push_back(a.toStdString());
+        p.push_back(n.toStdString());
+        try {
+            const UniValue r = rpc("sendtobase", p);
+            status->setText(tr("<b style='color:%1'>Sent.</b> It shows at your Base address after 120 confirmations, about an hour. Deposit %2")
+                                .arg(C_G300, QString::fromStdString(r["txid"].get_str())));
+            to->clear();
+            amt->clear();
+        } catch (...) {
+            status->setText(QString("<b style='color:#ff8a80'>%1</b>").arg(rpcError(std::current_exception()).toHtmlEscaped()));
+        }
+    });
+    d->show();
+}
+
+void ThcToolsPage::buyGuide()
+{
+    openUrl(WEBSITE + "/buy.html");
 }

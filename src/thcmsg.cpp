@@ -14,6 +14,7 @@
 #include <hash.h>
 #include <streams.h>
 #include <support/cleanse.h>
+#include <util/fs_helpers.h>
 
 #include <algorithm>
 #include <cstring>
@@ -469,6 +470,51 @@ void Pool::SetRelay(std::function<void(const uint256&)> fn)
 {
     LOCK(m_mutex);
     m_relay = std::move(fn);
+}
+
+bool Pool::Save(const fs::path& path) const
+{
+    std::vector<Envelope> all;
+    {
+        LOCK(m_mutex);
+        all.reserve(m_entries.size());
+        // Key announcements first so the messages that follow can be checked against them on load.
+        for (const auto& [h, e] : m_entries) if (e.key_program) all.push_back(e.env);
+        for (const auto& [h, e] : m_entries) if (!e.key_program) all.push_back(e.env);
+    }
+    const fs::path tmp = path + ".new";
+    {
+        AutoFile f{fsbridge::fopen(tmp, "wb")};
+        if (f.IsNull()) return false;
+        try {
+            f << uint8_t{1} << all;
+        } catch (const std::exception&) {
+            return false;
+        }
+        if (f.fclose() != 0) return false;
+    }
+    return RenameOver(tmp, path);
+}
+
+size_t Pool::Load(const fs::path& path, int64_t now)
+{
+    AutoFile f{fsbridge::fopen(path, "rb")};
+    if (f.IsNull()) return 0;
+    std::vector<Envelope> all;
+    try {
+        uint8_t version;
+        f >> version;
+        if (version != 1) return 0;
+        f >> all;
+    } catch (const std::exception&) {
+        return 0;
+    }
+    size_t n = 0;
+    std::string reason;
+    for (const auto& env : all) {
+        if (Accept(env, now, reason) == AcceptResult::ACCEPTED) ++n;
+    }
+    return n;
 }
 
 Pool& GetPool()
