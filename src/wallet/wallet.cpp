@@ -3794,6 +3794,9 @@ int CWallet::GetTxBlocksToMaturity(const CWalletTx& wtx) const
     if (!(wtx.IsCoinBase() || wtx.IsCoinStake())) {
         return 0;
     }
+    if (auto* conf = wtx.state<TxStateConfirmed>(); conf && Params().GetConsensus().IsThcSnapshotHeight(conf->confirmed_block_height)) {
+        return 0; // HempCoin snapshot balances are spendable at once
+    }
     int chain_depth = GetTxDepthInMainChain(wtx);
     int nHeight = GetLastBlockHeight() + 1;
     int coinbaseMaturity = Params().GetConsensus().CoinbaseMaturity(nHeight);

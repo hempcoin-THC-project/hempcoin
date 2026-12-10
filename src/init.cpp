@@ -1029,9 +1029,9 @@ bool AppInitParameterInteraction(const ArgsManager& args)
         return InitError(errors);
     }
 
-    // Testnet3 deprecation warning
+    // HempCoin: -testnet is the Seedling public testnet.
     if (chain == ChainType::TESTNET) {
-        LogInfo("Warning: Support for testnet3 is deprecated and will be removed in an upcoming release. Consider switching to testnet4.\n");
+        LogInfo("HempCoin Seedling testnet. Practice coins, worthless on purpose.\n");
     }
 
     // Warn if unrecognized section name are present in the config file.

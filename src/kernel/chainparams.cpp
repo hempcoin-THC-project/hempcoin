@@ -246,158 +246,74 @@ public:
 };
 
 /**
- * Testnet (v3): public test network which is reset from time to time.
+ * Seedling: the HempCoin public testnet. Same rules as mainnet (Harvest), its own genesis,
+ * network magic, ports, address prefixes and a small practice snapshot. Coins are worthless on purpose.
  */
-class CTestNetParams : public CChainParams {
+#include "thc_seedling.h"
+class CTestNetParams : public CMainParams {
 public:
     CTestNetParams() {
         m_chain_type = ChainType::TESTNET;
-        consensus.signet_blocks = false;
-        consensus.signet_challenge.clear();
-        consensus.nSubsidyHalvingInterval = 985500; // qtum halving every 4 years
-        consensus.script_flag_exceptions.emplace( // BIP16 exception
-            uint256{"0000e803ee215c0684ca0d2f9220594d3f828617972aad66feb2ba51f5e14222"}, SCRIPT_VERIFY_NONE);
-        consensus.BIP34Height = 0;
-        consensus.BIP34Hash = uint256{"0000e803ee215c0684ca0d2f9220594d3f828617972aad66feb2ba51f5e14222"};
-        consensus.BIP65Height = 0; // 00000000007f6655f22f98e72ed80d8b06dc761d5da09df0fa1dc4be4f861eb6
-        consensus.BIP66Height = 0; // 000000002104c8c45e99a8853285a3b592602a3ccde2b832481da85e9e4ba182
-        consensus.CSVHeight = 6048; // 00000000025e930139bac5c6c31a403776da130831ab85be56578f3fa75369bb
-        consensus.SegwitHeight = 6048; // 00000000002b980fcd729daaa248fd9316a5200e9b367f4ff2c42453e84201ca
-        consensus.MinBIP9WarningHeight = 8064; // segwit activation height + miner confirmation window
-        consensus.QIP5Height = 446320;
-        consensus.QIP6Height = 446320;
-        consensus.QIP7Height = 446320;
-        consensus.QIP9Height = 446320;
-        consensus.nOfflineStakeHeight = 625000;
-        consensus.nReduceBlocktimeHeight = 806600;
-        consensus.nMuirGlacierHeight = 806600;
-        consensus.nLondonHeight = 1967616;
-        consensus.nShanghaiHeight = 3298892;
-        consensus.nCancunHeight = 4510000;
-        consensus.nPectraHeight = 5442000;
-        consensus.powLimit = uint256{"0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
-        consensus.posLimit = uint256{"0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
-        consensus.QIP9PosLimit = uint256{"0000000000001fffffffffffffffffffffffffffffffffffffffffffffffffff"}; // The new POS-limit activated after QIP9
-        consensus.RBTPosLimit = uint256{"0000000000003fffffffffffffffffffffffffffffffffffffffffffffffffff"};
-        consensus.nPowTargetTimespan = 16 * 60; // 16 minutes
-        consensus.nPowTargetTimespanV2 = 4000;
-        consensus.nRBTPowTargetTimespan = 1000;
-        consensus.nPowTargetSpacing = 2 * 64;
-        consensus.nRBTPowTargetSpacing = 32;
-        consensus.fPowAllowMinDifficultyBlocks = false;
-        consensus.enforce_BIP94 = false;
-        consensus.fPowNoRetargeting = true;
-        consensus.fPoSNoRetargeting = false;
-        consensus.nMinerConfirmationWindow = 2016; // nPowTargetTimespan / nPowTargetSpacing
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].min_activation_height = 0; // No activation delay
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1512; // 75%
-        consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
 
-        // Deployment of Taproot (BIPs 340-342)
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].bit = 2;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nStartTime = 0;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
-        // Min block number for activation, the number must be divisible by 2016
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 1967616;
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].threshold = 1512; // 75%
-        consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].period = 2016;
-
-        consensus.nMinimumChainWork = uint256{"0000000000000000000000000000000000000000000003a9c99730aa8513e259"}; // 6037316
-        consensus.defaultAssumeValid = uint256{"2fe11305001cf2b07caf8af36dae1ca33ac357f748634500da44937073f583cb"}; // 6037316
-
-        pchMessageStart[0] = 0x0d;
-        pchMessageStart[1] = 0x22;
-        pchMessageStart[2] = 0x15;
-        pchMessageStart[3] = 0x06;
-        nDefaultPort = 13888;
+        // "thc" with the high bit set, last byte differs from mainnet.
+        pchMessageStart[0] = 0xf4;
+        pchMessageStart[1] = 0xe8;
+        pchMessageStart[2] = 0xe3;
+        pchMessageStart[3] = 0x53;
+        nDefaultPort = 36877;
         nPruneAfterHeight = 1000;
-        m_assumed_blockchain_size = 11;
+        m_assumed_blockchain_size = 1;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1504695029, 7349697, 0x1f00ffff, 1, 50 * COIN);
-        consensus.hashGenesisBlock = genesis.GetHash();
-        assert(consensus.hashGenesisBlock == uint256{"0000e803ee215c0684ca0d2f9220594d3f828617972aad66feb2ba51f5e14222"});
-        assert(genesis.hashMerkleRoot == uint256{"ed34050eb5909ee535fcb07af292ea55f3d2f291187617b44d3282231405b96d"});
+        {
+            const char* pszTimestamp = "HempCoin Seedling testnet 10 Dec 2026. Practice coins, worthless on purpose";
+            const CScript genesisOutputScript = CScript() << OP_RETURN;
+            genesis = CreateGenesisBlock(pszTimestamp, genesisOutputScript, 1796860800, THC_SEEDLING_GENESIS_NONCE, 0x1f00ffff, 1, 0);
+            if (std::getenv("THC_MINE_SEEDLING_GENESIS")) {
+                arith_uint256 target; target.SetCompact(genesis.nBits);
+                while (UintToArith256(genesis.GetHash()) > target) ++genesis.nNonce;
+                std::printf("Seedling genesis nonce %u hash %s merkle %s\n", genesis.nNonce, genesis.GetHash().ToString().c_str(), genesis.hashMerkleRoot.ToString().c_str());
+                std::exit(0);
+            }
+            consensus.hashGenesisBlock = genesis.GetHash();
+            assert(consensus.hashGenesisBlock == uint256{THC_SEEDLING_GENESIS_HASH});
+        }
 
-        vFixedSeeds.clear();
         vSeeds.clear();
-        // nodes with support for servicebits filtering should be at the top
-        vSeeds.emplace_back("qtum4.dynu.net"); // Qtum testnet
+        vFixedSeeds.clear();
+        vSeeds.emplace_back("seed1.hempcoin.org");
+        vSeeds.emplace_back("seed2.hempcoin.org");
+        vSeeds.emplace_back("seed3.hempcoin.org");
 
-        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,120);
-        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,110);
-        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,239);
+        base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,127); // t addresses
+        base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);
+        base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,255);
         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
+        vLegacySecretPrefixes = {{188}}; // practice keys use the Komodo key format, same as the real migration
 
-        bech32_hrp = "tq";
-
-        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_test), std::end(chainparams_seed_test));
-
-        fDefaultConsistencyChecks = false;
-        fMineBlocksOnDemand = false;
-        m_is_mockable_chain = false;
-        fHasHardwareWalletSupport = true;
+        bech32_hrp = "tthc";
 
         checkpointData = {
             {
-                {0, uint256{"0000e803ee215c0684ca0d2f9220594d3f828617972aad66feb2ba51f5e14222"}},
-                {5000, uint256{"000000302bc22f2f65995506e757fff5c824545db5413e871d57d27a0997e8a0"}}, //last PoW block
-                {77000, uint256{"f41e2e8d09bca38827c23cad46ed6d434902da08415d2314d0c8ce285b1970cb"}},
-                {230000, uint256{"cd17baf80fa817dd543b83897ccb1e07350019e5b812f4956f69efe855d62601"}},
-                {343000, uint256{"ac66f1de1a5fa473b5097b313c203e97d45669485e4c235a32a0f80df64f6948"}},
-                {441632, uint256{"2cb93f74cb3e47ec05b745a445f90a023b7136a68f94e9bff7fb49819155ccd8"}},
-                {491300, uint256{"75a7db2865423d3af5f0dfd70cfef6053b91f3c018c4b28a4e28c09a8c011e78"}},
-                {690000, uint256{"89b010b5333fa9d22c7fcf157c7eeaee1ccfe80c435390243b3d782a1fc1eff7"}},
-                {944000, uint256{"6bb6312088d81ca5484460b3466c66c01ff7d1cd4ef91e1dc9555a15b51d025d"}},
-                {1405000, uint256{"aff1f9c768e83f90d10a55306993e9042b5740251abc1afdde1429d09e95fa66"}},
-                {1930000, uint256{"f4836510a70e25d5c70554abbbcb346abd66af540f616d806fb1c20335c1e874"}},
-                {2686000, uint256{"c12594feff0dfae05f5a056cd9248ff5e6fc42d37c4bedf37b212eb17dccb486"}},
-                {3180000, uint256{"de6afcb300f7036b67b7446933b8aa7986850058d5927e07ce5df1e270069ef2"}},
-                {4330000, uint256{"91750084e54c2a5cf621c0582695e0e51776e5c35068ab23a170a91971edacf2"}},
-                {5282486, uint256{"63550518c2d591277be255c8169d2f9255d1ba2d7e06f9887ed5a7098e571d2e"}},
-                {6037316, uint256{"2fe11305001cf2b07caf8af36dae1ca33ac357f748634500da44937073f583cb"}},
+                {0, consensus.hashGenesisBlock},
             }
         };
+        m_assumeutxo_data = {};
+        chainTxData = ChainTxData{.nTime = 0, .tx_count = 0, .dTxRate = 0.001};
 
-        m_assumeutxo_data = {
-            {}
-        };
-
-        chainTxData = ChainTxData{
-            // Data as of block 2fe11305001cf2b07caf8af36dae1ca33ac357f748634500da44937073f583cb (height 6037316)
-            .nTime    = 1784561012,
-            .tx_count = 12332319,
-            .dTxRate  = 0.06245997133184909,
-        };
-
-        consensus.nBlocktimeDownscaleFactor = 4;
-        consensus.nCoinbaseMaturity = 500;
-        consensus.nRBTCoinbaseMaturity = consensus.nBlocktimeDownscaleFactor*500;
-        consensus.nSubsidyHalvingIntervalV2 = consensus.nBlocktimeDownscaleFactor*985500; // qtum halving every 4 years (nSubsidyHalvingInterval * nBlocktimeDownscaleFactor)
-
-        consensus.nLastPOWBlock = 5000;
-        consensus.nLastBigReward = 5000;
-        consensus.nMPoSRewardRecipients = 10;
-        consensus.nFirstMPoSBlock = consensus.nLastPOWBlock + 
-                                    consensus.nMPoSRewardRecipients + 
-                                    consensus.nCoinbaseMaturity;
-        consensus.nLastMPoSBlock = 624999;
-
-        consensus.nFixUTXOCacheHFHeight = 84500;
-        consensus.nEnableHeaderSignatureHeight = 391993;
-        consensus.nCheckpointSpan = consensus.nCoinbaseMaturity;
-        consensus.nRBTCheckpointSpan = consensus.nRBTCoinbaseMaturity;
-        consensus.delegationsAddress = uint160(ParseHex("0000000000000000000000000000000000000086")); // Delegations contract for offline staking
-        consensus.historyStorageAddress = uint160(ParseHex("0000F90827F1C53a10cb7A02335B175320002935")); // EVM block hash history contract address
-        consensus.nStakeTimestampMask = 15;
-        consensus.nRBTStakeTimestampMask = 3;
+        // Same launch layout as mainnet, with the practice snapshot.
+        consensus.nThcSnapshotLastBlock = THC_SEEDLING_LAST_BLOCK;
+        consensus.vThcSnapshotCoinbase = THC_SEEDLING_COINBASES;
+        consensus.nOfflineStakeHeight = consensus.nThcSnapshotLastBlock + 1;
+        consensus.nLastPOWBlock = consensus.nThcSnapshotLastBlock + consensus.nRBTCoinbaseMaturity;
+        consensus.nLastBigReward = consensus.nLastPOWBlock;
+        consensus.nThcRewardStart = consensus.nLastPOWBlock + 1;
+        consensus.nThcClaimLastBlock = consensus.nThcSnapshotLastBlock;
+        consensus.nThcCanaryHeight = consensus.nLastPOWBlock;
+        consensus.nFirstMPoSBlock = consensus.nLastPOWBlock + 1;
     }
 };
-
 /**
  * Testnet (v4): public test network which is reset from time to time.
  */

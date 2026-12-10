@@ -291,6 +291,12 @@ struct Params {
     {
         return height < nReduceBlocktimeHeight ? nCheckpointSpan : nRBTCheckpointSpan;
     }
+    /** HempCoin: the migrated snapshot balances (heights 1..nThcSnapshotLastBlock) are spendable at once,
+     *  so they can be claimed into vaults during the bootstrap and be mature for staking when it starts. */
+    bool IsThcSnapshotHeight(int coin_height) const
+    {
+        return fThcRules && coin_height >= 1 && coin_height <= nThcSnapshotLastBlock;
+    }
     int CoinbaseMaturity(int height) const
     {
         return height < nReduceBlocktimeHeight ? nCoinbaseMaturity : nRBTCoinbaseMaturity;
