@@ -86,12 +86,16 @@ class ThcGuardedTest(BitcoinTestFramework):
         left = owner.listguardedvaults()["owned"][0]["balance"]
         assert Decimal("699") < left < Decimal("700"), left
 
-        self.log.info("A declined request stays unsent")
-        r = owner.guardedsend(vault, dest, 10)
+        self.log.info("A declined request stays unsent and gives its coins back")
+        r = owner.guardedsend(vault, dest, 600)
         wait_until_helper_internal(lambda: any(a["status"] == "pending" for a in laptop.listapprovals()), timeout=60)
         laptop.answerapproval([a for a in laptop.listapprovals() if a["status"] == "pending"][0]["id"], False)
         wait_until_helper_internal(lambda: owner.listapprovals()[0].get("declined") == [addr["laptop"]], timeout=60)
-        assert_equal(owner.listapprovals()[0]["status"], "waiting")
+        assert_equal(owner.listapprovals()[0]["status"], "declined")
+        r = owner.guardedsend(vault, dest, 600)  # the same coins are free for a new request
+        wait_until_helper_internal(lambda: any(a["status"] == "pending" for a in laptop.listapprovals()), timeout=60)
+        laptop.answerapproval([a for a in laptop.listapprovals() if a["status"] == "pending"][0]["id"], False)
+        wait_until_helper_internal(lambda: all(a["status"] != "waiting" for a in owner.listapprovals()), timeout=60)
 
         self.log.info("Recovery before the coins rested fails")
         utxos = [{"txid": u["txid"], "vout": u["vout"], "amount": u["amount"]} for u in n1.scantxoutset("start", ["addr(%s)" % vault])["unspents"]]

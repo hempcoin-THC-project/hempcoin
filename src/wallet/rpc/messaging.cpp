@@ -405,6 +405,14 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
         req.pushKV("amounts", m["amounts"]);
         req.pushKV("note", m["note"].isStr() ? m["note"].get_str() : "");
         req.pushKV("outputs", SummarizeOutputs(mtx, SpkOf(ScriptFromHex(g["script"].get_str()))));
+        {
+            // Every signature commits to its input's amount, so amounts that lie only make the payment invalid.
+            CAmount in = 0, out = 0;
+            const auto amts = AmountsOf(m["amounts"]);
+            for (CAmount a : amts) in += a;
+            for (const auto& o : mtx.vout) out += o.nValue;
+            if (amts.size() == mtx.vin.size() && in >= out) req.pushKV("fee", ValueFromAmount(in - out));
+        }
         req.pushKV("status", "pending");
         req.pushKV("created", GetTime());
         UniValue reqs = store["requests"];
@@ -425,8 +433,12 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
         if (std::find(allowed.begin(), allowed.end(), from) == allowed.end()) return false;
         if (t == "no") {
             UniValue declined = req["declined"].isArray() ? req["declined"] : UniValue(UniValue::VARR);
-            declined.push_back(from);
+            const auto already = ArrayStrs(declined);
+            if (std::find(already.begin(), already.end(), from) == already.end()) declined.push_back(from);
             req.pushKV("declined", declined);
+            // Once too many have said no for it ever to finish, give its coins back so new requests can use them.
+            const size_t needed = recovery ? (size_t)vault["required"].getInt<int>() : 1;
+            if (req["status"].get_str() == "waiting" && allowed.size() - declined.size() < needed) req.pushKV("status", "declined");
             reqs.pushKV(key, req);
             store.pushKV("requests", reqs);
             return true;
@@ -1051,6 +1063,7 @@ RPCHelpMan guardedsend()
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Where the coins go"},
             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "How much"},
             {"note", RPCArg::Type::STR, RPCArg::Default{""}, "A note your approvers see"},
+            {"data", RPCArg::Type::STR_HEX, RPCArg::Default{""}, "Up to 80 bytes to record on chain in an OP_RETURN output (the bridge records which Base redeem a release pays)"},
         },
         RPCResult{RPCResult::Type::OBJ, "", "", {
             {RPCResult::Type::STR, "id", "Request id"},
@@ -1068,6 +1081,12 @@ RPCHelpMan guardedsend()
     const CAmount amount = AmountFromValue(request.params[2]);
     const std::string note = request.params[3].isNull() ? "" : request.params[3].get_str();
     if (note.size() > 300) throw JSONRPCError(RPC_INVALID_PARAMETER, "Note too long");
+    std::vector<unsigned char> data;
+    if (!request.params[4].isNull() && !request.params[4].get_str().empty()) {
+        if (!IsHex(request.params[4].get_str())) throw JSONRPCError(RPC_INVALID_PARAMETER, "data must be hex");
+        data = ParseHex(request.params[4].get_str());
+        if (data.size() > 80) throw JSONRPCError(RPC_INVALID_PARAMETER, "data is limited to 80 bytes");
+    }
     Keys keys = WITH_LOCK(pwallet->cs_wallet, return GetKeys(*pwallet));
 
     LOCK(g_store_mutex);
@@ -1095,11 +1114,12 @@ RPCHelpMan guardedsend()
             mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::FromHex(c["txid"].get_str()).value()), (uint32_t)c["vout"].getInt<int>()}, CScript(), MAX_BIP125_RBF_SEQUENCE);
             amounts.push_back(c["amount"].getInt<int64_t>());
             in += amounts.back();
-            fee = rate.GetFee(GuardedVsize(mtx.vin.size(), 2, ws.size(), 2, approvers.size() - 1));
+            fee = rate.GetFee(GuardedVsize(mtx.vin.size(), data.empty() ? 2 : 3, ws.size(), 2, approvers.size() - 1) + (data.empty() ? 0 : (int64_t)data.size() + 3));
             if (in >= amount + fee) break;
         }
         if (in < amount + fee) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, strprintf("The vault holds %s THC confirmed and free to move; this needs %s", FormatMoney(in), FormatMoney(amount + fee)));
         mtx.vout.emplace_back(amount, GetScriptForDestination(to));
+        if (!data.empty()) mtx.vout.emplace_back(0, CScript() << OP_RETURN << data);
         const CAmount change = in - amount - fee;
         if (change > 10000) mtx.vout.emplace_back(change, spk);
         else fee += change;
@@ -1293,7 +1313,7 @@ RPCHelpMan listapprovals()
     for (const auto& k : reqs.getKeys()) {
         UniValue r = reqs[k];
         UniValue shown(UniValue::VOBJ);
-        for (const char* f : {"id", "dir", "kind", "vault", "vault_name", "from", "note", "outputs", "status", "txid", "error", "created", "declined"}) if (!r[f].isNull()) shown.pushKV(f, r[f]);
+        for (const char* f : {"id", "dir", "kind", "vault", "vault_name", "from", "note", "outputs", "fee", "status", "txid", "error", "created", "declined"}) if (!r[f].isNull()) shown.pushKV(f, r[f]);
         if (r["dir"].get_str() == "out") {
             int signers = 0;
             const UniValue& per = r["sigs"]["0"];
