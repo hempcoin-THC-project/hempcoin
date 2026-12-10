@@ -92,6 +92,9 @@ struct Letter {
 };
 
 Tag TagFor(const std::vector<unsigned char>& kem_pub);
+//! A private inbox for one guarded vault: only wallets that were told the vault's channel secret can address it,
+//! so strangers can never fill it.
+Tag ChannelTag(std::span<const unsigned char> channel_secret, const std::vector<unsigned char>& kem_pub);
 
 //! Work needed for an envelope: size times lifetime times network factor times the pool multiplier.
 uint64_t RequiredWork(const Envelope& env, int64_t now, uint32_t multiplier);
@@ -103,7 +106,7 @@ bool Mine(Envelope& env, int64_t now, uint32_t multiplier, const std::atomic<boo
 Envelope MakeKeyEnvelope(const KeyAnnounce& ka, int64_t expiry);
 std::optional<KeyAnnounce> ParseKeyEnvelope(const Envelope& env);
 //! Encrypt a signed letter to a recipient's ML-KEM key. coins: 32 fresh random bytes.
-bool Seal(const std::vector<unsigned char>& to_kem_pub, const Letter& letter, int64_t expiry, std::span<const unsigned char> coins, Envelope& out);
+bool Seal(const std::vector<unsigned char>& to_kem_pub, const Letter& letter, int64_t expiry, std::span<const unsigned char> coins, Envelope& out, const Tag* tag_override = nullptr);
 //! Recipient tag of a message envelope.
 std::optional<Tag> MessageTag(const Envelope& env);
 //! Decrypt and check the sender's signature.

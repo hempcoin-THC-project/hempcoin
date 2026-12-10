@@ -175,6 +175,8 @@ bool EnsureAnnounced(const Keys& keys, bool force)
 const std::string CONTROL_PREFIX = "THC/1 ";
 constexpr int64_t BLOCKS_PER_DAY = 86400 / 32;
 constexpr size_t MAX_GUARDED_INPUTS = 20;
+//! A request nobody answered within this time stops holding its coins.
+constexpr int64_t GUARDED_REQUEST_TTL = 3 * 86400;
 
 std::vector<unsigned char> ProgVec(const uint256& p) { return std::vector<unsigned char>(p.begin(), p.end()); }
 
@@ -230,7 +232,7 @@ std::vector<std::string> ArrayStrs(const UniValue& a)
 }
 
 //! Encrypt, sign and relay one message. Throws if the recipient has no messaging key.
-void SendText(const Keys& keys, const std::string& to, const std::string& text, int days = 7)
+void SendText(const Keys& keys, const std::string& to, const std::string& text, int days = 7, const std::string& channel = "")
 {
     const uint256 program = ProgramOf(to);
     auto key = thcmsg::GetPool().KeyFor(program);
@@ -241,12 +243,14 @@ void SendText(const Keys& keys, const std::string& to, const std::string& text, 
     letter.sender_pub = keys.k.sig_pub;
     letter.sent = now;
     letter.text = text;
-    const uint256 h = letter.SigningHash(thcmsg::TagFor(key->first.kem_pub));
+    const std::vector<unsigned char> secret = ParseHex(channel);
+    const thcmsg::Tag tag = secret.size() == 32 ? thcmsg::ChannelTag(secret, key->first.kem_pub) : thcmsg::TagFor(key->first.kem_pub);
+    const uint256 h = letter.SigningHash(tag);
     if (!mldsa44::SignWith(LETTER_CTX, keys.k.sig_sec, std::span<const unsigned char>(h.begin(), 32), letter.sig)) throw JSONRPCError(RPC_WALLET_ERROR, "Signing failed");
     unsigned char coins[32];
     GetStrongRandBytes(coins);
     thcmsg::Envelope env;
-    const bool ok = thcmsg::Seal(key->first.kem_pub, letter, now + days * 86400LL, coins, env);
+    const bool ok = thcmsg::Seal(key->first.kem_pub, letter, now + days * 86400LL, coins, env, &tag);
     memory_cleanse(coins, sizeof(coins));
     if (!ok) throw JSONRPCError(RPC_MISC_ERROR, "Encryption failed");
     thcmsg::Mine(env, now, thcmsg::GetPool().Multiplier());
@@ -255,9 +259,43 @@ void SendText(const Keys& keys, const std::string& to, const std::string& text, 
     if (r == thcmsg::AcceptResult::INVALID || r == thcmsg::AcceptResult::REJECTED) throw JSONRPCError(RPC_MISC_ERROR, "Message refused: " + reason);
 }
 
-void SendControl(const Keys& keys, const std::string& to, const UniValue& obj)
+void SendControl(const Keys& keys, const std::string& to, const UniValue& obj, const std::string& channel = "")
 {
-    SendText(keys, to, CONTROL_PREFIX + obj.write());
+    SendText(keys, to, CONTROL_PREFIX + obj.write(), 7, channel);
+}
+
+//! The private channel of a vault record, or "" for records made before channels existed.
+std::string ChannelOf(const UniValue& vault)
+{
+    return vault["channel"].isStr() && vault["channel"].get_str().size() == 64 && IsHex(vault["channel"].get_str()) ? vault["channel"].get_str() : "";
+}
+
+//! Every input must be an unspent coin of this vault with exactly the amount the request claims.
+//! Signatures only commit to their own input's amount, so this is what stops a request that lies about amounts
+//! (and so hides its real fee) from being approved.
+bool InputsAreVaultCoins(CWallet& wallet, const CMutableTransaction& mtx, const std::vector<CAmount>& amounts, const CScript& vault_spk)
+{
+    if (amounts.size() != mtx.vin.size() || mtx.vin.empty()) return false;
+    std::map<COutPoint, Coin> coins;
+    for (const auto& in : mtx.vin) coins[in.prevout];
+    if (coins.size() != mtx.vin.size()) return false; // the same coin twice
+    wallet.chain().findCoins(coins);
+    for (size_t i = 0; i < mtx.vin.size(); ++i) {
+        const Coin& c = coins[mtx.vin[i].prevout];
+        if (c.IsSpent() || c.out.scriptPubKey != vault_spk || c.out.nValue != amounts[i]) return false;
+    }
+    return true;
+}
+
+//! Outputs a vault payment may have: value outputs, and at most one OP_RETURN that carries no coins.
+bool SaneOutputs(const CMutableTransaction& mtx)
+{
+    int data = 0;
+    for (const auto& o : mtx.vout) {
+        if (!o.scriptPubKey.empty() && o.scriptPubKey[0] == OP_RETURN) { if (o.nValue != 0 || ++data > 1) return false; }
+        else if (o.nValue <= 0) return false;
+    }
+    return true;
 }
 
 UniValue FindIn(const UniValue& arr, const std::string& field, const std::string& value)
@@ -372,18 +410,26 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
         // Never trust the description: rebuild the script from the rules it claims and require an exact match,
         // so a guardian or approver always sees the vault's real approvers, guardians, threshold and wait.
         if (ws.size() < 34 || ws[0] != OP_IF || ws[1] != 32) return false;
+        // The vault's owner key is the owner's messaging key, so the sender of the invite must be the key in the script.
+        if (!std::equal(ws.begin() + 2, ws.begin() + 34, ProgramOf(from).begin())) return false;
+        const UniValue existing = FindIn(store["guarding"], "address", m["address"].get_str());
+        if (!existing.isNull() && existing["owner"].get_str() != from) return false;
         if (!m["approvers"].isArray() || !m["guardians"].isArray() || !m["required"].isNum() || !m["delay_blocks"].isNum()) return false;
         {
             uint256 owner_prog;
             std::copy(ws.begin() + 2, ws.begin() + 34, owner_prog.begin());
             std::vector<uint256> aprog, gprog;
+            for (const char* list : {"approvers", "guardians"}) {
+                const auto v = ArrayStrs(m[list]);
+                if (std::set<std::string>(v.begin(), v.end()).size() != v.size()) return false; // the same key twice
+            }
             for (const auto& a : ArrayStrs(m["approvers"])) aprog.push_back(ProgramOf(a));
             for (const auto& a : ArrayStrs(m["guardians"])) gprog.push_back(ProgramOf(a));
             if (aprog.empty() || gprog.empty()) return false;
             if (BuildGuardedScript(owner_prog, aprog, gprog, m["required"].getInt<int>(), m["delay_blocks"].getInt<int64_t>()) != ws) return false;
         }
         UniValue g(UniValue::VOBJ);
-        for (const char* k : {"address", "script", "name", "owner", "approvers", "guardians", "required", "delay_blocks"}) g.pushKV(k, m[k]);
+        for (const char* k : {"address", "script", "name", "owner", "approvers", "guardians", "required", "delay_blocks", "channel"}) if (!m[k].isNull()) g.pushKV(k, m[k]);
         UniValue roles(UniValue::VARR);
         for (const auto& a : ArrayStrs(m["approvers"])) if (a == me) roles.push_back("approver");
         for (const auto& a : ArrayStrs(m["guardians"])) if (a == me) roles.push_back("guardian");
@@ -407,6 +453,7 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
         if (recovery && (std::find(guardians.begin(), guardians.end(), from) == guardians.end() || std::find(guardians.begin(), guardians.end(), me) == guardians.end())) return false;
         CMutableTransaction mtx;
         if (!DecodeHexTx(mtx, m["tx"].get_str()) || mtx.vin.size() > MAX_GUARDED_INPUTS) return false;
+        if (!SaneOutputs(mtx) || !InputsAreVaultCoins(wallet, mtx, AmountsOf(m["amounts"]), SpkOf(ScriptFromHex(g["script"].get_str())))) return false;
         UniValue req(UniValue::VOBJ);
         req.pushKV("id", m["id"].get_str());
         req.pushKV("dir", "in");
@@ -429,6 +476,8 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
         req.pushKV("status", "pending");
         req.pushKV("created", GetTime());
         UniValue reqs = store["requests"];
+        // Write once: a record we may already have signed is evidence and can never be replaced by a new request.
+        if (!reqs["in:" + m["id"].get_str()].isNull()) return false;
         reqs.pushKV("in:" + m["id"].get_str(), req);
         store.pushKV("requests", reqs);
         return true;
@@ -438,6 +487,9 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
         UniValue reqs = store["requests"];
         UniValue req = reqs[key];
         if (!req.isObject()) return false;
+        // A cancelled or expired request may already have had its coins reused; late answers are ignored.
+        if (req["status"].get_str() == "cancelled") return false;
+        if (req["status"].get_str() == "waiting" && req["created"].getInt<int64_t>() + GUARDED_REQUEST_TTL < GetTime()) return false;
         UniValue vault = FindIn(store["vaults"], "address", req["vault"].get_str());
         if (vault.isNull()) vault = FindIn(store["guarding"], "address", req["vault"].get_str());
         if (vault.isNull()) return false;
@@ -495,14 +547,24 @@ int Sync(CWallet& wallet, const Keys& keys, UniValue& store)
     // sent in the same second), so a request is never seen before the invite that explains it.
     struct Opened { std::string hh; thcmsg::Letter letter; std::string from; bool invite; };
     std::vector<Opened> opened;
-    for (const auto& [hash, env] : thcmsg::GetPool().ForTag(keys.tag)) {
+    std::vector<thcmsg::Tag> tags{keys.tag};
+    for (const char* list : {"vaults", "guarding"}) {
+        if (!store[list].isArray()) continue;
+        for (const auto& v : store[list].getValues()) {
+            const std::string ch = ChannelOf(v);
+            if (!ch.empty()) tags.push_back(thcmsg::ChannelTag(ParseHex(ch), keys.k.kem_pub));
+        }
+    }
+    std::vector<std::tuple<uint256, thcmsg::Envelope, thcmsg::Tag>> found;
+    for (const auto& tag : tags) for (auto& [hash, env] : thcmsg::GetPool().ForTag(tag)) found.emplace_back(hash, env, tag);
+    for (const auto& [hash, env, tag] : found) {
         const std::string hh = hash.GetHex();
         if (fresh.exists(hh)) continue;
         fresh.pushKV(hh, env.expiry);
         Opened o;
         o.hh = hh;
         std::string error;
-        if (!thcmsg::Open(keys.k.kem_sec, keys.tag, env, o.letter, error)) continue;
+        if (!thcmsg::Open(keys.k.kem_sec, tag, env, o.letter, error)) continue;
         o.from = AddressOf(o.letter.SenderProgram());
         if (InList(store["blocked"], o.from)) continue;
         o.invite = o.letter.text.rfind(CONTROL_PREFIX, 0) == 0 && o.letter.text.find("\"t\":\"invite\"") != std::string::npos;
@@ -889,13 +951,14 @@ UniValue GuardedUtxos(const CWallet& wallet, const CScript& spk, const UniValue&
     for (const auto& k : reqs.getKeys()) {
         const UniValue& r = reqs[k];
         if (r["dir"].get_str() != "out" || r["status"].get_str() != "waiting") continue;
+        if (r["created"].getInt<int64_t>() + GUARDED_REQUEST_TTL < GetTime()) continue; // expired: its coins are free again
         CMutableTransaction mtx;
         if (DecodeHexTx(mtx, r["tx"].get_str())) for (const auto& in : mtx.vin) busy.insert(in.prevout.ToString());
     }
     UniValue out(UniValue::VARR);
     total = 0;
     for (const auto& [hash, wtx] : wallet.mapWallet) {
-        if (wallet.GetTxDepthInMainChain(wtx) < 1) continue;
+        if (wallet.GetTxDepthInMainChain(wtx) < 1 || wallet.GetTxBlocksToMaturity(wtx) > 0) continue; // immature stake rewards can not be spent yet
         for (unsigned n = 0; n < wtx.tx->vout.size(); ++n) {
             const auto& o = wtx.tx->vout[n];
             if (o.scriptPubKey != spk) continue;
@@ -979,9 +1042,7 @@ RPCHelpMan createguardedvault()
     {
         LOCK(pwallet->cs_wallet);
         VaultScriptPubKeyMan* vault = pwallet->GetVaultSPKM();
-        auto dest = vault->GetNewVaultDestination(/*internal=*/false);
-        if (!dest) throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT, util::ErrorString(dest).original);
-        owner_addr = EncodeDestination(*dest);
+        owner_addr = me; // the owner key is this wallet's messaging key, so invites can be checked against the script
         ws = BuildGuardedScript(ProgramOf(owner_addr), aprog, gprog, required, delay);
         if (ws.size() > 3600) throw JSONRPCError(RPC_INVALID_PARAMETER, "vault script too large");
         WalletBatch batch(pwallet->GetDatabase());
@@ -999,6 +1060,7 @@ RPCHelpMan createguardedvault()
     info.pushKV("guardians", StrArray(guardians));
     info.pushKV("required", required);
     info.pushKV("delay_blocks", delay);
+    info.pushKV("channel", HexStr(std::span<const unsigned char>(GetRandHash().begin(), 32)));
     info.pushKV("created", GetTime());
     {
         LOCK(g_store_mutex);
@@ -1185,11 +1247,6 @@ RPCHelpMan guardedsend()
         req.pushKV("sigs", sigs);
         req.pushKV("status", "waiting");
         req.pushKV("created", GetTime());
-        UniValue reqs = store["requests"];
-        reqs.pushKV("out:" + id, req);
-        store.pushKV("requests", reqs);
-        SaveStore(*pwallet, keys, store);
-
         UniValue msg(UniValue::VOBJ);
         msg.pushKV("t", "req");
         msg.pushKV("id", id);
@@ -1200,9 +1257,14 @@ RPCHelpMan guardedsend()
         msg.pushKV("note", note);
         UniValue asked(UniValue::VARR);
         for (const auto& a : approvers) {
-            try { SendControl(keys, a, msg); asked.push_back(a); } catch (const UniValue&) {}
+            try { SendControl(keys, a, msg, ChannelOf(vault)); asked.push_back(a); } catch (const UniValue&) {}
         }
-        if (asked.empty()) throw JSONRPCError(RPC_MISC_ERROR, "None of the approvers could be reached. The request is saved; try again later.");
+        // Only a request someone actually received may hold coins; otherwise nothing is saved and the coins stay free.
+        if (asked.empty()) throw JSONRPCError(RPC_MISC_ERROR, "None of the approvers could be reached. Nothing was saved; try again later.");
+        UniValue reqs = store["requests"];
+        reqs.pushKV("out:" + id, req);
+        store.pushKV("requests", reqs);
+        SaveStore(*pwallet, keys, store);
         UniValue r(UniValue::VOBJ);
         r.pushKV("id", id);
         r.pushKV("fee", ValueFromAmount(fee));
@@ -1307,12 +1369,12 @@ RPCHelpMan startrecovery()
         msg.pushKV("vault", vaddr);
         msg.pushKV("tx", req["tx"]);
         msg.pushKV("amounts", amts);
-        for (const auto& other : guardians) if (other != me) { try { SendControl(keys, other, msg); } catch (const UniValue&) {} }
+        for (const auto& other : guardians) if (other != me) { try { SendControl(keys, other, msg, ChannelOf(g)); } catch (const UniValue&) {} }
     }
     // Tell the owner, in plain words, so a recovery can never happen silently.
     try {
         SendText(keys, g["owner"].get_str(), "Guardian notice: a recovery of your guarded vault \"" + g["name"].get_str() + "\" (" + vaddr +
-                 ") was started by " + me + ". If you still have your wallet and did not ask for this, move your coins out of the vault now.");
+                 ") was started by " + me + ". If you still have your wallet and did not ask for this, move your coins out of the vault now.", 7, ChannelOf(g));
     } catch (const UniValue&) {}
     UniValue r(UniValue::VOBJ);
     r.pushKV("id", id);
@@ -1320,6 +1382,34 @@ RPCHelpMan startrecovery()
     if (req["txid"].isStr()) r.pushKV("txid", req["txid"]);
     if (req["error"].isStr()) r.pushKV("error", req["error"]);
     return r;
+},
+    };
+}
+
+RPCHelpMan cancelguardedrequest()
+{
+    return RPCHelpMan{"cancelguardedrequest",
+        "Cancel one of your own guarded vault requests that is still waiting, so its coins are free again.\n"
+        "An approval that arrives later is ignored.\n",
+        {{"id", RPCArg::Type::STR, RPCArg::Optional::NO, "Request id from listapprovals"}},
+        RPCResult{RPCResult::Type::STR, "status", "cancelled"},
+        RPCExamples{HelpExampleCli("cancelguardedrequest", "\"3fa2c1d09e7b6a55\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    auto pwallet = UnlockedWallet(request);
+    if (!pwallet) return UniValue::VNULL;
+    Keys keys = WITH_LOCK(pwallet->cs_wallet, return GetKeys(*pwallet));
+    LOCK(g_store_mutex);
+    UniValue store = LoadStore(*pwallet, keys);
+    UniValue reqs = store["requests"];
+    UniValue req = reqs["out:" + request.params[0].get_str()];
+    if (!req.isObject()) throw JSONRPCError(RPC_INVALID_PARAMETER, "No such request of yours");
+    if (req["status"].get_str() != "waiting") throw JSONRPCError(RPC_INVALID_PARAMETER, "Only a waiting request can be cancelled");
+    req.pushKV("status", "cancelled");
+    reqs.pushKV("out:" + request.params[0].get_str(), req);
+    store.pushKV("requests", reqs);
+    SaveStore(*pwallet, keys, store);
+    return "cancelled";
 },
     };
 }
@@ -1336,6 +1426,7 @@ RPCHelpMan listapprovals()
     auto pwallet = UnlockedWallet(request);
     if (!pwallet) return UniValue::VNULL;
     Keys keys = WITH_LOCK(pwallet->cs_wallet, return GetKeys(*pwallet));
+    try { EnsureAnnounced(keys, /*force=*/false); } catch (const UniValue&) {} // keeps the messaging key from running out
     LOCK(g_store_mutex);
     UniValue store = LoadStore(*pwallet, keys);
     if (Sync(*pwallet, keys, store)) SaveStore(*pwallet, keys, store);
@@ -1345,6 +1436,7 @@ RPCHelpMan listapprovals()
         UniValue r = reqs[k];
         UniValue shown(UniValue::VOBJ);
         for (const char* f : {"id", "dir", "kind", "vault", "vault_name", "from", "note", "outputs", "fee", "status", "txid", "error", "created", "declined"}) if (!r[f].isNull()) shown.pushKV(f, r[f]);
+        if (r["dir"].get_str() == "out" && r["status"].get_str() == "waiting" && r["created"].getInt<int64_t>() + GUARDED_REQUEST_TTL < GetTime()) shown.pushKV("status", "expired");
         if (r["dir"].get_str() == "out") {
             int signers = 0;
             const UniValue& per = r["sigs"]["0"];
@@ -1384,20 +1476,25 @@ RPCHelpMan answerapproval()
     UniValue reqs = store["requests"];
     UniValue req = reqs["in:" + id];
     if (!req.isObject()) throw JSONRPCError(RPC_INVALID_PARAMETER, "No such request");
-    if (req["status"].get_str() != "pending") throw JSONRPCError(RPC_INVALID_PARAMETER, "Already answered");
+    // An approval that was recorded but may not have reached the owner can be sent again, for that same transaction only.
+    const bool resend = approve && (req["status"].get_str() == "approving" || req["status"].get_str() == "approved");
+    if (req["status"].get_str() != "pending" && !resend) throw JSONRPCError(RPC_INVALID_PARAMETER, "Already answered");
     const UniValue g = FindIn(store["guarding"], "address", req["vault"].get_str());
     if (g.isNull()) throw JSONRPCError(RPC_INVALID_PARAMETER, "Vault unknown");
     if (!approve) {
         UniValue msg(UniValue::VOBJ);
         msg.pushKV("t", "no");
         msg.pushKV("id", id);
-        SendControl(keys, req["from"].get_str(), msg);
+        SendControl(keys, req["from"].get_str(), msg, ChannelOf(g));
         req.pushKV("status", "declined");
     } else {
         CMutableTransaction mtx;
         if (!DecodeHexTx(mtx, req["tx"].get_str())) throw JSONRPCError(RPC_DESERIALIZATION_ERROR, "bad request");
         const CScript ws = ScriptFromHex(g["script"].get_str());
         const auto amounts = AmountsOf(req["amounts"]);
+        if (!SaneOutputs(mtx) || !InputsAreVaultCoins(*pwallet, mtx, amounts, SpkOf(ws))) throw JSONRPCError(RPC_INVALID_PARAMETER, "The coins in this request are no longer what it claims; it was not signed");
+        // Every signature is made and sent first; the request is marked approved only once all of them went out.
+        std::vector<UniValue> outbox;
         for (unsigned i = 0; i < mtx.vin.size() && i < amounts.size(); ++i) {
             const uint256 h = GuardedSighash(mtx, i, ws, amounts[i]);
             std::vector<unsigned char> sig;
@@ -1407,8 +1504,12 @@ RPCHelpMan answerapproval()
             msg.pushKV("id", id);
             msg.pushKV("i", (int)i);
             msg.pushKV("s", EncodeBase64(sig));
-            SendControl(keys, req["from"].get_str(), msg);
+            outbox.push_back(msg);
         }
+        // Record the decision before any signature leaves, so a crash or error part way can never hide it.
+        req.pushKV("status", "approving");
+        { UniValue r2 = store["requests"]; r2.pushKV("in:" + id, req); store.pushKV("requests", r2); SaveStore(*pwallet, keys, store); }
+        for (const auto& msg : outbox) SendControl(keys, req["from"].get_str(), msg, ChannelOf(g));
         req.pushKV("status", "approved");
     }
     reqs.pushKV("in:" + id, req);

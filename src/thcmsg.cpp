@@ -203,11 +203,24 @@ std::optional<KeyAnnounce> ParseKeyEnvelope(const Envelope& env)
     }
 }
 
-bool Seal(const std::vector<unsigned char>& to_kem_pub, const Letter& letter, int64_t expiry, std::span<const unsigned char> coins, Envelope& out)
+Tag ChannelTag(std::span<const unsigned char> channel_secret, const std::vector<unsigned char>& kem_pub)
+{
+    CSHA256 h;
+    WriteStr(h, "THC vault channel v1");
+    h.Write(channel_secret.data(), channel_secret.size());
+    h.Write(kem_pub.data(), kem_pub.size());
+    unsigned char full[32];
+    h.Finalize(full);
+    Tag t;
+    std::copy(full, full + TAG_SIZE, t.begin());
+    return t;
+}
+
+bool Seal(const std::vector<unsigned char>& to_kem_pub, const Letter& letter, int64_t expiry, std::span<const unsigned char> coins, Envelope& out, const Tag* tag_override)
 {
     std::vector<unsigned char> ct, ss;
     if (!mlkem768::Encaps(to_kem_pub, coins, ct, ss)) return false;
-    const Tag tag = TagFor(to_kem_pub);
+    const Tag tag = tag_override ? *tag_override : TagFor(to_kem_pub);
     out = Envelope{};
     out.kind = MESSAGE;
     out.expiry = expiry;

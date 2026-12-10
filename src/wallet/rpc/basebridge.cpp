@@ -7,6 +7,7 @@
 // are built into the wallet, so a holder can never be sent to a fake bridge from here.
 
 #include <common/args.h>
+#include <util/moneystr.h>
 #include <core_io.h>
 #include <key_io.h>
 #include <libdevcore/SHA3.h>
@@ -124,6 +125,9 @@ RPCHelpMan sendtobase()
     if (ToLower(base_str) == ToLower(Token())) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "That is the THC token contract itself. Use your own Base wallet address.");
     const CAmount amount = AmountFromValue(request.params[1]);
     if (amount < MIN_TO_BASE) throw JSONRPCError(RPC_INVALID_PARAMETER, "Send at least 1 THC");
+    // Bigger than one day of minting can never be minted in one piece, so it is refused here instead of stranded.
+    const CAmount max_to_base = gArgs.GetIntArg("-basemaxdeposit", 100000) * COIN;
+    if (amount > max_to_base) throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("At most %s THC at a time. Send larger amounts in several parts on different days.", FormatMoney(max_to_base)));
 
     std::vector<unsigned char> note{'T', 'H', 'C', 'B'};
     note.insert(note.end(), base.begin(), base.end());
