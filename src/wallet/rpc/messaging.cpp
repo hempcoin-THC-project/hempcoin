@@ -369,6 +369,19 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
         if (!m["script"].isStr() || !m["address"].isStr()) return false;
         const CScript ws = ScriptFromHex(m["script"].get_str());
         if (VaultAddressOf(ws) != m["address"].get_str() || m["owner"].get_str() != from) return false;
+        // Never trust the description: rebuild the script from the rules it claims and require an exact match,
+        // so a guardian or approver always sees the vault's real approvers, guardians, threshold and wait.
+        if (ws.size() < 34 || ws[0] != OP_IF || ws[1] != 32) return false;
+        if (!m["approvers"].isArray() || !m["guardians"].isArray() || !m["required"].isNum() || !m["delay_blocks"].isNum()) return false;
+        {
+            uint256 owner_prog;
+            std::copy(ws.begin() + 2, ws.begin() + 34, owner_prog.begin());
+            std::vector<uint256> aprog, gprog;
+            for (const auto& a : ArrayStrs(m["approvers"])) aprog.push_back(ProgramOf(a));
+            for (const auto& a : ArrayStrs(m["guardians"])) gprog.push_back(ProgramOf(a));
+            if (aprog.empty() || gprog.empty()) return false;
+            if (BuildGuardedScript(owner_prog, aprog, gprog, m["required"].getInt<int>(), m["delay_blocks"].getInt<int64_t>()) != ws) return false;
+        }
         UniValue g(UniValue::VOBJ);
         for (const char* k : {"address", "script", "name", "owner", "approvers", "guardians", "required", "delay_blocks"}) g.pushKV(k, m[k]);
         UniValue roles(UniValue::VARR);
@@ -1061,7 +1074,7 @@ RPCHelpMan guardedsend()
         {
             {"vault", RPCArg::Type::STR, RPCArg::Optional::NO, "The guarded vault address"},
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Where the coins go"},
-            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "How much"},
+            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "How much. 0 with the vault's own address merges up to 20 of its smallest coins into one"},
             {"note", RPCArg::Type::STR, RPCArg::Default{""}, "A note your approvers see"},
             {"data", RPCArg::Type::STR_HEX, RPCArg::Default{""}, "Up to 80 bytes to record on chain in an OP_RETURN output (the bridge records which Base redeem a release pays)"},
         },
@@ -1106,10 +1119,26 @@ RPCHelpMan guardedsend()
         CAmount total = 0;
         UniValue utxos = GuardedUtxos(*pwallet, spk, store["requests"], total);
         std::vector<UniValue> coins = utxos.getValues();
-        std::sort(coins.begin(), coins.end(), [](const UniValue& a, const UniValue& b) { return a["amount"].getInt<int64_t>() > b["amount"].getInt<int64_t>(); });
+        const bool consolidate = amount == 0;
+        if (consolidate && GetScriptForDestination(to) != spk) throw JSONRPCError(RPC_INVALID_PARAMETER, "An amount of 0 merges the vault's smallest coins back into the vault; the address must be the vault itself");
+        std::sort(coins.begin(), coins.end(), [consolidate](const UniValue& a, const UniValue& b) {
+            return consolidate ? a["amount"].getInt<int64_t>() < b["amount"].getInt<int64_t>() : a["amount"].getInt<int64_t>() > b["amount"].getInt<int64_t>(); });
         const CFeeRate rate = GetMinimumFeeRate(*pwallet, CCoinControl(), nullptr);
         CAmount in = 0;
-        for (const auto& c : coins) {
+        if (consolidate) {
+            if (coins.size() < 2) throw JSONRPCError(RPC_INVALID_PARAMETER, "Nothing to merge");
+            for (const auto& c : coins) {
+                if (mtx.vin.size() >= MAX_GUARDED_INPUTS) break;
+                mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::FromHex(c["txid"].get_str()).value()), (uint32_t)c["vout"].getInt<int>()}, CScript(), MAX_BIP125_RBF_SEQUENCE);
+                amounts.push_back(c["amount"].getInt<int64_t>());
+                in += amounts.back();
+            }
+            fee = rate.GetFee(GuardedVsize(mtx.vin.size(), data.empty() ? 1 : 2, ws.size(), 2, approvers.size() - 1) + (data.empty() ? 0 : (int64_t)data.size() + 3));
+            if (in <= fee + 10000) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "These coins are worth less than the fee to merge them");
+            mtx.vout.emplace_back(in - fee, spk);
+            if (!data.empty()) mtx.vout.emplace_back(0, CScript() << OP_RETURN << data);
+        }
+        for (const auto& c : consolidate ? std::vector<UniValue>{} : coins) {
             if (mtx.vin.size() >= MAX_GUARDED_INPUTS) break;
             mtx.vin.emplace_back(COutPoint{Txid::FromUint256(uint256::FromHex(c["txid"].get_str()).value()), (uint32_t)c["vout"].getInt<int>()}, CScript(), MAX_BIP125_RBF_SEQUENCE);
             amounts.push_back(c["amount"].getInt<int64_t>());
@@ -1117,12 +1146,14 @@ RPCHelpMan guardedsend()
             fee = rate.GetFee(GuardedVsize(mtx.vin.size(), data.empty() ? 2 : 3, ws.size(), 2, approvers.size() - 1) + (data.empty() ? 0 : (int64_t)data.size() + 3));
             if (in >= amount + fee) break;
         }
+        if (!consolidate) {
         if (in < amount + fee) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, strprintf("The vault holds %s THC confirmed and free to move; this needs %s", FormatMoney(in), FormatMoney(amount + fee)));
         mtx.vout.emplace_back(amount, GetScriptForDestination(to));
         if (!data.empty()) mtx.vout.emplace_back(0, CScript() << OP_RETURN << data);
         const CAmount change = in - amount - fee;
         if (change > 10000) mtx.vout.emplace_back(change, spk);
         else fee += change;
+        }
         // Sign the owner part of every input now.
         const VaultScriptPubKeyMan* v = pwallet->GetVaultSPKM();
         UniValue sigs(UniValue::VOBJ);

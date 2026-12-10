@@ -2066,8 +2066,10 @@ void ThcToolsPage::sendToBase()
     QDialog* d = makeDialog(this, tr("Send to Base"), &v);
     d->setMinimumWidth(760);
     v->addWidget(wrapLabel(tr("Your THC is locked in the official bridge vault and the same amount of THC appears at your Base address in about "
-                              "an hour (120 confirmations). Then it shows in Coinbase Wallet, the Coinbase app, MetaMask and Phantom, and you can "
-                              "trade or hold it there. Bring it back any time from hempcoin.org/bridge.html.")));
+                              "an hour (120 confirmations; very large amounts wait about 4.5 hours). Then it shows in Coinbase Wallet, the Coinbase app, "
+                              "MetaMask and Phantom, and you can trade or hold it there. Bring it back any time from hempcoin.org/bridge.html.\n\n"
+                              "Use a Base address from a wallet you control. Never an exchange deposit address: exchanges may not credit THC "
+                              "sent this way, and it could be lost.")));
     auto* to = new QLineEdit;
     to->setPlaceholderText(tr("Your Base address (starts with 0x). In Coinbase Wallet, MetaMask or Phantom, copy your Base or Ethereum address."));
     auto* amt = new QLineEdit;
