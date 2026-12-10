@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HempCoin Explorer</title>
+<style>
+  :root { --bg:#0e1410; --panel:#151d17; --line:#24312a; --text:#e6efe8; --dim:#8fa597; --green:#6fcf7c; --gold:#e8c35a; --violet:#b89cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, Segoe UI, Roboto, sans-serif; }
+  a { color:var(--green); text-decoration:none; } a:hover { text-decoration:underline; }
+  header { display:flex; align-items:center; gap:24px; padding:14px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .logo { font-weight:700; font-size:19px; letter-spacing:.3px; color:var(--text); }
+  .logo span { color:var(--green); }
+  nav a { margin-right:18px; color:var(--dim); } nav a:hover { color:var(--text); }
+  form.search { margin-left:auto; display:flex; gap:6px; min-width:280px; flex:1; max-width:520px; }
+  input { flex:1; background:var(--panel); border:1px solid var(--line); color:var(--text); padding:9px 12px; border-radius:8px; font-size:14px; }
+  button { background:var(--green); color:#0b130d; border:0; padding:9px 16px; border-radius:8px; font-weight:600; cursor:pointer; }
+  main { max-width:1180px; margin:0 auto; padding:24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:14px; margin-bottom:22px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .card .k { color:var(--dim); font-size:13px; } .card .v { font-size:22px; font-weight:650; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .card .s { color:var(--dim); font-size:12.5px; margin-top:2px; }
+  h2 { font-size:17px; margin:26px 0 10px; } h1 { font-size:21px; margin:4px 0 16px; word-break:break-all; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  th { color:var(--dim); font-weight:500; font-size:13px; } tr:last-child td { border-bottom:0; }
+  td.r, th.r { text-align:right; } .mono { font-family:ui-monospace, Consolas, monospace; font-size:13px; word-break:break-all; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:20px; font-size:12px; font-weight:600; }
+  .lucky { background:#1f3324; color:var(--green); } .wildcard { background:#3a3017; color:var(--gold); } .mega { background:#2a2140; color:var(--violet); }
+  .normal { color:var(--dim); padding:0; } .pos { color:var(--green); } .neg { color:#e88; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:860px) { .two { grid-template-columns:1fr; } }
+  .bar { height:8px; background:var(--line); border-radius:6px; overflow:hidden; margin-top:8px; } .bar i { display:block; height:100%; background:var(--green); }
+  .kv td:first-child { color:var(--dim); width:220px; }
+  .hero { background:linear-gradient(135deg,#17251b,#121a15); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:22px; }
+  .hero p { color:var(--dim); margin:6px 0 0; } .err { color:#e88; } .pager { margin-top:12px; } footer { color:var(--dim); text-align:center; padding:30px; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="#/">Hemp<span>Coin</span> Explorer</a>
+  <nav><a href="#/">Overview</a><a href="#/swap">Swap</a><a href="#/network">Network</a><a href="#/jackpots">Jackpots</a><a href="#/wakeups">Wake ups</a><a href="#/quantum">Quantum</a><a href="#/rich">Rich list</a><a href="#/check">Migration checker</a></nav>
+  <form class="search" onsubmit="return doSearch(event)"><input id="q" placeholder="Block, transaction, T or thc1 address, or old R address"><button>Search</button></form>
+</header>
+<main id="app">Loading…</main>
+<footer>THC Chain · fair launch 2014 coin · No vote, key or person can ever raise the 300M cap. · <a href="/api/stats">API</a></footer>
+<script>
+const $ = s => document.querySelector(s);
+const api = p => fetch('/api/' + p).then(r => r.ok ? r.json() : Promise.reject(r.status));
+const fmt = (n, d = 2) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const thc = n => fmt(n, n % 1 ? 8 : 0).replace(/\.?0+$/, m => m.startsWith('.') ? '' : m) + ' THC';
+const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? Math.round(s) + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+const kindTag = k => k === 'normal' ? '<span class="tag normal">normal</span>' : `<span class="tag ${k}">${k}</span>`;
+const short = (h, n = 10) => h ? h.slice(0, n) + '…' + h.slice(-6) : '';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const phase = h => h <= 229 ? 'snapshot' : h <= 729 ? 'bootstrap' : 'staking';
+
+function blockRows(bs) {
+  return `<table><tr><th>Height</th><th>Age</th><th>Type</th><th>Staker</th><th class="r">Reward</th><th class="r">Txs</th></tr>` +
+    bs.map(b => `<tr><td><a href="#/block/${b.height}">${b.height}</a></td><td>${ago(b.time)}</td><td>${b.height <= 729 ? `<span class="tag normal">${phase(b.height)}</span>` : kindTag(b.kind)}</td>
+    <td class="mono">${b.staker ? `<a href="#/address/${b.staker}">${short(b.staker, 8)}</a>` : ''}</td><td class="r">${thc(b.reward)}</td><td class="r">${b.ntx}</td></tr>`).join('') + '</table>';
+}
+
+async function home() {
+  const [s, bs, jp, qv, wk] = await Promise.all([api('stats'), api('blocks?limit=15'), api('jackpots?limit=10'), api('quantum'), api('wakeups?limit=1')]);
+  const lastMega = s.last_mega ? `block ${s.last_mega.height}, ${s.last_mega.blocks_since} blocks ago` : 'none yet';
+  const lastWild = s.last_wildcard ? `block ${s.last_wildcard.height}, ${s.last_wildcard.blocks_since} blocks ago` : 'none yet';
+  return `<div class="hero"><b>HempCoin is back.</b> One of the first 30 coins, carried over 1:1 from every earlier chain. Old keys still work.
+    <p><b style="color:var(--text)">No vote, key or person can ever raise the 300M cap.</b></p><p>Block ${fmt(s.height, 0)} · next block is ${s.next_block ? kindTag(s.next_block.kind) : '?'}</p></div>
+  <div class="grid">
+    <div class="card"><div class="k">Supply</div><div class="v">${fmt(s.supply, 0)}</div><div class="s">of ${fmt(s.max_supply, 0)} hard cap</div><div class="bar"><i style="width:${s.supply / s.max_supply * 100}%"></i></div></div>
+    <div class="card"><div class="k">Migrated coins claimed</div><div class="v">${fmt(s.claimed_percent, 2)}%</div><div class="s">${fmt(s.claimed, 0)} THC from ${fmt(s.claimed_addresses, 0)} addresses</div><div class="bar"><i style="width:${s.claimed_percent}%"></i></div></div>
+    <div class="card"><div class="k">Addresses with a balance</div><div class="v">${fmt(s.addresses_with_balance, 0)}</div><div class="s">${fmt(s.addresses_1_plus, 0)} hold 1+ THC · ${fmt(s.addresses_100_plus, 0)} hold 100+</div></div>
+    <div class="card"><div class="k">In quantum vaults</div><div class="v">${fmt(qv.thc, 0)}</div><div class="s"><a href="#/quantum">${fmt(qv.vaults, 0)} vaults · ML-DSA-44</a></div></div>
+    <div class="card"><div class="k">Sleeping wallets woken</div><div class="v">${fmt(wk.woken, 0)}</div><div class="s"><a href="#/wakeups">of ${fmt(wk.dormant_wallets, 0)} dormant since 2019</a></div></div>
+    <div class="card"><div class="k">Since last mega</div><div class="v">${s.last_mega ? fmt(s.last_mega.blocks_since, 0) + ' blocks' : 'None yet'}</div><div class="s">${s.last_mega ? 'block ' + s.last_mega.height : 'starts with staking'}</div></div>
+    <div class="card"><div class="k">Since last wildcard</div><div class="v">${s.last_wildcard ? fmt(s.last_wildcard.blocks_since, 0) + ' blocks' : 'None yet'}</div><div class="s">${s.last_wildcard ? 'block ' + s.last_wildcard.height : 'starts with staking'}</div></div>
+  </div>
+  <div class="two"><div><h2>Latest blocks</h2>${blockRows(bs)}</div>
+  <div><h2>Latest jackpots</h2>${jp.length ? `<table><tr><th>Block</th><th>Type</th><th>Winner</th><th class="r">Paid</th></tr>` + jp.map(j => `<tr><td><a href="#/block/${j.height}">${j.height}</a></td><td>${kindTag(j.kind)}</td><td class="mono"><a href="#/address/${j.staker}">${short(j.staker || '', 8)}</a></td><td class="r">${thc(j.reward)}</td></tr>`).join('') + '</table>' : '<div class="card">No wildcard or mega blocks yet. Jackpots start once staking begins.</div>'}</div></div>`;
+}
+
+async function block(id) {
+  const b = await api('block/' + id);
+  return `<h1>Block ${b.height}</h1><table class="kv">
+    <tr><td>Hash</td><td class="mono">${b.hash}</td></tr><tr><td>Time</td><td>${new Date(b.time * 1000).toUTCString()} (${ago(b.time)})</td></tr>
+    <tr><td>Phase</td><td>${phase(b.height)}${b.height <= 229 ? ' · migrated balances' : ''}</td></tr>
+    <tr><td>Type</td><td>${kindTag(b.kind)}</td></tr><tr><td>Reward</td><td>${thc(b.reward)}</td></tr>
+    ${b.staker ? `<tr><td>Staker</td><td class="mono"><a href="#/address/${b.staker}">${b.staker}</a></td></tr>` : ''}
+    <tr><td>Transactions</td><td>${b.ntx}</td></tr><tr><td>Size</td><td>${fmt(b.size, 0)} bytes</td></tr>
+    <tr><td>Previous</td><td class="mono">${b.height > 1 ? `<a href="#/block/${b.height - 1}">${b.prev}</a>` : b.prev || ''}</td></tr>
+    <tr><td>Next</td><td><a href="#/block/${b.height + 1}">${b.height + 1}</a></td></tr></table>
+    <h2>Transactions</h2><table><tr><th>Txid</th><th>Kind</th><th class="r">Outputs</th><th class="r">Value out</th></tr>` +
+    b.txs.map(t => `<tr><td class="mono"><a href="#/tx/${t.txid}">${short(t.txid, 16)}</a></td><td>${t.kind}</td><td class="r">${fmt(t.vout, 0)}</td><td class="r">${thc(t.value_out)}</td></tr>`).join('') + '</table>';
+}
+
+function outAddr(spk) { return spk.address || (spk.type === 'pubkey' ? 'public key output' : spk.type); }
+async function tx(id) {
+  const t = await api('tx/' + id);
+  const ins = t.vin.map(v => v.coinbase ? '<tr><td>New coins (coinbase)</td><td></td></tr>' :
+    `<tr><td class="mono">${v.prevout && v.prevout.scriptPubKey.address ? `<a href="#/address/${v.prevout.scriptPubKey.address}">${v.prevout.scriptPubKey.address}</a>` : short(v.txid, 16) + ':' + v.vout}</td><td class="r">${v.prevout ? thc(v.prevout.value) : ''}</td></tr>`).join('');
+  const outs = t.vout.map(v => `<tr><td class="mono">${v.scriptPubKey.address ? `<a href="#/address/${v.scriptPubKey.address}">${v.scriptPubKey.address}</a>` : esc(outAddr(v.scriptPubKey))}</td><td class="r">${thc(v.value)}</td></tr>`).join('');
+  return `<h1>Transaction</h1><table class="kv"><tr><td>Txid</td><td class="mono">${t.txid}</td></tr>
+    <tr><td>Block</td><td><a href="#/block/${t.height}">${t.height}</a></td></tr><tr><td>Size</td><td>${t.size} bytes</td></tr>
+    ${t.fee !== undefined ? `<tr><td>Fee</td><td>${thc(t.fee)}</td></tr>` : ''}</table>
+    <div class="two"><div><h2>From</h2><table>${ins}</table></div><div><h2>To${t.vout_total ? ` (first 200 of ${fmt(t.vout_total, 0)})` : ''}</h2><table>${outs}</table></div></div>`;
+}
+
+async function address(id, page = 0) {
+  const a = await api(`address/${id}?page=${page}`);
+  return `<h1 class="mono">${a.address}</h1><div class="grid">
+    <div class="card"><div class="k">Balance</div><div class="v">${thc(a.balance)}</div></div>
+    <div class="card"><div class="k">Received</div><div class="v">${thc(a.received)}</div></div>
+    <div class="card"><div class="k">Sent</div><div class="v">${thc(a.sent)}</div></div>
+    <div class="card"><div class="k">Migrated balance</div><div class="v">${a.migrated ? 'Yes' : 'No'}</div><div class="s">${a.claimed ? thc(a.claimed) + ' moved or staked' : a.migrated ? 'not moved yet' : ''}</div></div></div>
+    <h2>History</h2><table><tr><th>Block</th><th>Txid</th><th class="r">Change</th></tr>` +
+    a.history.map(h => `<tr><td><a href="#/block/${h.height}">${h.height}</a></td><td class="mono"><a href="#/tx/${h.txid}">${short(h.txid, 16)}</a></td><td class="r ${h.change >= 0 ? 'pos' : 'neg'}">${h.change >= 0 ? '+' : ''}${thc(h.change)}</td></tr>`).join('') +
+    `</table><div class="pager">${page > 0 ? `<a href="#/address/${a.address}/${page - 1}">Newer</a> ` : ''}${a.history.length === 50 ? `<a href="#/address/${a.address}/${page + 1}">Older</a>` : ''}</div>`;
+}
+
+async function check(id) {
+  let body = '';
+  if (id) {
+    const c = await api('check/' + encodeURIComponent(id));
+    if (c.error) body = `<p class="err">${esc(c.error)}</p>`;
+    else if (!c.in_snapshot) body = `<div class="card">No balance was found for <span class="mono">${esc(c.old_address)}</span> when the old chain stopped. Its new address is <a class="mono" href="#/address/${c.new_address}">${c.new_address}</a>.</div>`;
+    else body = `<table class="kv"><tr><td>Old address</td><td class="mono">${c.old_address}</td></tr>
+      <tr><td>New address</td><td class="mono"><a href="#/address/${c.new_address}">${c.new_address}</a></td></tr>
+      <tr><td>Balance on the old chain</td><td>${thc(c.old_balance)}</td></tr><tr><td>Bonus from returned pool coins</td><td>${thc(c.migration_bonus)}</td></tr>
+      <tr><td>Balance at launch</td><td><b>${thc(c.genesis_balance)}</b></td></tr><tr><td>Balance now</td><td>${thc(c.current_balance)}</td></tr></table>
+      <p>Import the private key from your old wallet with <span class="mono">importoldkey</span> and these coins appear. Never share your private key with anyone, including this site.</p>`;
+    if (c.in_snapshot) {
+      const bd = await api('badge/' + encodeURIComponent(id)).catch(() => null);
+      if (bd && bd.eligible && bd.eligible.length) body += `<h2>Free OG badges</h2><p>This address can claim ${bd.eligible.map(e => `<b>${e.name}</b>`).join(' and ')}. Badges are soulbound, so they can never be sold or moved.` +
+        (bd.contract ? ` In the HempCoin wallet console, run:</p>` + bd.eligible.map(e => `<div class="card mono" style="word-break:break-all;font-size:12px">${e.command}</div>`).join('') : ` Claiming opens after launch.</p>`);
+    }
+  }
+  return `<h1>Migration checker</h1><p>Enter an old THC address (starts with R) to see its balance on the new chain. This uses public addresses only.</p>
+    <form class="search" style="max-width:none;margin:0 0 18px" onsubmit="location.hash='#/check/'+encodeURIComponent($('#old').value.trim());return false"><input id="old" value="${esc(id || '')}" placeholder="R..."><button>Check</button></form>${body}`;
+}
+
+async function rich() {
+  const r = await api('richlist?limit=100');
+  return `<h1>Rich list</h1><table><tr><th>#</th><th>Address</th><th class="r">Balance</th><th class="r">Share</th></tr>` +
+    r.map(x => `<tr><td>${x.rank}</td><td class="mono"><a href="#/address/${x.address}">${x.address}</a></td><td class="r">${thc(x.balance)}</td><td class="r">${fmt(x.percent, 2)}%</td></tr>`).join('') + '</table>';
+}
+
+async function jackpots(kind = '') {
+  const j = await api('jackpots?limit=100' + (kind ? '&kind=' + kind : ''));
+  return `<h1>Jackpots</h1><p>About 1 in 200 blocks is lucky (3x), about one a day is a wildcard (+1,000), about one every 10 days is a mega (+9,000). The type comes from the block 100 back, so nobody can pick it.</p>
+    <p><a href="#/jackpots">Wildcards and megas</a> · <a href="#/jackpots/mega">Megas</a> · <a href="#/jackpots/lucky">Lucky</a></p>` +
+    (j.length ? `<table><tr><th>Block</th><th>Age</th><th>Type</th><th>Winner</th><th class="r">Paid</th></tr>` + j.map(x => `<tr><td><a href="#/block/${x.height}">${x.height}</a></td><td>${ago(x.time)}</td><td>${kindTag(x.kind)}</td><td class="mono"><a href="#/address/${x.staker}">${x.staker || ''}</a></td><td class="r">${thc(x.reward)}</td></tr>`).join('') + '</table>' : '<div class="card">None yet.</div>');
+}
+
+
+async function winnersWall() {
+  const w = await api('winners');
+  const t = w.totals || {};
+  return `<h2>Winners wall</h2><p>${fmt(t.mega || 0, 0)} megas, ${fmt(t.wildcard || 0, 0)} wildcards and ${fmt(t.lucky || 0, 0)} lucky blocks so far.</p>` +
+    (w.winners.length ? `<table><tr><th>Staker</th><th class="r">Megas</th><th class="r">Wildcards</th><th class="r">Lucky</th><th class="r">Total paid</th></tr>` +
+      w.winners.map(x => `<tr><td class="mono"><a href="#/address/${x.staker}">${short(x.staker, 10)}</a></td><td class="r">${x.megas}</td><td class="r">${x.wildcards}</td><td class="r">${x.lucky}</td><td class="r">${thc(x.total)}</td></tr>`).join('') + '</table>' : '<div class="card">No winners yet.</div>');
+}
+
+async function wakeups(sort = 'recent') {
+  const w = await api('wakeups?limit=200&sort=' + sort);
+  const pct = w.dormant_wallets ? w.woken / w.dormant_wallets * 100 : 0;
+  return `<h1>Wake ups</h1><div class="hero"><b>${fmt(w.dormant_wallets, 0)} wallets had not moved since 2019.</b> Their coins are waiting on THC under the same keys. Find an old wallet.dat, get the keys, and wake it up.</div>
+  <div class="grid">
+    <div class="card"><div class="k">Woken up</div><div class="v">${fmt(w.woken, 0)}</div><div class="s">${thc(w.woken_thc)}</div><div class="bar"><i style="width:${pct}%"></i></div></div>
+    <div class="card"><div class="k">Still sleeping</div><div class="v">${fmt(w.still_sleeping, 0)}</div><div class="s">${thc(w.still_sleeping_thc)} waiting for their owners</div></div>
+  </div>
+  <h2>Still sleeping, by size</h2><table><tr><th>Size</th><th class="r">Wallets</th><th class="r">THC</th></tr>${w.sleeping_by_size.map(b => `<tr><td>${b.band}</td><td class="r">${fmt(b.wallets, 0)}</td><td class="r">${thc(b.thc)}</td></tr>`).join('')}</table>
+  <h2>Woken wallets</h2><p><a href="#/wakeups/recent">Most recent</a> · <a href="#/wakeups/size">Largest</a></p>` +
+  (w.wakeups.length ? `<table><tr><th>Address</th><th>Woke at block</th><th>When</th><th class="r">Balance at launch</th></tr>` + w.wakeups.map(x => `<tr><td class="mono"><a href="#/address/${x.address}">${x.address}</a></td><td><a href="#/block/${x.woke_height}">${x.woke_height}</a></td><td>${x.woke_time ? ago(x.woke_time) : ''}</td><td class="r">${thc(x.thc)}</td></tr>`).join('') + '</table>' : '<div class="card">No dormant wallet has woken up yet. Yours could be first.</div>');
+}
+
+async function quantum() {
+  const q = await api('quantum');
+  const an = await api('anchors').catch(() => ({anchors: []}));
+  const cs = q.canary || {}; const cstate = {alive: 'Alive', waiting: 'Not mined yet', spent: 'SPENT', unknown: 'Unknown'}[cs.state] || cs.state;
+  return `<h1>Quantum vaults</h1><div class="hero"><b>Post quantum security, live since block 0.</b> Vault addresses start with <span class="mono">thc1z</span> (ML-DSA-44, NIST FIPS 204), <span class="mono">thc1r</span> (SLH-DSA, NIST FIPS 205, resting on SHA-256 alone), <span class="mono">thc1y</span> (script vaults: multisig, inheritance, atomic swaps) or <span class="mono">thc19</span> (cold staking). Vault coins only move with a post quantum signature, every node enforces it, and vault coins can stake. Coins carried over from the old chain move only into vaults. The canary is a coin locked by a key nobody holds: if it is ever spent, elliptic curve keys are broken and old style coins freeze from the next block. Otherwise they freeze at block ${fmt(q.backstop.height, 0)}.</div>
+  <div class="grid">
+    <div class="card"><div class="k">THC in vaults</div><div class="v">${fmt(q.thc, 0)}</div><div class="s">${fmt(q.percent_of_supply, 2)}% of supply</div><div class="bar"><i style="width:${Math.min(100, q.percent_of_supply)}%"></i></div></div>
+    <div class="card"><div class="k">Vaults in use</div><div class="v">${fmt(q.vaults, 0)}</div><div class="s">${fmt(q.thc1z.vaults, 0)} thc1z, ${fmt(q.thc1r.vaults, 0)} thc1r, ${fmt(q.thc1y.vaults, 0)} thc1y, ${fmt(q.thc19.vaults, 0)} thc19</div></div>
+    <div class="card"><div class="k">Blocks staked by vaults</div><div class="v">${fmt(q.vault_staked_share_last_1000, 1)}%</div><div class="s">of the last 1,000 blocks, ${fmt(q.vault_staked_blocks, 0)} in all</div></div>
+    <div class="card"><div class="k">Quantum canary</div><div class="v">${cstate}</div><div class="s">${cs.old_style_frozen ? 'Old style coins are frozen' : 'Old style coins still move'}${cs.outpoint ? ', coin ' + cs.outpoint.slice(0, 12) + '...' : ''}</div></div>
+    <div class="card"><div class="k">New old style outputs end in</div><div class="v">${fmt(q.phase_a.days_left, 0)} days</div><div class="s">block ${fmt(q.phase_a.height, 0)}, ${fmt(q.phase_a.blocks_left, 0)} blocks</div></div>
+    <div class="card"><div class="k">Backstop freeze in</div><div class="v">${fmt(q.backstop.days_left, 0)} days</div><div class="s">${fmt(q.backstop.blocks_left, 0)} blocks, ${fmt(q.still_on_old_style_addresses, 0)} THC still to move</div></div>
+    <div class="card"><div class="k">Anchored in Bitcoin</div><div class="v">${fmt(an.anchors.length, 0)}</div><div class="s">${an.anchors.length ? 'latest block ' + fmt(an.anchors[an.anchors.length - 1].height, 0) : 'none yet'}</div></div>
+  </div>
+  <h2>How to use one</h2><div class="card">In the HempCoin wallet open THC Tools, then Quantum Vault. <b>Claim Old Coins</b> moves your carried over balance into a new vault in one step. <b>Stake From Vault</b> stakes it with a post quantum key. From the console: <span class="mono">createquantumvault</span>, <span class="mono">createhashvault</span>, <span class="mono">startvaultstaking</span>, <span class="mono">sweepquantumvault</span>. The seed is the only key, so anyone with it can spend the vault and losing it loses the coins.</div>` +
+  (q.largest.length ? `<h2>Largest vaults</h2><table><tr><th>Vault</th><th class="r">THC</th></tr>${q.largest.map(x => `<tr><td class="mono"><a href="#/address/${x.address}">${x.address}</a></td><td class="r">${thc(x.thc)}</td></tr>`).join('')}</table>` : '') +
+  (an.anchors.length ? `<h2>Bitcoin anchors</h2><table><tr><th>THC block</th><th>Hash</th></tr>${an.anchors.slice(-10).reverse().map(x => `<tr><td>${fmt(x.height, 0)}</td><td class="mono"><a href="#/block/${x.blockhash}">${x.blockhash}</a></td></tr>`).join('')}</table>` : '');
+}
+
+async function swap() {
+  const s = await api('swap');
+  const pool = s.pool || {}; const src = pool.sources || {};
+  const label = k => k === 'contract RReBp2WZqsKg9Z4upBArAWWtwvp55qtSiX' ? 'Undelivered founders coins (old founders script)' : k.startsWith('contract ') ? 'Other old contract balances (' + short(k.slice(9), 6) + ')' : k === 'rewards pool' ? 'Old rewards contract pool (after refunding locks)' : k.charAt(0).toUpperCase() + k.slice(1);
+  const d = s.dormant_2014_wallets;
+  return `<h1>Swap from the old chain</h1>
+  <p>Every balance on the old THC chain at block ${fmt(s.snapshot_height_old_chain, 0)} was carried over 1:1 into the first ${s.snapshot_blocks} blocks. Holders import their old private key and the coins are there. ${esc(s.note)}</p>
+  <div class="grid">
+    <div class="card"><div class="k">Migrated coins</div><div class="v">${fmt(s.migrated_thc, 0)}</div><div class="s">THC in ${fmt(s.migrated_addresses, 0)} addresses</div></div>
+    <div class="card"><div class="k">Claimed</div><div class="v">${fmt(s.claimed_percent, 2)}%</div><div class="s">${fmt(s.claimed_thc, 0)} THC</div><div class="bar"><i style="width:${s.claimed_percent}%"></i></div></div>
+    <div class="card"><div class="k">Wallets claimed</div><div class="v">${fmt(s.claimed_addresses, 0)}</div><div class="s">${fmt(s.unclaimed_addresses, 0)} not yet</div></div>
+    <div class="card"><div class="k">Unclaimed coins</div><div class="v">${fmt(s.unclaimed_thc, 0)}</div><div class="s">still waiting at their address</div></div>
+    <div class="card"><div class="k">2014 wallets woken up</div><div class="v">${fmt(d.woken_up, 0)} <span style="font-size:15px;color:var(--dim)">of ${fmt(d.addresses, 0)}</span></div><div class="s">${fmt(d.woken_up_thc, 0)} of ${fmt(d.thc, 0)} THC untouched since 2019</div></div>
+  </div>
+  <h2>Claimed by wallet size</h2><table><tr><th>Balance at launch</th><th class="r">Wallets</th><th class="r">Claimed wallets</th><th class="r">THC</th><th class="r">Claimed THC</th><th class="r">Claimed</th></tr>` +
+  s.by_size.map(b => `<tr><td>${b.band}</td><td class="r">${fmt(b.addresses, 0)}</td><td class="r">${fmt(b.claimed_addresses, 0)}</td><td class="r">${fmt(b.thc, 0)}</td><td class="r">${fmt(b.claimed_thc, 0)}</td><td class="r">${fmt(b.claimed_percent, 2)}%</td></tr>`).join('') + `</table>
+  <div class="two"><div><h2>Claims per day</h2>${s.claims_per_day.length ? '<table><tr><th>Day</th><th class="r">Wallets</th><th class="r">THC</th></tr>' + s.claims_per_day.map(x => `<tr><td>${x.day}</td><td class="r">${fmt(x.addresses, 0)}</td><td class="r">${fmt(x.thc, 0)}</td></tr>`).join('') + '</table>' : '<div class="card">No claims yet.</div>'}</div>
+  <div><h2>Latest claims</h2>${s.recent_claims.length ? '<table><tr><th>Wallet</th><th>Block</th><th class="r">THC</th></tr>' + s.recent_claims.map(x => `<tr><td class="mono"><a href="#/address/${x.address}">${short(x.address, 8)}</a> ${x.dormant_since_2019 ? '<span class="tag wildcard">2014 wallet</span>' : ''}</td><td><a href="#/block/${x.height}">${x.height}</a></td><td class="r">${fmt(x.thc, 2)}</td></tr>`).join('') + '</table>' : '<div class="card">No claims yet.</div>'}</div></div>
+  <h2>Returned pool coins</h2><p>Coins nobody could reach on the old chain were split pro rata across every other holder, about ${fmt(pool.bonus_multiplier || 0, 4)}x each.</p>
+  <table><tr><th>Source</th><th class="r">THC</th></tr>` + Object.entries(src).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(label(k))}</td><td class="r">${fmt(v, 2)}</td></tr>`).join('') +
+  `<tr><td><b>Total returned to holders</b></td><td class="r"><b>${fmt(pool.total_thc || 0, 2)}</b></td></tr></table>
+  ${(pool.lock_refunds || []).length ? '<h2>Locked coins refunded to their owners</h2><table><tr><th>Old address</th><th>New address</th><th class="r">THC</th></tr>' + pool.lock_refunds.map(l => `<tr><td class="mono">${l.to}</td><td class="mono"><a href="#/address/${l.new_address}">${l.new_address}</a></td><td class="r">${fmt(l.thc, 2)}</td></tr>`).join('') + '</table>' : ''}
+  <p class="s" style="color:var(--dim);margin-top:14px">Snapshot file SHA256: <span class="mono">${pool.snapshot_file_sha256 || ''}</span></p>`;
+}
+
+async function network() {
+  const n = await api('network');
+  const jp = n.jackpots || {}; const j = k => jp[k] || { count: 0, paid: 0 };
+  return `<h1>Network</h1><div class="grid">
+    <div class="card"><div class="k">Block height</div><div class="v">${fmt(n.height, 0)}</div><div class="s">${n.avg_block_seconds_24h ? n.avg_block_seconds_24h + 's average block time' : '32s target'}</div></div>
+    <div class="card"><div class="k">Coins staking</div><div class="v">${n.staking_percent !== undefined ? fmt(n.staking_percent, 1) + '%' : '?'}</div><div class="s">${n.net_stake_weight_thc !== undefined ? fmt(n.net_stake_weight_thc, 0) + ' THC staking' : ''}</div></div>
+    <div class="card"><div class="k">Stakers in 24h</div><div class="v">${fmt(n.unique_stakers_24h, 0)}</div><div class="s">${fmt(n.blocks_24h, 0)} blocks</div></div>
+    <div class="card"><div class="k">New coins in 24h</div><div class="v">${fmt(n.minted_24h, 0)}</div><div class="s">${fmt(n.inflation_annual_percent_from_24h, 2)}% a year at this pace</div></div>
+    <div class="card"><div class="k">Next halving</div><div class="v">${fmt(n.days_to_halving, 0)} days</div><div class="s">block ${fmt(n.next_halving_height, 0)}</div></div>
+    <div class="card"><div class="k">Transactions</div><div class="v">${fmt(n.transactions_total, 0)}</div><div class="s">${fmt(n.transactions_24h, 0)} in 24h · ${fmt(n.active_addresses_24h, 0)} active addresses</div></div>
+    <div class="card"><div class="k">New addresses since launch</div><div class="v">${fmt(n.new_addresses_since_launch, 0)}</div></div>
+    <div class="card"><div class="k">Top 10 and top 100 hold</div><div class="v">${fmt(n.top10_percent, 1)}% · ${fmt(n.top100_percent, 1)}%</div><div class="s">of supply</div></div>
+    <div class="card"><div class="k">Node peers</div><div class="v">${n.connections ?? '?'}</div><div class="s">${esc(n.node_version || '')}</div></div>
+  </div>
+  <h2>Jackpots so far</h2><table><tr><th>Type</th><th class="r">Count</th><th class="r">Paid</th></tr>
+    ${['mega', 'wildcard', 'lucky', 'normal'].map(k => `<tr><td>${kindTag(k)}</td><td class="r">${fmt(j(k).count, 0)}</td><td class="r">${thc(j(k).paid)}</td></tr>`).join('')}</table>
+  <h2>For listing sites</h2><table class="kv"><tr><td>Total supply</td><td><a href="/api/supply/total">/api/supply/total</a></td></tr><tr><td>Circulating supply</td><td><a href="/api/supply/circulating">/api/supply/circulating</a></td></tr><tr><td>Max supply</td><td>300,000,000 · No vote, key or person can ever raise the 300M cap.</td></tr></table>`;
+}
+
+async function doSearch(e) {
+  e.preventDefault(); const q = $('#q').value.trim(); if (!q) return false;
+  const r = await api('search?q=' + encodeURIComponent(q));
+  location.hash = r.type === 'none' ? '#/notfound' : `#/${r.type}/${r.id}`; return false;
+}
+
+async function route() {
+  const [, page, id, extra] = location.hash.split('/');
+  const app = $('#app');
+  try {
+    app.innerHTML = page === 'block' ? await block(id) : page === 'tx' ? await tx(id) : page === 'address' ? await address(id, +(extra || 0)) :
+      page === 'check' ? await check(id ? decodeURIComponent(id) : '') : page === 'rich' ? await rich() : page === 'swap' ? await swap() : page === 'network' ? await network() : page === 'jackpots' ? await jackpots(id) + await winnersWall() : page === 'wakeups' ? await wakeups(id || 'recent') : page === 'quantum' ? await quantum() :
+      page === 'notfound' ? '<h1>Nothing found</h1><p>Try a block height, block hash, transaction id, T address or old R address.</p>' : await home();
+  } catch (err) { app.innerHTML = '<h1>Not found</h1><p class="err">That item is not on the chain yet.</p>'; }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route); route();
+setInterval(() => { if (!location.hash || location.hash === '#/') route(); }, 30000);
+</script>
+</body>
+</html>

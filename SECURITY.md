@@ -1,20 +1,23 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Reporting a problem
 
-See our website for versions of Bitcoin Core that are currently supported with
-security updates: https://bitcoincore.org/en/lifecycle/#schedule
+Please report security problems privately first, by email to **info@hempcoin.org** with the subject "Security". Include what you found, how to reproduce it, and what it could be used for. Give us time to fix it before telling anyone else. We will answer, keep you informed, and credit you publicly if you want.
 
-## Reporting a Vulnerability
+Please do not open a public GitHub issue for a security problem.
 
-To report security issues send an email to security@bitcoincore.org (not for support).
+HempCoin will never ask you for a seed phrase or a private key, never messages first, and runs no presale, airdrop or claim site.
 
-The following keys may be used to communicate sensitive information to developers:
+## Scope
 
-| Name | Fingerprint |
-|------|-------------|
-| Pieter Wuille | 133E AC17 9436 F14A 5CF1  B794 860F EB80 4E66 9320 |
-| Michael Ford | E777 299F C265 DD04 7930  70EB 944D 35F9 AC3D B76A |
-| Ava Chow | 1528 1230 0785 C964 44D3  334D 1756 5732 E08E 5E41 |
+* The HempCoin node and wallet in `src/`: consensus, vaults, staking, the quantum canary, messaging, guarded vaults.
+* THC on Base in `bridge/base/`: the token contract and the relayer and cosigner services.
+* The explorer, agent server and tools in this repository.
 
-You can import a key by running the following command with that individual’s fingerprint: `gpg --keyserver hkps://keys.openpgp.org --recv-keys "<fingerprint>"` Ensure that you put quotes around fingerprints containing spaces.
+## Status
+
+The THC on Base bridge has had three rounds of in depth AI security review with static analysis, full coverage, mutation testing, fuzzing and a formal proof. Every finding is fixed and published: [security review](bridge/base/THC_Bridge_Security_Review.md), [threat model](bridge/base/THC_Bridge_Threat_Model.md), [hempcoin.org/security.html](https://hempcoin.org/security.html).
+
+The chain and the bridge have not yet had an outside audit firm's sign off. That comes before mainnet, and its report will be published here.
+
+Qtum's own security policy is kept in [doc/SECURITY.qtum.md](doc/SECURITY.qtum.md).

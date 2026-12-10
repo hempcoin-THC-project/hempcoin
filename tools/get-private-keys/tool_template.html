@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Get Your Private Keys · HempCoin THC</title>
+<link rel="icon" href="data:image/png;base64,__ICON__">
+<style>
+  :root { --g1:#5f9334; --g2:#2f5e1a; --g:#3f7a28; --bg:#f4f7f2; --line:#e1e8dc; --text:#1b2a17; --dim:#6b7a66; --bad:#b3362c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, Segoe UI, Roboto, sans-serif; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 24px; } header img { height:44px; }
+  main { max-width:900px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:30px; margin:0 0 6px; } .lead { color:var(--dim); margin:0 0 24px; font-size:17px; }
+  .step { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:14px; }
+  .step h2 { font-size:19px; margin:0 0 8px; display:flex; gap:10px; align-items:center; }
+  .num { background:linear-gradient(135deg,var(--g1),var(--g2)); color:#fff; width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:16px; flex:none; }
+  .num.b { background:#e9f2e3; color:var(--g); }
+  .dim { color:var(--dim); } .bad { color:var(--bad); } .ok { color:var(--g); font-weight:600; }
+  button { background:linear-gradient(90deg,var(--g1),var(--g2)); color:#fff; border:0; padding:12px 22px; border-radius:10px; font-weight:600; cursor:pointer; font-size:16px; }
+  button.small { padding:8px 14px; font-size:14px; background:#fff; color:var(--g); border:1px solid #cfdcc6; font-weight:500; }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=password], input[type=text], textarea, select { border:1px solid #d5dfcf; padding:11px 12px; border-radius:10px; font-size:15px; width:100%; font-family:inherit; background:#fff; }
+  input[type=password] { width:320px; max-width:100%; }
+  .drop { border:2px dashed #b9cdb0; border-radius:12px; padding:28px; text-align:center; cursor:pointer; background:#fbfdf9; }
+  .drop:hover { border-color:var(--g1); }
+  .keys { width:100%; border-collapse:collapse; margin-top:12px; } .keys td, .keys th { padding:9px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  .keys th { font-size:13px; color:var(--dim); font-weight:500; } .keys td.r, .keys th.r { text-align:right; }
+  .mono { font-family:ui-monospace, Consolas, monospace; font-size:13.5px; word-break:break-all; }
+  .key { background:#f3f8ef; padding:3px 6px; border-radius:6px; }
+  .warn { background:#fbf7e8; border:1px solid #eadfb4; border-radius:12px; padding:14px 16px; color:#5c4a10; font-size:15px; margin-bottom:14px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; } .hidden { display:none !important; }
+  .bar { height:8px; background:var(--line); border-radius:6px; overflow:hidden; margin-top:10px; } .bar i { display:block; height:100%; width:0; background:var(--g1); }
+  .big { font-size:28px; font-weight:700; color:var(--g); }
+  h3.sec { font-size:20px; margin:30px 0 12px; }
+  details.tool { background:#fff; border:1px solid var(--line); border-radius:14px; margin-bottom:10px; }
+  details.tool summary { cursor:pointer; padding:16px 20px; font-weight:600; list-style:none; display:flex; gap:12px; align-items:center; }
+  details.tool summary::-webkit-details-marker { display:none; }
+  details.tool summary .d { font-weight:400; color:var(--dim); font-size:14px; }
+  details.tool[open] summary { border-bottom:1px solid var(--line); }
+  details.tool .body { padding:16px 20px 20px; }
+  .ico { width:34px; height:34px; border-radius:9px; background:#e9f2e3; color:var(--g); display:inline-flex; align-items:center; justify-content:center; font-size:18px; flex:none; }
+  label { display:block; font-size:13px; color:var(--dim); margin:12px 0 4px; }
+  .out { margin-top:12px; }
+</style>
+</head>
+<body>
+<header><img src="data:image/png;base64,__LOGO__" alt="HempCoin"></header>
+<main>
+  <h1>Get your private keys</h1>
+  <p class="lead">This tool takes your old THC wallet.dat and gives you the <b>private keys</b> inside it. Then you import those keys into the new THC wallet and your coins are there.</p>
+
+  <div class="warn"><b>Your keys never leave this computer.</b> This page has no internet access. Never give your private keys to anyone. HempCoin will never ask for them.</div>
+
+  <div class="step">
+    <h2><span class="num">1</span> Choose your old wallet.dat</h2>
+    <div id="drop" class="drop">Click here to choose your wallet.dat, or drag it here<br><span class="dim" style="font-size:14px">Have more than one old wallet? Choose them all at once.</span><input id="file" type="file" multiple class="hidden"></div>
+    <div id="fileinfo" class="dim" style="margin-top:10px"></div>
+  </div>
+
+  <div class="step">
+    <h2><span class="num b">$</span> Your balance</h2>
+    <p id="balinfo" style="margin:0" class="dim">Loading the built in balance list...</p>
+    <div id="baltotal" class="hidden" style="margin-top:14px"><div class="dim">THC in your wallet at launch</div><div class="big" id="baltotalv"></div><div class="dim" id="baltotals"></div></div>
+  </div>
+
+  <div id="s2" class="step hidden">
+    <h2><span class="num">2</span> Enter your old wallet password</h2>
+    <p id="passfor" class="dim" style="margin:0 0 10px"></p>
+    <div class="row"><input id="pass" type="password" placeholder="Old wallet password" autocomplete="off"><button id="unlock">Unlock</button><button class="small" id="skip">Skip this file</button></div>
+    <div id="passmsg" style="margin-top:10px"></div>
+    <div id="prog" class="hidden"><div class="bar"><i></i></div><div class="dim" style="margin-top:6px"></div></div>
+  </div>
+
+  <div id="s3" class="step hidden">
+    <h2><span class="num">3</span> Your private keys</h2>
+    <p style="margin:0 0 12px">Copy these keys and import them into the new THC wallet. Each key brings its coins with it.</p>
+    <div class="row"><button id="copyall">Copy all keys</button><button class="small" id="savefile">Save keys to a file</button></div>
+    <div id="copied" class="ok" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:12px"><input id="search" type="text" placeholder="Search an address" style="max-width:340px"><label id="onlywrap" class="hidden" style="margin:0"><input type="checkbox" id="onlyfunded" checked style="width:auto"> Only keys that hold THC</label></div>
+    <table class="keys" id="ktable"><thead><tr><th>#</th><th>Private key</th><th>THC address</th><th class="r hidden" id="balth">THC</th></tr></thead><tbody id="rows"></tbody></table>
+    <textarea id="bigbox" class="mono hidden" readonly spellcheck="false" style="height:520px;margin-top:12px;white-space:pre;overflow:auto"></textarea>
+    <div id="more" class="dim" style="margin-top:8px"></div>
+  </div>
+
+  <h3 class="sec">More tools</h3>
+
+  <details class="tool"><summary><span class="ico">⌕</span><span>Check old addresses <span class="d">· no wallet or keys needed</span></span></summary><div class="body">
+    <p style="margin-top:0">Paste old THC addresses (starting with R) or new ones (T), one per line. You get both addresses and the THC each holds at launch.</p>
+    <textarea id="chk_in" rows="4" spellcheck="false" placeholder="R..."></textarea>
+    <div class="row" style="margin-top:10px"><button class="small" id="chk_go">Check addresses</button></div>
+    <div id="chk_out" class="out"></div>
+  </div></details>
+
+  <details class="tool"><summary><span class="ico">⇄</span><span>Convert a private key <span class="d">· paper wallets and exported keys</span></span></summary><div class="body">
+    <p style="margin-top:0">Paste any old THC private key, from the Komodo era, the 2014 wallet, PIVX, or a paper wallet. You get the new THC format key and its address.</p>
+    <textarea id="cv_in" rows="3" spellcheck="false" autocomplete="off" placeholder="One key per line"></textarea>
+    <div class="row" style="margin-top:10px"><button class="small" id="cv_go">Convert</button><button class="small" id="cv_add">Add to my keys above</button></div>
+    <div id="cv_out" class="out"></div>
+  </div></details>
+
+  <details class="tool"><summary><span class="ico">🔒</span><span>Save as a THC wallet file <span class="d">· locked with a password, opens in the THC web wallet</span></span></summary><div class="body">
+    <p style="margin-top:0">Keeps your keys safe in one file locked with a password you choose. Open it later in the HempCoin THC web wallet. Write the password down; nobody can recover it.</p>
+    <label>Password (at least 10 characters)</label><input id="wf_p1" type="password" autocomplete="new-password">
+    <label>Type it again</label><input id="wf_p2" type="password" autocomplete="new-password">
+    <div class="row" style="margin-top:12px"><button class="small" id="wf_go">Save THC wallet file</button><span id="wf_msg"></span></div>
+  </div></details>
+
+  <details class="tool"><summary><span class="ico">≡</span><span>Save my address list <span class="d">· no keys, safe to share</span></span></summary><div class="body">
+    <p style="margin-top:0">Saves your old and new addresses with balances to a spreadsheet file (CSV). It has no private keys, so it is safe to keep with your records or give to an accountant.</p>
+    <button class="small" id="al_go">Save address list</button> <span id="al_msg" class="dim"></span>
+  </div></details>
+
+  <details class="tool"><summary><span class="ico">✎</span><span>Prove you own an address <span class="d">· sign a message without showing your key</span></span></summary><div class="body">
+    <p style="margin-top:0">Exchanges, the team or other holders may ask you to prove an address is yours. Sign a message with that address's key and share the signature. Your key stays private.</p>
+    <label>Address (from your keys above)</label><select id="sg_addr"></select>
+    <label>Message</label><textarea id="sg_msg" rows="2" placeholder="For example: I own this address. 30 Nov 2026"></textarea>
+    <div class="row" style="margin-top:10px"><button class="small" id="sg_go">Sign</button></div>
+    <div id="sg_out" class="out"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+    <b>Check someone's signature</b>
+    <label>Address (T or R)</label><input id="vf_addr" type="text" class="mono">
+    <label>Message</label><textarea id="vf_msg" rows="2"></textarea>
+    <label>Signature</label><input id="vf_sig" type="text" class="mono">
+    <div class="row" style="margin-top:10px"><button class="small" id="vf_go">Check signature</button><span id="vf_out"></span></div>
+  </div></details>
+
+  <details class="tool"><summary><span class="ico">ⓘ</span><span>Wallet file details <span class="d">· what is inside each file</span></span></summary><div class="body">
+    <div id="det_out" class="dim">Choose a wallet.dat in step 1 first.</div>
+  </div></details>
+</main>
+
+<script id="baldata" type="application/octet-stream">__BALDATA__</script>
+<script>
+'use strict';
+__LIB__
+
+// ===== state =====
+let found = [];             // {old, neu, wif, h, priv, pub, comp}
+const seen = new Set();
+let balances = null;        // built in launch balances: { keys: Float64Array of 48 bit address prefixes, sats: Float64Array }
+async function loadBalances() {
+  try {
+    const raw = Uint8Array.from(atob($('#baldata').textContent.trim()), c => c.charCodeAt(0));
+    const buf = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const n = buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24); const keys = new Float64Array(n), sats = new Float64Array(n);
+    let o = 4; for (let i = 0; i < n; i++, o += 6) keys[i] = ((((buf[o] * 256 + buf[o+1]) * 256 + buf[o+2]) * 256 + buf[o+3]) * 256 + buf[o+4]) * 256 + buf[o+5];
+    for (let i = 0; i < n; i++) { let v = 0, mul = 1, b; do { b = buf[o++]; v += (b & 127) * mul; mul *= 128; } while (b & 128); sats[i] = v; }
+    balances = { keys, sats, n };
+    $('#balinfo').innerHTML = `Built in: the THC every address holds at launch, from the old chain's final block (3,296,715). <span class="ok">${n.toLocaleString()} addresses.</span>`;
+    render();
+  } catch (e) { $('#balinfo').innerHTML = '<span class="bad">This browser could not open the built in balance list. Keys still work.</span>'; }
+}
+function balH(h) {
+  if (!balances) return 0; const k = ((((h[0] * 256 + h[1]) * 256 + h[2]) * 256 + h[3]) * 256 + h[4]) * 256 + h[5];
+  let lo = 0, hi = balances.n - 1; while (lo <= hi) { const m = (lo + hi) >> 1, v = balances.keys[m]; if (v === k) return balances.sats[m] / 1e8; if (v < k) lo = m + 1; else hi = m - 1; } return 0;
+}
+loadBalances();
+let queue = [];             // encrypted wallets waiting for a password
+const details = [];
+
+const fmtThc = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 8 });
+const balOf = k => balH(k.h);
+function b58decode(s) { let n = 0n; for (const c of s) { const i = B58.indexOf(c); if (i < 0) return null; n = n * 58n + BigInt(i); } let hx = n.toString(16); if (hx.length % 2) hx = '0' + hx; let b = n ? Uint8Array.from(hx.match(/../g).map(x => parseInt(x, 16))) : new Uint8Array(); let z = 0; for (const c of s) { if (c !== '1') break; z++; } b = concat(new Uint8Array(z), b); if (b.length < 5) return null; const body = b.subarray(0, b.length - 4); return eq(sha256d(body).subarray(0, 4), b.subarray(b.length - 4)) ? body : null; }
+const WIF_PREFIXES = [193, 194, 188, 128, 168, 212, 176, 158];
+function decodeWif(w) { const b = b58decode(w.trim()); if (!b || !WIF_PREFIXES.includes(b[0])) return null; if (b.length === 34 && b[33] === 1) return { priv: b.slice(1, 33), comp: true }; if (b.length === 33) return { priv: b.slice(1, 33), comp: false }; return null; }
+function addrH160(a) { const b = b58decode(a.trim()); if (!b || b.length !== 21) return null; return { ver: b[0], h: b.subarray(1) }; }
+function makeKey(priv, pub, comp) { const h = hash160(pub); return { priv, pub, comp, h, old: b58check(concat(new Uint8Array([PUB_OLD]), h)), neu: b58check(concat(new Uint8Array([PUB_NEW]), h)), wif: b58check(concat(new Uint8Array([WIF_NEW]), priv, comp ? new Uint8Array([1]) : new Uint8Array())) }; }
+function addFound(k) { if (seen.has(k.neu)) return false; seen.add(k.neu); found.push(k); return true; }
+
+// ===== step 1: files =====
+const drop = $('#drop'), fileIn = $('#file');
+drop.onclick = () => fileIn.click();
+drop.ondragover = e => e.preventDefault();
+drop.ondrop = e => { e.preventDefault(); loadFiles([...e.dataTransfer.files]); };
+fileIn.onchange = () => { loadFiles([...fileIn.files]); fileIn.value = ''; };
+async function loadFiles(files) {
+  const info = $('#fileinfo'); const lines = [];
+  for (const f of files) {
+    try {
+      const w = parseWallet(readBDB(new Uint8Array(await f.arrayBuffer())));
+      const n = w.keys.length + w.ckeys.length;
+      const era = w.mkeys.some(m => m.method === 1) ? '2014 HempCoin era' : w.ckeys.length ? 'Komodo or PIVX era' : 'not encrypted';
+      details.push({ name: f.name, size: f.size, keys: w.keys.length, ckeys: w.ckeys.length, era, comp: [...w.keys, ...w.ckeys].filter(k => k.pub.length === 33).length, iters: w.mkeys.map(m => m.iters) });
+      if (!n) { lines.push(`<span class="bad">${esc(f.name)}: no keys found. Is it a wallet.dat?</span>`); continue; }
+      lines.push(`<span class="ok">${esc(f.name)}: found ${n.toLocaleString()} keys</span>` + (w.ckeys.length ? ' <span class="dim">(password needed)</span>' : ''));
+      if (w.ckeys.length) queue.push({ name: f.name, w });
+      if (w.keys.length) await addKeys(w.keys);
+    } catch (e) { lines.push(`<span class="bad">${esc(f.name)}: ${esc(e.message)}</span>`); }
+  }
+  info.innerHTML = lines.join('<br>'); renderDetails(); nextPassword(); if (found.length) render();
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function addKeys(list) {
+  for (let i = 0; i < list.length; i++) {
+    const { pub, priv } = list[i], comp = pub.length === 33;
+    if (i < 25 || i % 997 === 0) { const c = pubFromPriv(priv, comp); if (!c || !eq(c, pub)) continue; }
+    addFound(makeKey(priv, pub, comp)); if (i % 500 === 0) await tick();
+  }
+}
+
+// ===== step 2: passwords =====
+function nextPassword() {
+  if (!queue.length) { $('#s2').classList.add('hidden'); return; }
+  const q = queue[0]; $('#s2').classList.remove('hidden');
+  $('#passfor').textContent = `For ${q.name} (${q.w.ckeys.length.toLocaleString()} locked keys).` + (q.w.mkeys.some(m => m.method === 1) ? ' 2014 wallet: unlocking takes about a minute.' : '');
+  $('#passmsg').textContent = ''; $('#pass').value = ''; $('#pass').focus();
+}
+$('#skip').onclick = () => { queue.shift(); nextPassword(); };
+$('#pass').onkeydown = e => { if (e.key === 'Enter') $('#unlock').click(); };
+$('#unlock').onclick = async () => {
+  const pass = $('#pass').value; if (!pass || !queue.length) return; const w = queue[0].w; const btn = $('#unlock'); btn.disabled = true;
+  const pr = $('#prog'), bar = pr.querySelector('i'), pt = pr.querySelector('div.dim'); pr.classList.remove('hidden'); bar.style.width = '0%'; pt.textContent = 'Checking password...'; $('#passmsg').textContent = '';
+  try {
+    let master = null;
+    for (const mk of w.mkeys) { master = await masterFromPass(mk, pass, f => { bar.style.width = (f * 100) + '%'; }); if (master) break; }
+    const first = master ? await decryptCkey(master, w.ckeys[0]) : null;
+    if (!first || !eq(pubFromPriv(first, w.ckeys[0].pub.length === 33) || new Uint8Array(), w.ckeys[0].pub)) { $('#passmsg').innerHTML = '<span class="bad">Wrong password. Try again.</span>'; return; }
+    const list = [];
+    for (let i = 0; i < w.ckeys.length; i++) { const p = await decryptCkey(master, w.ckeys[i]); if (p) list.push({ pub: w.ckeys[i].pub, priv: p }); if (i % 300 === 0) { pt.textContent = `Unlocking ${i.toLocaleString()} of ${w.ckeys.length.toLocaleString()}`; await tick(); } }
+    await addKeys(list); $('#pass').value = ''; queue.shift(); render(); nextPassword();
+  } catch (e) { $('#passmsg').innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; }
+  finally { btn.disabled = false; pr.classList.add('hidden'); }
+};
+
+// ===== balances =====
+function renderTotal() {
+  if (!balances) return; let t = 0, n = 0; for (const k of found) { const v = balOf(k); if (v > 0) { t += v; n++; } }
+  $('#baltotal').classList.toggle('hidden', !found.length); $('#baltotalv').textContent = fmtThc(t) + ' THC';
+  $('#baltotals').textContent = `${n.toLocaleString()} of your ${found.length.toLocaleString()} keys hold THC.`;
+}
+
+// ===== step 3: keys =====
+function list() {
+  const q = $('#search').value.trim(); let L = found;
+  if (balances && $('#onlyfunded').checked) L = L.filter(k => balOf(k) > 0);
+  if (q) L = L.filter(k => k.neu.includes(q) || k.old.includes(q));
+  if (balances) L = L.slice().sort((a, b) => balOf(b) - balOf(a));
+  return L;
+}
+function render() {
+  renderTotal(); if (!found.length) return;
+  $('#s3').classList.remove('hidden'); $('#onlywrap').classList.toggle('hidden', !balances); $('#balth').classList.toggle('hidden', !balances);
+  if (balances && !found.some(k => balOf(k) > 0)) $('#onlyfunded').checked = false; // nothing funded: show every key
+  const L = list(), rows = $('#rows'); rows.innerHTML = '';
+  const big = L.length > 5000; $('#ktable').classList.toggle('hidden', big); $('#bigbox').classList.toggle('hidden', !big);
+  if (big) { $('#bigbox').value = L.map((k, i) => `${String(i + 1).padStart(7)}  ${k.wif}  ${k.neu}` + (balances ? `  ${balOf(k)} THC` : '')).join('\n'); $('#more').textContent = `All ${L.length.toLocaleString()} keys are in the box above. Scroll to see them all.`; }
+  else { L.forEach((k, i) => { const tr = document.createElement('tr'); tr.innerHTML = `<td>${i + 1}</td><td class="mono"><span class="key">${k.wif}</span></td><td class="mono">${k.neu}</td>` + (balances ? `<td class="r">${fmtThc(balOf(k))}</td>` : ''); rows.appendChild(tr); }); $('#more').textContent = `${L.length.toLocaleString()} keys.`; }
+  const sel = $('#sg_addr'), cur = sel.value; sel.innerHTML = ''; L.slice(0, 2000).forEach(k => { const o = document.createElement('option'); o.value = k.neu; o.textContent = k.neu + (balances ? `  (${fmtThc(balOf(k))} THC)` : ''); sel.appendChild(o); }); if (cur) sel.value = cur;
+  $('#al_msg').textContent = `${found.length.toLocaleString()} addresses ready.`;
+}
+$('#search').oninput = render; $('#onlyfunded').onchange = render;
+const download = (name, text, type = 'text/plain') => { const a = document.createElement('a'); a.href = `data:${type};charset=utf-8,` + encodeURIComponent(text); a.download = name; a.click(); };
+$('#copyall').onclick = async () => { const L = list(); await navigator.clipboard.writeText(L.map(k => k.wif).join('\n')); $('#copied').textContent = `Copied ${L.length.toLocaleString()} private keys. Paste them into the new THC wallet, then clear your clipboard.`; };
+$('#savefile').onclick = () => download('THC_private_keys.txt', '# HempCoin THC private keys. KEEP PRIVATE. Delete after importing.\n' + list().map(k => `${k.wif}   ${k.neu}`).join('\n') + '\n');
+
+// ===== tool: check old addresses =====
+$('#chk_go').onclick = () => {
+  const out = []; for (const a of $('#chk_in').value.split(/\s+/).filter(Boolean)) {
+    const d = addrH160(a); if (!d || (d.ver !== 60 && d.ver !== 65)) { out.push(`<tr><td class="mono">${esc(a)}</td><td colspan="2" class="bad">Not a THC address</td></tr>`); continue; }
+    const old = b58check(concat(new Uint8Array([60]), d.h)), neu = b58check(concat(new Uint8Array([65]), d.h));
+    out.push(`<tr><td class="mono">${old}</td><td class="mono">${neu}</td><td class="r">${fmtThc(balH(d.h))} THC</td></tr>`);
+  }
+  $('#chk_out').innerHTML = out.length ? `<table class="keys"><tr><th>Old address</th><th>New THC address</th><th class="r">At launch</th></tr>${out.join('')}</table>` : '';
+};
+
+// ===== tool: convert keys =====
+let converted = [];
+$('#cv_go').onclick = () => {
+  converted = []; const out = [];
+  for (const line of $('#cv_in').value.split(/\s+/).filter(Boolean)) {
+    const d = decodeWif(line); if (!d) { out.push(`<tr><td colspan="3" class="bad">Not a private key I recognize</td></tr>`); continue; }
+    const pub = pubFromPriv(d.priv, d.comp); if (!pub) { out.push(`<tr><td colspan="3" class="bad">Invalid key</td></tr>`); continue; }
+    const k = makeKey(d.priv, pub, d.comp); converted.push(k);
+    out.push(`<tr><td class="mono"><span class="key">${k.wif}</span></td><td class="mono">${k.neu}</td><td class="r">${balances ? fmtThc(balOf(k)) + ' THC' : ''}</td></tr>`);
+  }
+  $('#cv_out').innerHTML = out.length ? `<table class="keys"><tr><th>New THC private key</th><th>THC address</th><th class="r"></th></tr>${out.join('')}</table>` : '';
+};
+$('#cv_add').onclick = () => { if (!converted.length) $('#cv_go').click(); let n = 0; for (const k of converted) if (addFound(k)) n++; $('#cv_out').insertAdjacentHTML('beforeend', `<p class="ok">Added ${n} key${n === 1 ? '' : 's'} to your list above.</p>`); render(); };
+
+// ===== tool: THC wallet file (same format as the THC web wallet) =====
+const b64 = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+$('#wf_go').onclick = async () => {
+  const p1 = $('#wf_p1').value, p2 = $('#wf_p2').value, msg = $('#wf_msg');
+  if (!found.length) { msg.innerHTML = '<span class="bad">Get your keys first.</span>'; return; }
+  if (p1.length < 10) { msg.innerHTML = '<span class="bad">Use at least 10 characters.</span>'; return; }
+  if (p1 !== p2) { msg.innerHTML = '<span class="bad">The passwords do not match.</span>'; return; }
+  msg.textContent = 'Locking...'; await tick();
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 600000;
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(p1), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const keep = balances ? found.filter(k => balOf(k) > 0) : found;
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ keys: (keep.length ? keep : found).map(k => k.wif) }))));
+  download('my_thc_wallet.thcwallet', JSON.stringify({ type: 'thc-wallet', version: 1, kdf: 'PBKDF2-SHA256', iter, salt: b64(salt), iv: b64(iv), data: b64(data) }), 'application/json');
+  $('#wf_p1').value = $('#wf_p2').value = ''; msg.innerHTML = `<span class="ok">Saved with ${(keep.length ? keep : found).length.toLocaleString()} keys.</span>`;
+};
+
+// ===== tool: address list =====
+$('#al_go').onclick = () => { if (!found.length) { $('#al_msg').textContent = 'Get your keys first.'; return; } download('THC_my_addresses.csv', 'old_address,new_address,thc_at_launch\n' + found.map(k => `${k.old},${k.neu},${balances ? balOf(k) : ''}`).join('\n') + '\n', 'text/csv'); };
+
+// ===== tool: sign and verify messages =====
+const MAGIC = new TextEncoder().encode('HempCoin Signed Message:\n');
+const varbytes = b => concat(b.length < 253 ? new Uint8Array([b.length]) : new Uint8Array([253, b.length & 255, b.length >> 8]), b);
+const msgHash = m => sha256d(concat(varbytes(MAGIC), varbytes(new TextEncoder().encode(m))));
+const toInt = b => { let n = 0n; for (const x of b) n = n * 256n + BigInt(x); return n; };
+const be32 = n => { const o = new Uint8Array(32); for (let i = 31; i >= 0; i--) { o[i] = Number(n & 255n); n >>= 8n; } return o; };
+const mdN = a => md(a, N);
+function invN(a) { let [lm, hm, low, high] = [1n, 0n, mdN(a), N]; while (low > 1n) { const r = high / low; [lm, hm, low, high] = [hm - lm * r, lm, high - low * r, low]; } return mdN(lm); }
+function modpow(b, e, m) { let r = 1n; b %= m; while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; }
+function mulPt(k, x, y) { let R = [0n, 0n, 0n], Q = [x, y, 1n]; while (k > 0n) { if (k & 1n) R = jadd(R, Q); Q = jdouble(Q); k >>= 1n; } return R; }
+function affine(J) { if (J[2] === 0n) return null; const zi = inv(J[2]), zi2 = md(zi * zi); return [md(J[0] * zi2), md(J[1] * zi2 * zi)]; }
+function signCompact(k, message) {
+  const d = toInt(k.priv), z = mdN(toInt(msgHash(message))); let V = new Uint8Array(32).fill(1), K = new Uint8Array(32); const x = be32(d), h1 = be32(z);
+  K = hmac256(K, concat(V, new Uint8Array([0]), x, h1)); V = hmac256(K, V); K = hmac256(K, concat(V, new Uint8Array([1]), x, h1)); V = hmac256(K, V);
+  for (;;) {
+    V = hmac256(K, V); const kk = toInt(V);
+    if (kk >= 1n && kk < N) { const R = affine(mulPt(kk, Gx, Gy)); const r = mdN(R[0]); if (r !== 0n) { let s = mdN(invN(kk) * (z + r * d)); let rec = Number(R[1] & 1n) | (R[0] >= N ? 2 : 0); if (s > N / 2n) { s = N - s; rec ^= 1; } if (s !== 0n) return b64(concat(new Uint8Array([27 + rec + (k.comp ? 4 : 0)]), be32(r), be32(s))); } }
+    K = hmac256(K, concat(V, new Uint8Array([0]))); V = hmac256(K, V);
+  }
+}
+function recoverAddr(sigB64, message) {
+  let sig; try { sig = Uint8Array.from(atob(sigB64.trim()), c => c.charCodeAt(0)); } catch { return null; } if (sig.length !== 65) return null;
+  let hdr = sig[0] - 27; if (hdr < 0 || hdr > 7) return null; const comp = hdr >= 4; const rec = hdr & 3;
+  const r = toInt(sig.subarray(1, 33)), s = toInt(sig.subarray(33)); if (r <= 0n || r >= N || s <= 0n || s >= N) return null;
+  const x = r + (rec & 2 ? N : 0n); if (x >= P) return null; const a = md(x * x * x + 7n); let y = modpow(a, (P + 1n) / 4n, P); if (md(y * y) !== a) return null; if ((y & 1n) !== BigInt(rec & 1)) y = P - y;
+  const z = mdN(toInt(msgHash(message))), ri = invN(r);
+  const Q = affine(jadd(mulPt(mdN(s * ri), x, y), mulPt(mdN((N - z) * ri), Gx, Gy))); if (!Q) return null;
+  const pub = comp ? concat(new Uint8Array([Q[1] & 1n ? 3 : 2]), be32(Q[0])) : concat(new Uint8Array([4]), be32(Q[0]), be32(Q[1]));
+  return hash160(pub);
+}
+$('#sg_go').onclick = () => {
+  const k = found.find(x => x.neu === $('#sg_addr').value), m = $('#sg_msg').value; if (!k) { $('#sg_out').innerHTML = '<span class="bad">Get your keys first and pick an address.</span>'; return; } if (!m) return;
+  const sig = signCompact(k, m);
+  $('#sg_out').innerHTML = `<div class="dim">Share these three things:</div><table class="keys"><tr><td>Address</td><td class="mono">${k.neu}</td></tr><tr><td>Message</td><td>${esc(m)}</td></tr><tr><td>Signature</td><td class="mono">${sig}</td></tr></table>`;
+};
+$('#vf_go').onclick = () => {
+  const d = addrH160($('#vf_addr').value), out = $('#vf_out'); if (!d) { out.innerHTML = '<span class="bad">Not a valid address.</span>'; return; }
+  const h = recoverAddr($('#vf_sig').value, $('#vf_msg').value);
+  out.innerHTML = h && eq(h, d.h) ? '<span class="ok">Valid. This address signed this exact message.</span>' : '<span class="bad">Not valid. The signature does not match this address and message.</span>';
+};
+
+// ===== tool: details =====
+function renderDetails() {
+  if (!details.length) return;
+  $('#det_out').innerHTML = '<table class="keys"><tr><th>File</th><th>Era</th><th class="r">Plain keys</th><th class="r">Locked keys</th><th class="r">Compressed</th><th class="r">Size</th></tr>' +
+    details.map(d => `<tr><td>${esc(d.name)}</td><td>${d.era}${d.iters.length ? `<br><span class="dim">${d.iters[0].toLocaleString()} unlock rounds</span>` : ''}</td><td class="r">${d.keys.toLocaleString()}</td><td class="r">${d.ckeys.toLocaleString()}</td><td class="r">${d.comp.toLocaleString()}</td><td class="r">${(d.size / 1024).toFixed(0)} KB</td></tr>`).join('') + '</table>';
+}
+</script>
+</body>
+</html>

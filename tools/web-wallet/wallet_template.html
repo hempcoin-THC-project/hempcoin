@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https: http://localhost:* http://127.0.0.1:*">
+<title>HempCoin THC Wallet</title>
+<link rel="icon" href="data:image/png;base64,__ICON64__">
+<style>
+  :root { --g1:#5f9334; --g2:#2f5e1a; --g:#3f7a28; --bg:#f4f7f2; --panel:#fff; --line:#e1e8dc; --text:#1b2a17; --dim:#6b7a66; --bad:#b3362c; --warn:#8a6a12; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, Segoe UI, Roboto, sans-serif; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 24px; display:flex; align-items:center; gap:16px; }
+  header img { height:46px; }
+  header .net { margin-left:auto; font-size:13px; color:var(--dim); display:flex; align-items:center; gap:8px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#bbb; display:inline-block; } .dot.on { background:var(--g1); } .dot.off { background:var(--bad); }
+  main { max-width:980px; margin:0 auto; padding:24px 20px 60px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:16px; }
+  h2 { font-size:18px; margin:0 0 10px; } .dim { color:var(--dim); } .bad { color:var(--bad); } .ok { color:var(--g); }
+  button { background:linear-gradient(90deg,var(--g1),var(--g2)); color:#fff; border:0; padding:10px 18px; border-radius:9px; font-weight:600; cursor:pointer; font-size:14px; }
+  button.ghost { background:#fff; color:var(--g); border:1px solid #cfdcc6; font-weight:500; }
+  button:disabled { opacity:.5; cursor:default; }
+  input, textarea { background:#fbfdfa; border:1px solid #d5dfcf; color:var(--text); padding:10px 12px; border-radius:9px; font-size:15px; width:100%; font-family:inherit; }
+  label { display:block; font-size:13px; color:var(--dim); margin:12px 0 4px; }
+  .grid3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:14px; }
+  .choice { border:1px solid var(--line); border-radius:12px; padding:18px; cursor:pointer; background:#fff; }
+  .choice:hover { border-color:var(--g1); box-shadow:0 2px 10px rgba(63,122,40,.12); } .choice b { display:block; margin-bottom:4px; }
+  .hero { background:linear-gradient(120deg,var(--g1),var(--g2)); color:#fff; border-radius:16px; padding:22px 24px; margin-bottom:16px; display:flex; align-items:center; gap:18px; }
+  .hero img { width:64px; height:64px; } .hero .k { opacity:.85; font-size:13px; } .hero .v { font-size:32px; font-weight:700; letter-spacing:.3px; } .hero .s { opacity:.85; font-size:13px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+  .tabs button { background:#fff; color:var(--text); border:1px solid var(--line); font-weight:500; }
+  .tabs button.on { background:var(--g); color:#fff; border-color:var(--g); }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; font-size:13px; } td.r, th.r { text-align:right; }
+  .mono { font-family:ui-monospace, Consolas, monospace; font-size:13px; word-break:break-all; }
+  .note { background:#fbf7e8; border:1px solid #eadfb4; color:#5c4a10; border-radius:10px; padding:12px 14px; font-size:14px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .hidden { display:none !important; } .bar { height:7px; background:var(--line); border-radius:6px; overflow:hidden; margin-top:10px; } .bar i { display:block; height:100%; width:0; background:var(--g1); }
+  .bigaddr { font-size:18px; padding:14px; background:#f3f8ef; border-radius:10px; text-align:center; }
+  footer { text-align:center; color:var(--dim); font-size:12.5px; padding:20px; }
+</style>
+</head>
+<body>
+<header><img src="data:image/png;base64,__LOGO__" alt="HempCoin"><div class="net"><span class="dot" id="netdot"></span><span id="nettxt">Not connected</span></div></header>
+<main>
+  <!-- START -->
+  <section id="start">
+    <div class="card">
+      <h2>Welcome to the HempCoin THC wallet</h2>
+      <p class="dim" style="margin-top:0">A light wallet: it opens instantly and never downloads the blockchain. Your keys stay in this page on your computer. Balances and sending go through a THC explorer server, which never sees your keys.</p>
+      <div class="grid3">
+        <div class="choice" id="c_old"><b>Bring in my old THC wallet</b><span class="dim">Open an old wallet.dat from the 2014, PIVX or Komodo era.</span></div>
+        <div class="choice" id="c_key"><b>Enter a private key</b><span class="dim">Paste a key from dumpprivkey or the Key Finder.</span></div>
+        <div class="choice" id="c_file"><b>Open my THC wallet file</b><span class="dim">A wallet file you saved from this wallet before.</span></div>
+        <div class="choice" id="c_new"><b>Create a new wallet</b><span class="dim">Make a fresh THC address to receive coins.</span></div>
+      </div>
+      <input id="f_old" type="file" class="hidden"><input id="f_wallet" type="file" accept=".thcwallet,.json" class="hidden">
+    </div>
+    <div id="p_pass" class="card hidden">
+      <h2 id="pass_title">Enter password</h2><p class="dim" id="pass_hint" style="margin-top:0"></p>
+      <div class="row"><input id="pass" type="password" style="max-width:360px" autocomplete="off"><button id="pass_go">Unlock</button></div>
+      <div id="pass_msg" style="margin-top:8px"></div><div id="pass_prog" class="hidden"><div class="bar"><i></i></div><div class="dim" style="margin-top:6px"></div></div>
+    </div>
+    <div id="p_key" class="card hidden">
+      <h2>Enter a private key</h2><p class="dim" style="margin-top:0">One key per line. Keys from the Komodo era, the 2014 wallet, PIVX or this wallet all work.</p>
+      <textarea id="keys_in" rows="4" spellcheck="false" autocomplete="off"></textarea>
+      <div class="row" style="margin-top:10px"><button id="keys_go">Add keys</button><span id="keys_msg"></span></div>
+    </div>
+    <div class="card note"><b>Safety.</b> Never send your private keys, wallet.dat or passwords to anyone. HempCoin staff will never ask. Keep a backup of your wallet file and its password; nobody can recover them for you.</div>
+  </section>
+
+  <!-- WALLET -->
+  <section id="wallet" class="hidden">
+    <div class="hero"><img src="data:image/png;base64,__ICON128__" alt=""><div><div class="k">Total balance</div><div class="v" id="total">…</div><div class="s" id="total_s"></div></div>
+      <div style="margin-left:auto" class="row"><button class="ghost" id="refresh">Refresh</button></div></div>
+    <div id="savewarn" class="card note hidden"><b>Save your wallet file.</b> This wallet only lives in this page right now. Go to Settings and click Save wallet file, or you will have to import your keys again next time.</div>
+    <div class="tabs"><button data-t="t_addr" class="on">Addresses</button><button data-t="t_send">Send</button><button data-t="t_recv">Receive</button><button data-t="t_set">Settings</button></div>
+
+    <div id="t_addr" class="card tab">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Your addresses</h2><label style="margin:0"><input type="checkbox" id="onlyfunded" style="width:auto"> Only addresses with THC</label></div>
+      <table><thead><tr><th>Address</th><th>Old address</th><th class="r">Balance</th><th class="r">Spendable</th></tr></thead><tbody id="addr_rows"></tbody></table>
+      <div id="addr_more" class="dim" style="margin-top:8px"></div>
+    </div>
+
+    <div id="t_send" class="card tab hidden">
+      <h2>Send THC</h2>
+      <label>To address (starts with T)</label><input id="s_to" class="mono" autocomplete="off" spellcheck="false">
+      <label>Amount (THC)</label><div class="row"><input id="s_amt" style="max-width:240px" inputmode="decimal"><button class="ghost" id="s_max">Send all</button></div>
+      <div id="s_info" class="dim" style="margin-top:10px"></div>
+      <div class="row" style="margin-top:14px"><button id="s_review">Review</button></div>
+      <div id="s_confirm" class="hidden" style="margin-top:14px"><div class="note" id="s_sum"></div><div class="row" style="margin-top:10px"><button id="s_send">Sign and send</button><button class="ghost" id="s_cancel">Cancel</button></div></div>
+      <div id="s_result" style="margin-top:12px"></div>
+    </div>
+
+    <div id="t_recv" class="card tab hidden">
+      <h2>Receive THC</h2><p class="dim" style="margin-top:0">Share this address to receive THC. It is safe to share.</p>
+      <div class="bigaddr mono" id="r_addr"></div>
+      <div class="row" style="margin-top:12px"><button id="r_copy">Copy address</button><button class="ghost" id="r_new">New address</button></div>
+    </div>
+
+    <div id="t_set" class="card tab hidden">
+      <h2>Settings</h2>
+      <label>Explorer server</label><div class="row"><input id="srv" class="mono" style="max-width:420px"><button class="ghost" id="srv_save">Connect</button></div>
+      <label>Wallet file</label><p class="dim" style="margin:0 0 8px">Saves all your keys in one file locked with a password you choose. Keep it somewhere safe, with a copy on a USB drive.</p>
+      <button id="save">Save wallet file</button>
+      <label>Private keys</label><button class="ghost" id="export">Show private keys</button><div id="export_out" class="mono" style="margin-top:8px"></div>
+      <label>Close</label><button class="ghost" id="lock">Close wallet</button> <span class="dim">Removes the keys from this page.</span>
+    </div>
+  </section>
+</main>
+<footer>HempCoin THC · fair launch 2014 coin · No vote, key or person can ever raise the 300M cap.</footer>
+
+<script>
+'use strict';
+__LIB__
+
+// ======================= wallet =======================
+const WIF_PREFIXES = [193, 194, 188, 128, 168, 212, 176, 158];
+const SATS = 100000000n;
+let keys = [];            // {priv, pub, comp, addr, old}
+let utxos = {};           // addr -> [{txid,vout,value,height,script,mature}]
+let pendingSpent = new Set();
+let server = '';
+let saved = true;
+
+const fmt = s => { const n = BigInt(s); const neg = n < 0n; const a = neg ? -n : n; const w = a / SATS, f = (a % SATS).toString().padStart(8, '0').replace(/0+$/, ''); return (neg ? '-' : '') + w.toLocaleString('en-US') + (f ? '.' + f : ''); };
+function parseAmount(t) { t = String(t).trim(); if (!/^\d+(\.\d{1,8})?$/.test(t)) return null; const [w, f = ''] = t.split('.'); return BigInt(w) * SATS + BigInt((f + '00000000').slice(0, 8)); }
+function b58decode(s) { let n = 0n; for (const c of s) { const i = B58.indexOf(c); if (i < 0) return null; n = n * 58n + BigInt(i); } let hexs = n.toString(16); if (hexs.length % 2) hexs = '0' + hexs; let b = n ? Uint8Array.from(hexs.match(/../g).map(x => parseInt(x, 16))) : new Uint8Array(); let z = 0; for (const c of s) { if (c !== '1') break; z++; } b = concat(new Uint8Array(z), b); if (b.length < 5) return null; const body = b.subarray(0, b.length - 4); return eq(sha256d(body).subarray(0, 4), b.subarray(b.length - 4)) ? body : null; }
+function addKey(priv, comp) {
+  const pub = pubFromPriv(priv, comp); if (!pub) return false; const h = hash160(pub);
+  const addr = b58check(concat(new Uint8Array([PUB_NEW]), h));
+  if (keys.some(k => k.addr === addr)) return false;
+  keys.push({ priv, pub, comp, h, addr, old: b58check(concat(new Uint8Array([PUB_OLD]), h)) }); saved = false; return true;
+}
+function decodeWif(w) { const b = b58decode(w.trim()); if (!b || !WIF_PREFIXES.includes(b[0])) return null; if (b.length === 34 && b[33] === 1) return { priv: b.slice(1, 33), comp: true }; if (b.length === 33) return { priv: b.slice(1, 33), comp: false }; return null; }
+function wif(k) { return b58check(concat(new Uint8Array([WIF_NEW]), k.priv, k.comp ? new Uint8Array([1]) : new Uint8Array())); }
+
+// ---------- server ----------
+function defaultServer() { try { const s = localStorage.getItem('thc_server'); if (s) return s; } catch {} return location.protocol.startsWith('http') ? location.origin : 'https://explorer.hempcoin.org'; }
+async function api(path, body) {
+  const r = await fetch(server.replace(/\/$/, '') + '/api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || ('Server error ' + r.status)); return j;
+}
+let connSeq = 0;
+async function connect() {
+  const dot = $('#netdot'), txt = $('#nettxt'), seq = ++connSeq;
+  try { const s = await api('stats'); if (seq === connSeq) { dot.className = 'dot on'; txt.textContent = `Connected · block ${s.height.toLocaleString()}`; } return true; }
+  catch (e) { if (seq === connSeq) { dot.className = 'dot off'; txt.textContent = 'Cannot reach the explorer server'; } return false; }
+}
+let refreshSeq = 0;
+async function refresh() {
+  if (!keys.length) return; const seq = ++refreshSeq; $('#total').textContent = '…'; $('#total_s').textContent = '';
+  try {
+    const all = {}; let tip = 0;
+    for (let i = 0; i < keys.length; i += 5000) { const r = await api('utxos', { addresses: keys.slice(i, i + 5000).map(k => k.addr) }); Object.assign(all, r.utxos); tip = r.tip; }
+    if (seq !== refreshSeq) return;
+    utxos = all; for (const a in utxos) utxos[a] = utxos[a].filter(u => !pendingSpent.has(u.txid + ':' + u.vout));
+    await connect(); render();
+  } catch (e) { if (seq !== refreshSeq) return; render(); $('#total').textContent = 'Not available'; $('#total_s').textContent = 'Could not reach the explorer server: ' + e.message; }
+}
+const bal = a => (utxos[a] || []).reduce((s, u) => s + BigInt(u.value), 0n);
+const spendable = a => (utxos[a] || []).filter(u => u.mature).reduce((s, u) => s + BigInt(u.value), 0n);
+
+function render() {
+  let t = 0n, sp = 0n, pend = 0n, funded = 0; for (const k of keys) { const b = bal(k.addr); t += b; sp += spendable(k.addr); if (b > 0n) funded++; for (const u of (utxos[k.addr] || [])) if (u.pending) pend += BigInt(u.value); }
+  $('#total').textContent = fmt(t) + ' THC'; $('#total_s').textContent = `${fmt(sp)} spendable` + (pend ? ` · ${fmt(pend)} arriving` : '') + ` · ${funded.toLocaleString()} funded of ${keys.length.toLocaleString()} addresses`;
+  const only = $('#onlyfunded').checked; let list = keys.filter(k => !only || bal(k.addr) > 0n).sort((a, b) => (bal(b.addr) > bal(a.addr) ? 1 : bal(b.addr) < bal(a.addr) ? -1 : 0));
+  const rows = $('#addr_rows'); rows.innerHTML = '';
+  list.slice(0, 500).forEach(k => { const tr = document.createElement('tr'); tr.innerHTML = `<td class="mono">${k.addr}</td><td class="mono dim">${k.old}</td><td class="r">${fmt(bal(k.addr))}</td><td class="r">${fmt(spendable(k.addr))}</td>`; rows.appendChild(tr); });
+  $('#addr_more').textContent = list.length > 500 ? `Showing 500 of ${list.length.toLocaleString()}.` : '';
+  const recv = keys.find(k => bal(k.addr) > 0n) || keys[0]; if (!$('#r_addr').textContent) $('#r_addr').textContent = recv.addr;
+  $('#savewarn').classList.toggle('hidden', saved);
+}
+
+function openWallet() {
+  $('#start').classList.add('hidden'); $('#wallet').classList.remove('hidden');
+  if (keys.length > 200) $('#onlyfunded').checked = true;
+  $('#srv').value = server; refresh();
+}
+
+// ---------- start screen ----------
+let pendingWallet = null, passMode = '';
+$('#c_old').onclick = () => $('#f_old').click();
+$('#c_file').onclick = () => $('#f_wallet').click();
+$('#c_key').onclick = () => { $('#p_key').classList.remove('hidden'); $('#keys_in').focus(); };
+$('#c_new').onclick = () => { const p = new Uint8Array(32); do { crypto.getRandomValues(p); } while (!pubFromPriv(p, true)); addKey(p, true); openWallet(); };
+$('#keys_go').onclick = () => {
+  let n = 0, bad = 0; for (const line of $('#keys_in').value.split(/\s+/).filter(Boolean)) { const d = decodeWif(line.replace(/^importoldkey$/, '')); if (line === 'importoldkey') continue; if (d) { if (addKey(d.priv, d.comp)) n++; } else bad++; }
+  $('#keys_in').value = '';
+  if (n) openWallet(); else $('#keys_msg').innerHTML = `<span class="bad">${bad ? 'That does not look like a private key.' : 'Nothing to add.'}</span>`;
+};
+$('#f_old').onchange = async () => {
+  const f = $('#f_old').files[0]; if (!f) return;
+  try {
+    const w = parseWallet(readBDB(new Uint8Array(await f.arrayBuffer())));
+    if (!w.keys.length && !w.ckeys.length) { alert('No keys found in that file.'); return; }
+    if (w.ckeys.length) { pendingWallet = w; passMode = 'old'; showPass('Unlock your old wallet', `Found ${w.ckeys.length.toLocaleString()} encrypted keys. Enter the password you used for this old wallet.` + (w.mkeys.some(m => m.method === 1) ? ' This is a 2014 era wallet, so unlocking takes a minute.' : '')); }
+    else { await loadKeys(w.keys); openWallet(); }
+  } catch (e) { alert(e.message); }
+};
+async function loadKeys(list) { for (let i = 0; i < list.length; i++) { const k = list[i]; const comp = k.pub.length === 33; const h = hash160(k.pub); const addr = b58check(concat(new Uint8Array([PUB_NEW]), h)); if (!keys.some(x => x.addr === addr)) keys.push({ priv: k.priv, pub: k.pub, comp, h, addr, old: b58check(concat(new Uint8Array([PUB_OLD]), h)) }); if (i % 500 === 0) await tick(); } saved = false; }
+function showPass(title, hint) { $('#p_pass').classList.remove('hidden'); $('#pass_title').textContent = title; $('#pass_hint').textContent = hint; $('#pass_msg').textContent = ''; $('#pass').value = ''; $('#pass').focus(); }
+$('#pass').onkeydown = e => { if (e.key === 'Enter') $('#pass_go').click(); };
+$('#pass_go').onclick = async () => {
+  const pass = $('#pass').value; if (!pass) return; const btn = $('#pass_go'); btn.disabled = true;
+  const pr = $('#pass_prog'), bar = pr.querySelector('i'), pt = pr.querySelector('div.dim'); pr.classList.remove('hidden'); bar.style.width = '0%'; pt.textContent = 'Checking password...';
+  try {
+    if (passMode === 'old') {
+      const w = pendingWallet; let master = null;
+      for (const mk of w.mkeys) { master = await masterFromPass(mk, pass, f => { bar.style.width = (f * 100) + '%'; pt.textContent = `Checking password... ${(f * 100).toFixed(0)}%`; }); if (master) break; }
+      const first = master ? await decryptCkey(master, w.ckeys[0]) : null;
+      if (!first || !eq(pubFromPriv(first, w.ckeys[0].pub.length === 33) || new Uint8Array(), w.ckeys[0].pub)) { $('#pass_msg').innerHTML = '<span class="bad">Wrong password.</span>'; return; }
+      const list = w.keys.slice();
+      for (let i = 0; i < w.ckeys.length; i++) { const p = await decryptCkey(master, w.ckeys[i]); if (p) list.push({ pub: w.ckeys[i].pub, priv: p }); if (i % 300 === 0) { pt.textContent = `Unlocking ${i.toLocaleString()} of ${w.ckeys.length.toLocaleString()}`; await tick(); } }
+      await loadKeys(list); pendingWallet = null; openWallet();
+    } else if (passMode === 'file') {
+      const list = await decryptWalletFile(pendingWallet, pass); if (!list) { $('#pass_msg').innerHTML = '<span class="bad">Wrong password.</span>'; return; }
+      for (const w of list) { const d = decodeWif(w); if (d) addKey(d.priv, d.comp); } saved = true; pendingWallet = null; openWallet();
+    }
+  } catch (e) { $('#pass_msg').innerHTML = '<span class="bad">' + e.message + '</span>'; }
+  finally { btn.disabled = false; pr.classList.add('hidden'); $('#pass').value = ''; }
+};
+$('#f_wallet').onchange = async () => { const f = $('#f_wallet').files[0]; if (!f) return; try { pendingWallet = JSON.parse(await f.text()); if (pendingWallet.type !== 'thc-wallet') throw new Error('Not a THC wallet file.'); passMode = 'file'; showPass('Open your THC wallet file', 'Enter the password you chose when you saved this file.'); } catch (e) { alert(e.message); } };
+
+// ---------- wallet file (AES-GCM, PBKDF2) ----------
+const b64 = b => btoa(String.fromCharCode(...b)), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function kdf(pass, salt, iter) { const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }
+async function decryptWalletFile(j, pass) { try { const k = await kdf(pass, unb64(j.salt), j.iter); const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(j.iv) }, k, unb64(j.data)); return JSON.parse(new TextDecoder().decode(pt)).keys; } catch { return null; } }
+$('#save').onclick = async () => {
+  const p1 = prompt('Choose a password for your wallet file (at least 10 characters). Write it down. Nobody can recover it.'); if (!p1) return;
+  if (p1.length < 10) { alert('Use at least 10 characters.'); return; } if (prompt('Type the password again') !== p1) { alert('Passwords did not match.'); return; }
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 600000;
+  const k = await kdf(p1, salt, iter); const keep = keys.filter(x => bal(x.addr) > 0n || keys.length <= 2000);
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify({ keys: (keep.length ? keep : keys).map(wif) }))));
+  const file = JSON.stringify({ type: 'thc-wallet', version: 1, kdf: 'PBKDF2-SHA256', iter, salt: b64(salt), iv: b64(iv), data: b64(data) });
+  const a = document.createElement('a'); a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(file); a.download = 'my_thc_wallet.thcwallet'; a.click(); saved = true; render();
+};
+
+// ---------- tabs and settings ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.tab').forEach(t => t.classList.toggle('hidden', t.id !== b.dataset.t)); });
+$('#onlyfunded').onchange = render; $('#refresh').onclick = refresh;
+$('#srv_save').onclick = async () => { server = $('#srv').value.trim(); try { localStorage.setItem('thc_server', server); } catch {} if (await connect()) refresh(); };
+$('#r_copy').onclick = () => navigator.clipboard.writeText($('#r_addr').textContent);
+$('#r_new').onclick = () => { const p = new Uint8Array(32); do { crypto.getRandomValues(p); } while (!pubFromPriv(p, true)); addKey(p, true); $('#r_addr').textContent = keys[keys.length - 1].addr; render(); };
+$('#export').onclick = () => { if (!confirm('Show your private keys? Anyone who sees them can take your coins. Make sure nobody is watching your screen.')) return; $('#export_out').textContent = keys.filter(k => bal(k.addr) > 0n || keys.length <= 50).map(k => `${k.addr}  ${wif(k)}`).join('\n'); $('#export_out').style.whiteSpace = 'pre-wrap'; };
+$('#lock').onclick = () => { if (!saved && !confirm('You have not saved a wallet file. Close anyway?')) return; keys = []; utxos = {}; location.reload(); };
+addEventListener('beforeunload', e => { if (keys.length && !saved) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- signing ----------
+const mdN = a => md(a, N);
+function invN(a) { let [lm, hm, low, high] = [1n, 0n, mdN(a), N]; while (low > 1n) { const r = high / low; [lm, hm, low, high] = [hm - lm * r, lm, high - low * r, low]; } return mdN(lm); }
+const toInt = b => { let n = 0n; for (const x of b) n = n * 256n + BigInt(x); return n; };
+const be32 = n => { const o = new Uint8Array(32); for (let i = 31; i >= 0; i--) { o[i] = Number(n & 255n); n >>= 8n; } return o; };
+function mulG(k) { let R = [0n, 0n, 0n], Q = [Gx, Gy, 1n]; while (k > 0n) { if (k & 1n) R = jadd(R, Q); Q = jdouble(Q); k >>= 1n; } const zi = inv(R[2]); return md(R[0] * zi * zi); }
+function sign(priv, hash) {
+  const d = toInt(priv), z = mdN(toInt(hash)); let V = new Uint8Array(32).fill(1), K = new Uint8Array(32);
+  const x = be32(d), h1 = be32(z);
+  K = hmac256(K, concat(V, new Uint8Array([0]), x, h1)); V = hmac256(K, V); K = hmac256(K, concat(V, new Uint8Array([1]), x, h1)); V = hmac256(K, V);
+  for (;;) { V = hmac256(K, V); const k = toInt(V); if (k >= 1n && k < N) { const r = mdN(mulG(k)); if (r !== 0n) { let s = mdN(invN(k) * (z + r * d)); if (s !== 0n) { if (s > N / 2n) s = N - s; return der(r, s); } } } K = hmac256(K, concat(V, new Uint8Array([0]))); V = hmac256(K, V); }
+}
+function der(r, s) { const enc = n => { let b = be32(n); let i = 0; while (i < 31 && b[i] === 0) i++; b = b.slice(i); if (b[0] & 0x80) b = concat(new Uint8Array([0]), b); return concat(new Uint8Array([2, b.length]), b); }; const body = concat(enc(r), enc(s)); return concat(new Uint8Array([0x30, body.length]), body); }
+const u32le = n => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
+const u64le = n => { const o = new Uint8Array(8); let v = BigInt(n); for (let i = 0; i < 8; i++) { o[i] = Number(v & 255n); v >>= 8n; } return o; };
+function varint(n) { return n < 253 ? new Uint8Array([n]) : concat(new Uint8Array([253]), new Uint8Array([n & 255, n >> 8])); }
+const unhex = h => Uint8Array.from(h.match(/../g).map(x => parseInt(x, 16)));
+const push = b => concat(new Uint8Array([b.length]), b);
+function serialize(ins, outs, scriptFor) {
+  const parts = [u32le(2), varint(ins.length)];
+  ins.forEach((inp, i) => { const sc = scriptFor(i); parts.push(unhex(inp.txid).reverse(), u32le(inp.vout), varint(sc.length), sc, u32le(0xffffffff)); });
+  parts.push(varint(outs.length)); for (const o of outs) parts.push(u64le(o.value), varint(o.script.length), o.script); parts.push(u32le(0)); return concat(...parts);
+}
+function scriptForAddress(a) { const b = b58decode(a); if (!b || b.length !== 21) return null; if (b[0] === PUB_NEW) return concat(new Uint8Array([0x76, 0xa9, 0x14]), b.subarray(1), new Uint8Array([0x88, 0xac])); if (b[0] === 85) return concat(new Uint8Array([0xa9, 0x14]), b.subarray(1), new Uint8Array([0x87])); return null; }
+
+let plan = null;
+async function feeRate() { try { return BigInt(Math.round((await api('fee')).per_kb_thc * 1e8)); } catch { return 400000n; } }
+function coins() { const list = []; for (const k of keys) for (const u of (utxos[k.addr] || [])) if (u.mature) list.push({ ...u, key: k }); return list.sort((a, b) => (BigInt(b.value) > BigInt(a.value) ? 1 : -1)); }
+async function buildPlan(sendAll) {
+  const to = $('#s_to').value.trim(), toScript = scriptForAddress(to); if (!toScript) throw new Error('That is not a valid THC address. It should start with T.');
+  const rate = await feeRate(), avail = coins(); if (!avail.length) throw new Error('No spendable coins yet.');
+  const size = (n, outs) => BigInt(10 + n * 180 + outs * 34);
+  if (sendAll) { if (avail.length > 600) throw new Error('Too many coins to send at once. Send in parts.'); const total = avail.reduce((s, u) => s + BigInt(u.value), 0n); const fee = (size(avail.length, 1) * rate + 999n) / 1000n; if (total <= fee) throw new Error('Balance too small to cover the fee.'); return { ins: avail, outs: [{ value: total - fee, script: toScript }], fee, amount: total - fee, to }; }
+  const amount = parseAmount($('#s_amt').value); if (!amount || amount <= 0n) throw new Error('Enter an amount.');
+  const ins = []; let sum = 0n, fee = 0n;
+  for (const u of avail) { ins.push(u); sum += BigInt(u.value); fee = (size(ins.length, 2) * rate + 999n) / 1000n; if (sum >= amount + fee) break; if (ins.length >= 600) break; }
+  if (sum < amount + fee) throw new Error('Not enough spendable THC for this amount plus the fee.');
+  const change = sum - amount - fee, outs = [{ value: amount, script: toScript }];
+  const changeKey = ins[0].key; if (change >= 100000n) outs.push({ value: change, script: scriptForAddress(changeKey.addr) }); else fee += change;
+  return { ins, outs, fee, amount, to, changeAddr: change >= 100000n ? changeKey.addr : null };
+}
+$('#s_max').onclick = async () => { try { plan = await buildPlan(true); $('#s_amt').value = fmt(plan.amount).replace(/,/g, ''); showConfirm(); } catch (e) { $('#s_info').innerHTML = '<span class="bad">' + e.message + '</span>'; } };
+$('#s_review').onclick = async () => { try { plan = await buildPlan(false); showConfirm(); } catch (e) { $('#s_info').innerHTML = '<span class="bad">' + e.message + '</span>'; } };
+function showConfirm() { $('#s_info').textContent = ''; $('#s_sum').innerHTML = `Send <b>${fmt(plan.amount)} THC</b> to <span class="mono">${plan.to}</span><br>Network fee: ${fmt(plan.fee)} THC · uses ${plan.ins.length} coin${plan.ins.length > 1 ? 's' : ''}${plan.changeAddr ? '<br>Change returns to <span class="mono">' + plan.changeAddr + '</span>' : ''}`; $('#s_confirm').classList.remove('hidden'); }
+$('#s_cancel').onclick = () => { plan = null; $('#s_confirm').classList.add('hidden'); };
+$('#s_send').onclick = async () => {
+  if (!plan) return; const btn = $('#s_send'); btn.disabled = true; $('#s_result').textContent = 'Signing...';
+  try {
+    const sigs = plan.ins.map((inp, i) => { const pre = serialize(plan.ins, plan.outs, j => j === i ? unhex(inp.script) : new Uint8Array()); const h = sha256d(concat(pre, u32le(1))); return concat(push(concat(sign(inp.key.priv, h), new Uint8Array([1]))), push(inp.key.pub)); });
+    const raw = serialize(plan.ins, plan.outs, i => sigs[i]); $('#s_result').textContent = 'Sending...';
+    const r = await api('broadcast', { hex: hex(raw) });
+    plan.ins.forEach(u => pendingSpent.add(u.txid + ':' + u.vout));
+    $('#s_result').innerHTML = `<span class="ok">Sent.</span> Transaction <a class="mono" target="_blank" rel="noopener" href="${server.replace(/\/$/, '')}/#/tx/${r.txid}">${r.txid}</a>`;
+    $('#s_confirm').classList.add('hidden'); $('#s_to').value = ''; $('#s_amt').value = ''; plan = null; setTimeout(refresh, 1500);
+  } catch (e) { $('#s_result').innerHTML = '<span class="bad">Not sent: ' + e.message + '</span>'; }
+  finally { btn.disabled = false; }
+};
+
+server = defaultServer(); connect();
+</script>
+</body>
+</html>

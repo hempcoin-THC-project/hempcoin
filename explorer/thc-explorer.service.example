@@ -1,0 +1,15 @@
+# Copy to /etc/systemd/system/thc-indexer.service and thc-web.service (change ExecStart for the web one)
+[Unit]
+Description=THC explorer indexer
+After=network.target
+
+[Service]
+User=thc
+WorkingDirectory=/home/thc/explorer
+ExecStart=/usr/bin/python3 indexer.py --db thc.db --rpc http://thc:CHANGE_ME@127.0.0.1:36778
+# Web: ExecStart=/usr/bin/python3 server.py --db thc.db --rpc http://thc:CHANGE_ME@127.0.0.1:36778 --port 8080
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

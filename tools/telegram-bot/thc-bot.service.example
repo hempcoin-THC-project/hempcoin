@@ -1,0 +1,13 @@
+[Unit]
+Description=HempCoin announcement bot
+After=network-online.target
+
+[Service]
+User=thc
+WorkingDirectory=/opt/thc-bot
+ExecStart=/usr/bin/python3 /opt/thc-bot/thc_bot.py --env /opt/thc-bot/bot.env
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
