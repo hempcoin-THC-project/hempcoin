@@ -84,14 +84,14 @@ jobs:
         with:
           submodules: recursive
       - name: Install build tools
-        run: brew install cmake pkgconf automake libtool
+        run: brew install cmake pkgconf automake libtool make
       - name: Cache dependencies
         uses: actions/cache@v4
         with:
           path: depends/built
           key: depends-mac-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
       - name: Build dependencies (self contained, so the app runs on any Mac)
-        run: make -C depends NO_IPC=1 -j"$(sysctl -n hw.ncpu)"
+        run: gmake -C depends NO_IPC=1 -j"$(sysctl -n hw.ncpu)"
       - name: Build HempCoin
         run: |
           TC=$(ls -d depends/*-apple-darwin*/toolchain.cmake | head -1)
