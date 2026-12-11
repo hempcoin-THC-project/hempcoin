@@ -1,0 +1,190 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>THC on Base bridge: threat model</title><style>body{font-family:Helvetica,Arial,sans-serif;font-size:10.5pt;line-height:1.5;color:#111;margin:0}
+h1{font-size:20pt;color:#1f6b2a;margin:0 0 6pt}h2{font-size:14pt;color:#1f6b2a;margin:18pt 0 6pt}h3{font-size:12pt;margin:14pt 0 4pt}
+table{border-collapse:collapse;width:100%;font-size:8.5pt;margin:6pt 0}th,td{border:1px solid #bbb;padding:4pt;vertical-align:top;text-align:left}
+th{background:#e8f3ea}code{font-size:9pt;background:#f2f2f2;padding:0 2pt}tr{page-break-inside:avoid}
+.foot{margin-top:18pt;font-size:8pt;color:#666}</style></head><body><h1>THC on Base bridge: threat model</h1>
+<p>What we protect, who might attack it, what each part can do if it is stolen, and what stops it.</p>
+<h2>What we protect</h2>
+<ol>
+<li>The THC locked in the bridge vault on the HempCoin chain. This backs every THC on Base.</li>
+<li>The rule that THC on Base never exceeds THC locked (one for one backing).</li>
+<li>People's ability to move THC both ways (no stuck funds).</li>
+<li>People's ability to tell the real THC token from fakes.</li>
+</ol>
+<h2>The parts and who holds them</h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Held by</th>
+<th>What it can do alone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Relayer key (Base) and vault owner key (HempCoin)</td>
+<td>Bridge operator, its own server</td>
+<td>Ask for mints, ask for releases. Nothing happens without the cosigner.</td>
+</tr>
+<tr>
+<td>Attester key (Base) and vault approver key (HempCoin)</td>
+<td>Cosigner, a different operator on a different server</td>
+<td>Approve what the relayer asked. Can not start a mint or release on its own.</td>
+</tr>
+<tr>
+<td>Guardian Safe on Base, 2 of 3</td>
+<td>Independent guardians on hardware wallets</td>
+<td>Pause at once, lower the limit at once. Replace keys or raise the limit only after a public 2 day wait. Can never mint or move coins directly.</td>
+</tr>
+<tr>
+<td>Vault guardians on HempCoin, 2 of 3</td>
+<td>Independent guardians on hardware wallets (never the relayer or cosigner)</td>
+<td>Recover the vault only after its coins have rested 24 days. Disaster recovery only.</td>
+</tr>
+<tr>
+<td>Watcher</td>
+<td>Anyone, on another server</td>
+<td>Read only. Raises alarms.</td>
+</tr>
+</tbody>
+</table>
+<h2>Attackers and what stops them</h2>
+<table>
+<thead>
+<tr>
+<th>Attacker</th>
+<th>Goal</th>
+<th>What stops it</th>
+<th>Tested</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Steals the relayer server</td>
+<td>Mint unbacked THC on Base</td>
+<td>Every mint needs the attester, which checks the deposit on its own two HempCoin nodes</td>
+<td>Fake and inflated mints refused</td>
+</tr>
+<tr>
+<td>Steals the relayer server</td>
+<td>Pay itself from the vault</td>
+<td>Every release needs the cosigner, which checks a final burn on two Base providers, the exact address and amount, the on chain marker, a capped fee, and that it was never paid</td>
+<td>Thief release, replay, fake merge refused</td>
+</tr>
+<tr>
+<td>Steals the relayer server</td>
+<td>Drain the vault through fees</td>
+<td>Fee capped at 0.05 THC per release, merges paid only from saved fees</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Steals the cosigner server</td>
+<td>Anything</td>
+<td>The cosigner can only approve requests; the relayer key must ask first. Both servers must fall together</td>
+<td>By design</td>
+</tr>
+<tr>
+<td>Steals both servers</td>
+<td>Mint up to the daily limit, empty the vault</td>
+<td>Daily limit caps the Base damage; the watcher alarms and the guardians pause. Keep the daily limit small</td>
+<td>Limit tested</td>
+</tr>
+<tr>
+<td>Lying Base data provider</td>
+<td>Invent a burn</td>
+<td>Two independent providers must agree, finalized blocks only</td>
+<td>Disagreement path in code</td>
+</tr>
+<tr>
+<td>Isolates the cosigner's HempCoin node (fake chain)</td>
+<td>Invent a deposit</td>
+<td>Second HempCoin node elsewhere must agree, 500 confirmations for large deposits</td>
+<td>Depth tested</td>
+</tr>
+<tr>
+<td>Deep HempCoin reorganization</td>
+<td>Undo a deposit after minting</td>
+<td>Large deposits wait past the 500 block reorganization limit</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Dishonest vault owner</td>
+<td>Mislead guardians about the vault rules</td>
+<td>Wallet rebuilds the vault script from the claimed rules and refuses a mismatch</td>
+<td>Lying invite refused</td>
+</tr>
+<tr>
+<td>Dishonest relayer operator</td>
+<td>Add a second approver key of its own, or guardians it controls, to bypass the cosigner</td>
+<td>The cosigner refuses to run unless it is the only approver and the guardians are exactly the agreed list</td>
+<td>Both refused</td>
+</tr>
+<tr>
+<td>Anyone</td>
+<td>Freeze a redeem with a fake release marker</td>
+<td>Markers count only in transactions that spend the vault's coins</td>
+<td>Fake marker blocked nothing</td>
+</tr>
+<tr>
+<td>Cosigner loses its disk</td>
+<td>Pay a burn twice after a rebuild</td>
+<td>Rebuild reads the wallet's write once record of everything signed, plus the chains</td>
+<td>Replay after rebuild refused</td>
+</tr>
+<tr>
+<td>Redeemer</td>
+<td>Use refunds to burn through the daily limit</td>
+<td>Contract accepts only vault address prefixes; refunds keep the 0.05 THC fee</td>
+<td>Contract refusal tested</td>
+</tr>
+<tr>
+<td>Captures 2 of 3 guardians on Base</td>
+<td>Install their own keys and mint</td>
+<td>Public 2 day wait, watcher alarm, cancel by the honest guardian is not possible with only 1 of 3, so the defense is the alarm plus people redeeming. Keep guardians on hardware wallets in different places</td>
+<td>Alarm tested</td>
+</tr>
+<tr>
+<td>Captures 2 of 3 vault guardians</td>
+<td>Take the vault</td>
+<td>Only after 24 days of no movement; the vault moves with every release, and the watcher sees any recovery. Hardware wallets, different places</td>
+<td>By design</td>
+</tr>
+<tr>
+<td>Spam</td>
+<td>Jam the bridge</td>
+<td>1 THC minimum both ways, merge of small coins, daily limit</td>
+<td>16 deposit test</td>
+</tr>
+<tr>
+<td>Fake token on Base</td>
+<td>Trick buyers</td>
+<td>One official address in the wallet binary, the website, CMC, CoinGecko, Basescan, X and Telegram; the website says any other is fake</td>
+<td>Website built</td>
+</tr>
+<tr>
+<td>Website hijack</td>
+<td>Swap the official address</td>
+<td>The wallet's built in address does not change with the website; registrar lock, DNSSEC, two factor, HSTS, content policy on bridge pages</td>
+<td>Headers built</td>
+</tr>
+<tr>
+<td>Phishing</td>
+<td>Steal users' seed phrases</td>
+<td>We never DM first, no claim site, no presale, no airdrop, stated everywhere</td>
+<td>Copy built</td>
+</tr>
+</tbody>
+</table>
+<h2>What a stolen key can never do</h2>
+<ul>
+<li>Mint THC on Base without a real, deep enough deposit, unless both bridge servers are taken.</li>
+<li>Pay out of the vault without a real final burn, unless both bridge servers are taken.</li>
+<li>Push supply on Base past 300M, ever.</li>
+<li>Freeze or move anyone's THC on Base (a pause stops minting and redeeming, never transfers).</li>
+</ul>
+<h2>Residual risks we accept</h2>
+<ul>
+<li>Both bridge servers taken at once: loss capped by the daily limit on Base and by how fast the guardians pause.</li>
+<li>2 of 3 guardians taken: a 2 day public window to react.</li>
+<li>Bugs nobody has found yet: reduced by the independent review, a bug bounty, and starting with a small limit.</li>
+</ul><p class="foot">HempCoin (THC). hempcoin.org/security.html</p></body></html>

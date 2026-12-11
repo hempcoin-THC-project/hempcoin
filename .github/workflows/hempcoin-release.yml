@@ -7,7 +7,7 @@ on:
   push:
     tags: ['v*']
     branches: ['claude/seedling', 'seedling']
-    paths-ignore: ['contrib/**', 'explorer/**', 'doc/**', '**.md']
+    paths-ignore: ['contrib/**', 'explorer/**', 'website/**', 'doc/**', '**.md']
 
 permissions:
   contents: write

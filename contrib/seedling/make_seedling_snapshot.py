@@ -33,6 +33,6 @@ with open(os.path.join(here, 'seedling_snapshot.txt'), 'w') as f:
 hdr = ['// Seedling testnet snapshot (worthless practice coins). Made by thc/seedling/make_seedling_snapshot.py.',
        '#ifndef THC_SEEDLING_H', '#define THC_SEEDLING_H', '#ifndef THC_SEEDLING_GENESIS_NONCE', '#define THC_SEEDLING_GENESIS_NONCE 33059', '#define THC_SEEDLING_GENESIS_HASH "00002aa64c2365705c67077ff5475f5f50453d112ed1e378ca3324b6d5254f0e"', '#endif', f'#define THC_SEEDLING_LAST_BLOCK {len(blocks)}',
        '#define THC_SEEDLING_COINBASES std::vector<uint256>{ \\'] + [f'    uint256{{"{t}"}}, \\' for t in txids] + ['}', '#endif', '']
-open('/home/claude/qtum/src/kernel/thc_seedling.h', 'w').write('\n'.join(hdr))
+open(os.path.join(os.environ.get('QTUM_SRC', '/home/claude/qtum/src'), 'kernel', 'thc_seedling.h'), 'w').write('\n'.join(hdr))
 json.dump([{k: v for k, v in p.items() if k != 'h160'} for p in practice], open(os.path.join(here, 'practice_keys.json'), 'w'), indent=1)
 print('launch', launch['testnet_address'], 'coinbases', txids)

@@ -1,0 +1,9 @@
+{
+  "note": "THC on Base. Fill these in at the Base launch, rebuild the site, and publish the same values in the wallet (src/wallet/rpc/basebridge.cpp MAIN_BRIDGE and MAIN_TOKEN), on CoinMarketCap, CoinGecko, Basescan, X and Telegram.",
+  "launched": false,
+  "token": "",
+  "bridge_vault": "",
+  "chain_id": 8453,
+  "base_rpc": "https://mainnet.base.org",
+  "explorer_api": "https://explorer.hempcoin.org/api"
+}
