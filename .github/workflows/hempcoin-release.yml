@@ -118,8 +118,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=seedling-v0.1.0
-          for i in $(seq 1 90); do [ "$(gh release view "$TAG" -R "${{ github.repository }}" --json targetCommitish -q .targetCommitish 2>/dev/null)" = "${{ github.sha }}" ] && break; sleep 60; done
+          TAG=seedling-build-${{ github.run_number }}
+          for i in $(seq 1 90); do gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 && break; sleep 60; done
           gh release upload "$TAG" HempCoin-macos.tar.gz -R "${{ github.repository }}" --clobber
           gh release download "$TAG" -p SHA256SUMS.txt -R "${{ github.repository }}" --clobber
           grep -v HempCoin-macos SHA256SUMS.txt > s.txt || true; shasum -a 256 HempCoin-macos.tar.gz >> s.txt; mv s.txt SHA256SUMS.txt
@@ -142,9 +142,10 @@ jobs:
           cd dist
           sha256sum HempCoin-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          TAG=seedling-v0.1.0
-          gh release delete "$TAG" -R "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create "$TAG" HempCoin-* SHA256SUMS.txt -R "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
-            --title "Seedling testnet v0.1.0 (practice coins, worthless on purpose)" \
+          # Each build gets its own tag and becomes the latest release, so the website links
+          # (releases/latest/download/...) always point at the newest build. Old tags are never reused.
+          TAG=seedling-build-${{ github.run_number }}
+          gh release create "$TAG" HempCoin-* SHA256SUMS.txt -R "${{ github.repository }}" --target "${{ github.sha }}" --latest \
+            --title "Seedling testnet build ${{ github.run_number }} (practice coins, worthless on purpose)" \
             --notes "HempCoin Quantum Harvest public testnet. Wallets for Windows, macOS (Apple Silicon) and Linux. On Windows open Start HempCoin Testnet.exe; elsewhere start the wallet with -testnet. Testnet coins have no value. Check downloads against SHA256SUMS.txt."
 

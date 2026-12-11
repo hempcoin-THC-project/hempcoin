@@ -13,7 +13,7 @@ The node is a fork of Qtum 30.3, which is built on Bitcoin Core 30. Every Komodo
 | Thing | Where |
 |---|---|
 | Node, wallet and Qt code | github.com/hempcoin-THC-project/hempcoin, branch **claude/seedling** (src/). Original 2014 code: github.com/hempcoin-project/THC (old org, read only). |
-| Release builds | GitHub Actions workflow "HempCoin release builds" (.github/workflows/hempcoin-release.yml). It runs on a push to claude/seedling and publishes pre-release seedling-v0.1.0 (Windows, Mac, Linux, SHA256SUMS.txt). Changes only in contrib, explorer, website, doc or .md files do not trigger it. |
+| Release builds | GitHub Actions workflow "HempCoin release builds" (.github/workflows/hempcoin-release.yml). It runs on a push to claude/seedling and publishes a new release tagged seedling-build-N, marked latest (Windows, Mac, Linux, SHA256SUMS.txt). The website links to releases/latest/download/ so it always serves the newest build. Old tags are never reused. Changes only in contrib, explorer, website, doc or .md files do not trigger it. |
 | Website and whitepaper source | website/ in the same repo. See website/README.md for how to build and upload. |
 | Explorer and faucet | explorer/ in the repo. Runs on the explorer droplet as services thc-web and thc-indexer. |
 | Testnet tools | contrib/seedling/: install.sh (roles seed, explorer, node), stake_setup.sh, launch scripts, selftest.sh (end to end test), practice_keys.json, the snapshot file. |

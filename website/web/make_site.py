@@ -546,8 +546,8 @@ for d in ('downloads', 'img', 'images', 'whitepaper', 'roadmap', 'hemptrac', 'wa
 
 # Seedling public testnet. Flip on only once blocks are really being made: TESTNET_LIVE=1 python3 make_site.py
 TESTNET_LIVE = os.environ.get('TESTNET_LIVE') == '1'
-REL = 'https://github.com/hempcoin-THC-project/hempcoin/releases/download/seedling-v0.1.0/'
-REL_PAGE = 'https://github.com/hempcoin-THC-project/hempcoin/releases/tag/seedling-v0.1.0'
+REL = 'https://github.com/hempcoin-THC-project/hempcoin/releases/latest/download/'
+REL_PAGE = 'https://github.com/hempcoin-THC-project/hempcoin/releases/latest'
 EXPLORER = 'https://explorer.hempcoin.org'
 
 
@@ -567,7 +567,7 @@ def testnet_live(p, s):
     if p == 'wallets.html':
         lk = 'color:var(--g300);text-decoration:underline'
         box = (f'''<div id="get" style="margin:0 0 1.8rem;padding:1.3rem 1.5rem;border:1px solid rgba(61,170,74,.5);border-radius:16px;background:rgba(61,170,74,.08);max-width:760px">
-<div style="font-weight:700;font-size:1.05rem;margin-bottom:.9rem">Download the HempCoin wallet · Seedling testnet v0.1.0</div>
+<div style="font-weight:700;font-size:1.05rem;margin-bottom:.9rem">Download the HempCoin wallet · Seedling testnet</div>
 <div class="btns" style="margin:0"><a href="{REL}HempCoin-win64.zip" class="btn-p" rel="noopener">Windows</a><a href="{REL}HempCoin-macos.tar.gz" class="btn-p" rel="noopener">Mac</a><a href="{REL}HempCoin-linux64.tar.gz" class="btn-p" rel="noopener">Linux</a></div>
 <div style="font-size:.88rem;margin-top:.9rem;opacity:.9"><a href="testnet.html" style="{lk}">How to start</a> · <a href="{REL}SHA256SUMS.txt" style="{lk}" rel="noopener">SHA256 checksums</a> · <a href="{REL_PAGE}" style="{lk}" target="_blank" rel="noopener">All files on GitHub</a> · <a href="downloads/THC_Get_Private_Keys.zip" style="{lk}" download>Old key tool</a></div>
 </div>''')
