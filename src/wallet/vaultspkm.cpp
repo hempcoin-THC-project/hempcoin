@@ -72,6 +72,25 @@ bool VaultScriptPubKeyMan::DeriveKey(std::span<const unsigned char> master, bool
     return ok;
 }
 
+bool VaultScriptPubKeyMan::GetStakingSeeds(const std::set<CScript>& scripts, std::vector<std::vector<unsigned char>>& out) const
+{
+    LOCK(cs_vault);
+    std::vector<unsigned char> master;
+    if (!GetSeed(master) || master.size() != 32) return false;
+    for (const auto& [key, spk] : m_by_index) {
+        if (!scripts.count(spk)) continue;
+        std::vector<unsigned char> key_seed(32);
+        unsigned char idx[4];
+        WriteLE32(idx, key.second);
+        const unsigned char chain = key.first ? 1 : 0;
+        CSHA256().Write(reinterpret_cast<const unsigned char*>(KEY_TAG), strlen(KEY_TAG))
+            .Write(master.data(), master.size()).Write(&chain, 1).Write(idx, 4).Finalize(key_seed.data());
+        out.push_back(std::move(key_seed));
+    }
+    memory_cleanse(master.data(), master.size());
+    return true;
+}
+
 std::string VaultScriptPubKeyMan::SeedToPhrase(std::span<const unsigned char> seed)
 {
     // BIP39: 256 bits of entropy plus the first 8 bits of its SHA256 give 24 words of 11 bits.

@@ -644,9 +644,14 @@ void ThcToolsPage::quantumVault()
     // Stake from vault
     auto* stake = new QWidget;
     auto* stv = new QVBoxLayout(stake);
-    stv->addWidget(wrapLabel(tr("Stake coins held in your thc1z vault. Blocks are signed with the vault's post quantum key, "
-                                "and rewards go back into the same vault. Keep this wallet open. The seed stays in memory only "
-                                "and is wiped when you stop or close the wallet.")));
+    stv->addWidget(wrapLabel(tr("Stake coins held in your vaults. Blocks are signed with the vault's post quantum key, "
+                                "and rewards go back into the same vault. Keep this wallet open. Vault keys stay in memory only "
+                                "and are wiped when you stop or close the wallet. Coins you claimed with Claim Old Coins are in "
+                                "this wallet's vaults: press Stake My Wallet's Vaults. A coin can stake once it is 500 blocks old "
+                                "(about 4.4 hours).")));
+    auto* stMine = new QPushButton(tr("Stake My Wallet's Vaults"));
+    stv->addWidget(stMine);
+    stv->addWidget(wrapLabel(tr("Or stake a separate vault by its seed:")));
     auto* stseed = new QLineEdit;
     stseed->setEchoMode(QLineEdit::Password);
     stseed->setPlaceholderText(tr("Vault seed"));
@@ -689,6 +694,18 @@ void ThcToolsPage::quantumVault()
         try {
             rpc("startvaultstaking", p, false);
             stseed->clear();
+            showStake();
+        } catch (...) {
+            stInfo->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(stMine, &QPushButton::clicked, d, [=, this] {
+        try {
+            UniValue seeds = rpc("getvaultstakingseeds", UniValue(UniValue::VARR));
+            if (seeds.empty()) { stInfo->setText(tr("No coins in this wallet's vaults yet. Claim or receive coins first.")); return; }
+            UniValue p(UniValue::VARR);
+            p.push_back(seeds);
+            rpc("startvaultstaking", p, false);
             showStake();
         } catch (...) {
             stInfo->setText(rpcError(std::current_exception()));

@@ -119,6 +119,38 @@ RPCHelpMan getvaultphrase()
     };
 }
 
+RPCHelpMan getvaultstakingseeds()
+{
+    return RPCHelpMan{"getvaultstakingseeds",
+        "Key seeds of this wallet's vault addresses that hold coins, for startvaultstaking. They can spend those coins:\n"
+        "pass them straight to startvaultstaking and never store or share them.\n"
+        "Example: hempcoin-cli startvaultstaking \"$(hempcoin-cli getvaultstakingseeds)\"\n",
+        {},
+        RPCResult{RPCResult::Type::ARR, "", "Hex seeds", {{RPCResult::Type::STR_HEX, "seed", ""}}},
+        RPCExamples{HelpExampleCli("getvaultstakingseeds", "")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+    if (!pwallet) return UniValue::VNULL;
+    LOCK(pwallet->cs_wallet);
+    EnsureWalletIsUnlocked(*pwallet);
+    const VaultScriptPubKeyMan& vault = EnsureVault(*pwallet);
+    std::set<CScript> held;
+    for (const auto& [txid, wtx] : pwallet->mapWallet) {
+        for (unsigned int i = 0; i < wtx.tx->vout.size(); ++i) {
+            const CScript& spk = wtx.tx->vout[i].scriptPubKey;
+            if (vault.IsMine(spk) && !pwallet->IsSpent(COutPoint(txid, i))) held.insert(spk);
+        }
+    }
+    std::vector<std::vector<unsigned char>> seeds;
+    if (!vault.GetStakingSeeds(held, seeds)) throw JSONRPCError(RPC_WALLET_ERROR, "Vault seed not readable");
+    UniValue arr(UniValue::VARR);
+    for (auto& sd : seeds) { arr.push_back(HexStr(sd)); memory_cleanse(sd.data(), sd.size()); }
+    return arr;
+},
+    };
+}
+
 RPCHelpMan restorevaultphrase()
 {
     return RPCHelpMan{"restorevaultphrase",

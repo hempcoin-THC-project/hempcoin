@@ -85,6 +85,8 @@ public:
     util::Result<std::vector<VaultAddress>> ExportAddresses(bool internal, uint32_t count);
     //! Watch only import.
     bool ImportAddress(WalletBatch& batch, const VaultAddress& addr);
+    //! Key seeds of the given vault scripts, for the vault staker (wallet must be unlocked).
+    bool GetStakingSeeds(const std::set<CScript>& scripts, std::vector<std::vector<unsigned char>>& out) const;
     //! The master seed as 24 BIP39 words (wallet must be unlocked).
     util::Result<std::string> GetPhrase() const;
     static util::Result<std::vector<unsigned char>> PhraseToSeed(const std::string& phrase);
