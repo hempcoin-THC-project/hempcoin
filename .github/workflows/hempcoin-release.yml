@@ -84,10 +84,18 @@ jobs:
         with:
           submodules: recursive
       - name: Install build tools
-        run: brew install cmake boost@1.85 pkgconf libevent qt@6 qrencode sqlite openssl@3 gmp zeromq
+        run: brew install cmake pkgconf automake libtool
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: depends/built
+          key: depends-mac-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      - name: Build dependencies (self contained, so the app runs on any Mac)
+        run: make -C depends NO_IPC=1 -j"$(sysctl -n hw.ncpu)"
       - name: Build HempCoin
         run: |
-          cmake -B build -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DCMAKE_PREFIX_PATH="$(brew --prefix boost@1.85);$(brew --prefix qt@6);$(brew --prefix openssl@3)" -DBoost_ROOT="$(brew --prefix boost@1.85)"
+          TC=$(ls -d depends/*-apple-darwin*/toolchain.cmake | head -1)
+          cmake -B build --toolchain "$TC" -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF
           cmake --build build -j"$(sysctl -n hw.ncpu)" --target qtum-qt qtumd qtum-cli
       - name: Package
         run: |
@@ -101,11 +109,22 @@ jobs:
         with:
           name: HempCoin-macos
           path: HempCoin-macos.tar.gz
+      - name: Add to the Seedling pre-release
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=seedling-v0.1.0
+          for i in $(seq 1 90); do gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 && break; sleep 60; done
+          gh release upload "$TAG" HempCoin-macos.tar.gz -R "${{ github.repository }}" --clobber
+          gh release download "$TAG" -p SHA256SUMS.txt -R "${{ github.repository }}" --clobber
+          grep -v HempCoin-macos SHA256SUMS.txt > s.txt || true; shasum -a 256 HempCoin-macos.tar.gz >> s.txt; mv s.txt SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt -R "${{ github.repository }}" --clobber
 
   publish:
     name: Publish Seedling testnet pre-release
     if: github.ref_type == 'branch'
-    needs: [windows, linux, macos]
+    needs: [windows, linux]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
