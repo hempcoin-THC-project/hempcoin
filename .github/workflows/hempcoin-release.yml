@@ -83,10 +83,10 @@ jobs:
         with:
           submodules: recursive
       - name: Install build tools
-        run: brew install cmake boost pkgconf libevent qt@6 qrencode sqlite openssl@3 gmp zeromq
+        run: brew install cmake boost@1.85 pkgconf libevent qt@6 qrencode sqlite openssl@3 gmp zeromq
       - name: Build HempCoin
         run: |
-          cmake -B build -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DCMAKE_PREFIX_PATH="$(brew --prefix qt@6);$(brew --prefix openssl@3)"
+          cmake -B build -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DCMAKE_PREFIX_PATH="$(brew --prefix boost@1.85);$(brew --prefix qt@6);$(brew --prefix openssl@3)" -DBoost_ROOT="$(brew --prefix boost@1.85)"
           cmake --build build -j"$(sysctl -n hw.ncpu)" --target qtum-qt qtumd qtum-cli
       - name: Package
         run: |
