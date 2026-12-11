@@ -7,6 +7,8 @@
 #include <qt/receivecoinsdialog.h>
 #include <qt/forms/ui_receivecoinsdialog.h>
 
+static constexpr int THC_VAULT_ADDRESS_TYPE = -1;
+
 #include <interfaces/node.h>
 #include <qt/addresstablemodel.h>
 #include <qt/guiutil.h>
@@ -16,7 +18,10 @@
 #include <qt/walletmodel.h>
 #include <qt/styleSheet.h>
 
+#include <univalue.h>
+
 #include <QAction>
+#include <QUrl>
 #include <QCursor>
 #include <QMessageBox>
 #include <QScrollBar>
@@ -99,6 +104,11 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
         if (model->wallet().taprootEnabled()) {
             add_address_type(OutputType::BECH32M, tr("Bech32m (Taproot)"), tr("Bech32m (BIP-350) is an upgrade to Bech32, wallet support is still limited."));
         }
+        // THC: a post quantum vault address is the default and listed first.
+        ui->addressType->insertItem(0, tr("Quantum Vault (recommended)"), THC_VAULT_ADDRESS_TYPE);
+        ui->addressType->setItemData(0, tr("A vault address (thc1z). Coins sent here are protected by NIST FIPS 204 post quantum "
+                                           "signatures and can stake. Your normal wallet backup covers it."), Qt::ToolTipRole);
+        ui->addressType->setCurrentIndex(0);
 
         // Set the button to be enabled or disabled based on whether the wallet can give out new addresses.
         ui->receiveButton->setEnabled(model->wallet().canGetAddresses());
@@ -152,6 +162,29 @@ void ReceiveCoinsDialog::on_receiveButton_clicked()
 
     QString address;
     QString label = ui->reqLabel->text();
+    if (ui->addressType->currentData().toInt() == THC_VAULT_ADDRESS_TYPE) {
+        // THC: vault addresses come from the wallet's own vault key (getnewvaultaddress).
+        try {
+            UniValue params(UniValue::VARR);
+            params.push_back(label.toStdString());
+            QByteArray enc = QUrl::toPercentEncoding(model->getWalletName());
+            const UniValue r = model->node().executeRpc("getnewvaultaddress", params, "/wallet/" + std::string(enc.constData(), enc.length()));
+            address = QString::fromStdString(r.get_str());
+        } catch (const UniValue& e) {
+            const UniValue& m = e.find_value("message");
+            QMessageBox::critical(this, windowTitle(), tr("Could not make a vault address: %1").arg(m.isStr() ? QString::fromStdString(m.get_str()) : QString()));
+            return;
+        } catch (const std::exception& e) {
+            QMessageBox::critical(this, windowTitle(), tr("Could not make a vault address: %1").arg(QString::fromStdString(e.what())));
+            return;
+        }
+        SendCoinsRecipient _info(address, label, ui->reqAmount->value(), ui->reqMessage->text());
+        model->getRecentRequestsTableModel()->addNewRequest(_info);
+        info = _info;
+        clear();
+        accept();
+        return;
+    }
     /* Generate new receiving address */
     const OutputType address_type = (OutputType)ui->addressType->currentData().toInt();
     address = model->getAddressTableModel()->addRow(AddressTableModel::Receive, label, "", address_type);

@@ -17,7 +17,12 @@
 #include <qt/receivecoinsdialog.h>
 #include <qt/hardwaresigntx.h>
 
+#include <chainparams.h>
+#include <interfaces/node.h>
+#include <univalue.h>
 #include <QDialog>
+#include <QRegularExpression>
+#include <QUrl>
 #include <QString>
 
 #include <bitcoin-build-config.h> // IWYU pragma: keep
@@ -103,9 +108,20 @@ bool ReceiveRequestDialog::refreshAddress()
     if(!model || !model->getAddressTableModel() || !model->getRecentRequestsTableModel())
         return false;
 
-    /* Generate new receiving address */
-    OutputType address_type = model->wallet().getDefaultAddressType();
-    info.address = model->getAddressTableModel()->addRow(AddressTableModel::Receive, info.label, "", address_type);
+    /* THC: the receive page hands out a post quantum vault address (thc1z) from the wallet's own vault key.
+       Fall back to a normal address only if the wallet cannot make vault addresses. */
+    info.address.clear();
+    try {
+        UniValue params(UniValue::VARR);
+        params.push_back(info.label.toStdString());
+        QByteArray enc = QUrl::toPercentEncoding(model->getWalletName());
+        info.address = QString::fromStdString(model->node().executeRpc("getnewvaultaddress", params, "/wallet/" + std::string(enc.constData(), enc.length())).get_str());
+    } catch (...) {
+    }
+    if (info.address.isEmpty()) {
+        OutputType address_type = model->wallet().getDefaultAddressType();
+        info.address = model->getAddressTableModel()->addRow(AddressTableModel::Receive, info.label, "", address_type);
+    }
 
     /* Store request for later reference */
     if(!info.address.isEmpty())
@@ -125,7 +141,9 @@ bool ReceiveRequestDialog::getDefaultAddress()
     for(int i = submodel->rowCount(QModelIndex()) -1; i >= 0; i--)
     {
         SendCoinsRecipient entry = submodel->entry(i).recipient;
-        if(entry.label.isEmpty() && entry.message.isEmpty() && entry.amount == 0)
+        // THC: only reuse a plain request if it is a vault address, so older wallets move to vaults.
+        if(entry.label.isEmpty() && entry.message.isEmpty() && entry.amount == 0 &&
+           QRegularExpression(QStringLiteral("^%1[zry9]").arg(QString::fromStdString(Params().Bech32HRP() + "1"))).match(entry.address).hasMatch())
         {
             info = entry;
             foundDefault = true;

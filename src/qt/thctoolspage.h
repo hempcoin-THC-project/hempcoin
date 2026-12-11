@@ -12,6 +12,8 @@ class ClientModel;
 class PlatformStyle;
 class WalletModel;
 class QLabel;
+class QPushButton;
+class QCheckBox;
 #include <functional>
 #include <string>
 
@@ -42,6 +44,9 @@ public Q_SLOTS:
     void refresh();
 
 private Q_SLOTS:
+    void protectCoins();
+    void toggleStaking();
+    void vaultHelp();
     void importOldKeys();
     void quantumVault();
     void jackpots();
@@ -80,6 +85,15 @@ private:
     QLabel* heightSub{nullptr};
     QLabel* vaultValue{nullptr};
     QLabel* vaultSub{nullptr};
+    QLabel* stepVault{nullptr};
+    QLabel* stepStake{nullptr};
+    QPushButton* protectBtn{nullptr};
+    QPushButton* stakeBtn{nullptr};
+    QCheckBox* autoStakeBox{nullptr};
+    bool autoStakeTried{false};
+    bool vaultStakingOn{false};
+    //! Start or stop staking this wallet's vault coins. Returns an error text, empty on success.
+    QString startVaultStaking();
 };
 
 #endif // BITCOIN_QT_THCTOOLSPAGE_H

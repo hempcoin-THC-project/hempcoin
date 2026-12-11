@@ -119,6 +119,7 @@ WalletView::WalletView(WalletModel* wallet_model, const PlatformStyle* _platform
     connect(overviewPage, &OverviewPage::transactionClicked, transactionView, qOverload<const QModelIndex&>(&TransactionView::focusTransaction));
 
     connect(overviewPage, &OverviewPage::outOfSyncWarningClicked, this, &WalletView::outOfSyncWarningClicked);
+    connect(overviewPage, &OverviewPage::openThcTools, this, &WalletView::openThcTools);
     // Clicking on a transaction on the overview page simply sends you to transaction history page
     connect(overviewPage, &OverviewPage::showMoreClicked, this, &WalletView::showMore);
 

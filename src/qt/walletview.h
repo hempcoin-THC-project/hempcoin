@@ -166,6 +166,8 @@ Q_SIGNALS:
     void incomingTokenTransaction(const QString& date, const QString& amount, const QString& type, const QString& address, const QString& label, const QString& walletName, const QString& title);
     /** Notify that the out of sync warning icon has been pressed */
     void outOfSyncWarningClicked();
+    /** THC: the overview vault banner asks for THC Tools */
+    void openThcTools();
     void showMore();
     void sendCoins(QString addr = "");
     void receiveCoins();

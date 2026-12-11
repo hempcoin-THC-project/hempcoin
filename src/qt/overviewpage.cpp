@@ -3,6 +3,14 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <qt/overviewpage.h>
+#include <chainparams.h>
+#include <interfaces/node.h>
+#include <univalue.h>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QUrl>
 #include <qt/forms/ui_overviewpage.h>
 
 #include <qt/bitcoinunits.h>
@@ -207,6 +215,25 @@ OverviewPage::OverviewPage(const PlatformStyle *platformStyle, QWidget *parent) 
 {
     ui->setupUi(this);
 
+    // THC: a banner at the top that says how much is protected in a vault and links to THC Tools.
+    thcBanner = new QFrame(this);
+    thcBanner->setObjectName("thcBanner");
+    thcBanner->setStyleSheet("QFrame#thcBanner { background: #0c1e0e; border: 1px solid #2d8a3a; border-radius: 10px; }"
+                             "QLabel { color: #e2f0e4; font-size: 13px; }"
+                             "QPushButton { background: #2d8a3a; color: white; border: 0; border-radius: 7px; padding: 7px 14px; font-weight: 600; }"
+                             "QPushButton:hover { background: #3daa4a; }");
+    auto* bl = new QHBoxLayout(thcBanner);
+    bl->setContentsMargins(14, 10, 14, 10);
+    thcBannerText = new QLabel(thcBanner);
+    thcBannerText->setWordWrap(true);
+    thcBannerButton = new QPushButton(tr("Protect and Stake"), thcBanner);
+    thcBannerButton->setCursor(Qt::PointingHandCursor);
+    bl->addWidget(thcBannerText, 1);
+    bl->addWidget(thcBannerButton, 0);
+    ui->verticalLayout_6->insertWidget(0, thcBanner);
+    thcBanner->setVisible(false);
+    connect(thcBannerButton, &QPushButton::clicked, this, &OverviewPage::openThcTools);
+
     // Set stylesheet
     SetObjectStyleSheet(ui->labelWalletStatus, StyleSheetNames::ButtonTransparent);
     SetObjectStyleSheet(ui->labelTransactionsStatus, StyleSheetNames::ButtonTransparent);
@@ -264,8 +291,53 @@ OverviewPage::~OverviewPage()
     delete ui;
 }
 
+void OverviewPage::updateThcBanner()
+{
+    if (!walletModel || !thcBanner) return;
+    const std::string hrp = Params().Bech32HRP() + "1";
+    double inVault = 0, notVault = 0;
+    try {
+        UniValue p(UniValue::VARR);
+        p.push_back(0);
+        QByteArray enc = QUrl::toPercentEncoding(walletModel->getWalletName());
+        const UniValue u = walletModel->node().executeRpc("listunspent", p, "/wallet/" + std::string(enc.constData(), enc.length()));
+        for (size_t i = 0; i < u.size(); ++i) {
+            const UniValue& c = u[i];
+            const std::string a = c["address"].isStr() ? c["address"].get_str() : std::string();
+            const double amt = c["amount"].isNum() ? c["amount"].get_real() : 0;
+            const bool vault = a.size() > hrp.size() && a.compare(0, hrp.size(), hrp) == 0 && std::string("zry9").find(a[hrp.size()]) != std::string::npos;
+            (vault ? inVault : notVault) += amt;
+        }
+    } catch (...) {
+        thcBanner->setVisible(false);
+        return;
+    }
+    const QLocale en(QLocale::English);
+    if (notVault > 0.00000001) {
+        thcBannerText->setText(tr("<b>%1 THC is not in a quantum vault yet.</b> One click in THC Tools moves it into your vault, "
+                                  "where it is safe from future quantum computers and can stake.").arg(en.toString(notVault, 'f', 2)));
+        thcBannerButton->setText(tr("Protect and Stake"));
+    } else if (inVault > 0) {
+        bool staking = false;
+        try {
+            staking = walletModel->node().executeRpc("getvaultstakinginfo", UniValue(UniValue::VARR), "")["running"].get_bool();
+        } catch (...) {
+        }
+        thcBannerText->setText(staking ? tr("<b>All %1 THC is in your quantum vault and staking is on.</b> Keep the wallet open to earn rewards.")
+                                             .arg(en.toString(inVault, 'f', 2))
+                                       : tr("<b>All %1 THC is in your quantum vault.</b> Turn on staking in THC Tools to earn rewards.")
+                                             .arg(en.toString(inVault, 'f', 2)));
+        thcBannerButton->setText(staking ? tr("THC Tools") : tr("Start Staking"));
+    } else {
+        thcBannerText->setText(tr("<b>New here?</b> THC Tools shows how to bring in old coins, protect them in a vault and stake."));
+        thcBannerButton->setText(tr("Get Started"));
+    }
+    thcBanner->setVisible(true);
+}
+
 void OverviewPage::setBalance(const interfaces::WalletBalances& balances)
 {
+    updateThcBanner();
     BitcoinUnit unit = walletModel->getOptionsModel()->getDisplayUnit();
     ui->labelBalance->setText(BitcoinUnits::formatPrivacy(unit, balances.balance, BitcoinUnits::SeparatorStyle::ALWAYS, m_privacy));
     ui->labelUnconfirmed->setText(BitcoinUnits::formatPrivacy(unit, balances.unconfirmed_balance, BitcoinUnits::SeparatorStyle::ALWAYS, m_privacy));

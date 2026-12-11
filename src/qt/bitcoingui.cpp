@@ -917,6 +917,7 @@ void BitcoinGUI::addWallet(WalletModel* walletModel)
     }
 
     connect(wallet_view, &WalletView::outOfSyncWarningClicked, this, &BitcoinGUI::showModalOverlay);
+    connect(wallet_view, &WalletView::openThcTools, this, &BitcoinGUI::gotoThcToolsPage);
     connect(wallet_view, &WalletView::showMore, this, &BitcoinGUI::gotoHistoryPage);
     connect(wallet_view, &WalletView::sendCoins, this, &BitcoinGUI::gotoSendCoinsPage);
     connect(wallet_view, &WalletView::receiveCoins, this, &BitcoinGUI::gotoReceiveCoinsPage);

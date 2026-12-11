@@ -23,6 +23,9 @@ namespace Ui {
 
 QT_BEGIN_NAMESPACE
 class QModelIndex;
+class QFrame;
+class QLabel;
+class QPushButton;
 QT_END_NAMESPACE
 
 /** Overview ("home") page widget */
@@ -47,6 +50,8 @@ Q_SIGNALS:
     void showMoreClicked();
     void transactionClicked(const QModelIndex &index);
     void outOfSyncWarningClicked();
+    //! THC: the vault banner asks to open THC Tools.
+    void openThcTools();
     void sendCoinsClicked(QString addr = "");
     void receiveCoinsClicked();
 
@@ -57,6 +62,10 @@ private:
     Ui::OverviewPage *ui;
     ClientModel* clientModel{nullptr};
     WalletModel* walletModel{nullptr};
+    QFrame* thcBanner{nullptr};
+    QLabel* thcBannerText{nullptr};
+    QPushButton* thcBannerButton{nullptr};
+    void updateThcBanner();
     bool m_privacy{false};
 
     const PlatformStyle* m_platform_style;
