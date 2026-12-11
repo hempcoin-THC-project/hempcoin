@@ -115,6 +115,13 @@ NGX
   ln -sf /etc/nginx/sites-available/explorer /etc/nginx/sites-enabled/explorer
   rm -f /etc/nginx/sites-enabled/default
   nginx -t && systemctl reload nginx
+  until thc getblockchaininfo >/dev/null 2>&1; do sleep 2; done
+  if ! thc listwallets | grep -q '"faucet"'; then
+    thc loadwallet faucet >/dev/null 2>&1 || thc createwallet faucet >/dev/null
+  fi
+  grep -q '^wallet=faucet' "$CONF" || sed -i "/^\[test\]/a wallet=faucet" "$CONF"
+  [ -f /home/thc/.hempcoin/faucetaddress ] || thc -rpcwallet=faucet getnewvaultaddress faucet > /home/thc/.hempcoin/faucetaddress
+  echo "== faucet address (fund it at launch): $(cat /home/thc/.hempcoin/faucetaddress)"
   systemctl daemon-reload; systemctl enable --now thc-indexer thc-web
   CERTARGS=""; for n in $NAMES; do CERTARGS="$CERTARGS -d $n"; done
   certbot --nginx --non-interactive --agree-tos -m "$EMAIL" --redirect $CERTARGS \
