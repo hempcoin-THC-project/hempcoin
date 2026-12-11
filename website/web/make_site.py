@@ -194,8 +194,7 @@ b = b.replace(_proof, '''<!-- ARCHIVE 2018 -->
 ''', 1)
 b = cut(b, '<!-- STABLECOIN -->', '<!-- BUILDERS -->')
 
-# contact: no phone. GitHub: the new chain and the original code
-b = sub(b, '<div class="c-row"><span>Phone</span><a href="tel:2567590161">256.759.0161</a></div>', '')
+# GitHub: the new chain and the original code
 b = b.replace('<a href="https://github.com/hempcoin-project/THC" target="_blank" class="trust-badge">⌥ GitHub</a>',
               '<a href="https://github.com/hempcoin-THC-project/hempcoin" target="_blank" rel="noopener" class="trust-badge">⌥ GitHub (new chain)</a> <a href="https://github.com/hempcoin-project/THC" target="_blank" rel="noopener" class="trust-badge">⌥ GitHub (original 2014)</a>')
 # origin

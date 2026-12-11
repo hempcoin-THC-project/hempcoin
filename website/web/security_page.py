@@ -16,34 +16,19 @@ else:
 CACHE = os.path.join(HERE, 'security_files')
 CFG = json.load(open(os.path.join(HERE, 'official.json')))
 
-PUBLIC_EDITS = [
-    (r'^# THC on Base bridge: internal security review', '# THC on Base bridge: security review'),
-    (r'the Quarkslab chain audit', 'the outside audit of the HempCoin chain'),
-    # who reviewed: plain about it being AI review, and about what it is not
-    (r'December 10, 2026, three rounds\..*?read the limits section\.',
-     'December 2026. Three rounds of in depth AI security review. Rounds 1 and 2 were done by the AI that helped write '
-     'the code. Round 3 was done by a separate AI reviewer that had never seen the code or this report, together with '
-     'a professional tool kit (static analysis, coverage, mutation testing, fuzzing and formal proof). This is not an '
-     'outside audit firm\'s sign off; an outside audit comes before mainnet. Read the limits section.'),
-    (r'Part of this round\'s code was written right before a session timeout and had not been tested; it was finished and tested here\. ', ''),
-    # who holds keys: never published
-    (r' Launch setup: guardians are you and two friends, 2 required, the longest wait\.', ' Launch setup: independent guardians, 2 required, the longest wait.'),
-    (r'Tim and two friends \(not the relayer or cosigner\)', 'Independent guardians on hardware wallets (never the relayer or cosigner)'),
-    (r'Tim and two friends', 'Independent guardians on hardware wallets'),
-    (r'Bridge operator, server 1', 'Bridge operator, its own server'),
-    (r'Cosigner \(a different person\), server 2', 'Cosigner, a different operator on a different server'),
-    (r'Watcher \| Anyone, server 3', 'Watcher | Anyone, on another server'),
-    # the incident runbook stays private
-    (r'\| Threat model and runbook \| Who could attack, what stops them, what to do at 2am \| THREAT_MODEL\.md, RUNBOOK\.md \|',
-     '| Threat model and incident plan | Who could attack, what stops them, what to do when an alarm fires | Threat model published here; the incident runbook is kept private |'),
-    (r'THREAT_MODEL\.md and RUNBOOK\.md added\.', 'Threat model and a private incident runbook added.'),
-]
+# The text swaps that turn the private review notes into public documents, and the words that must never
+# appear in them, live in security_private.py next to this file. That file is not in the public repo:
+# it names who holds which key. Without it the public copies in bridge/base are used as they are.
+try:
+    from security_private import PUBLIC_EDITS, PRIVATE_WORDS
+except ImportError:
+    PUBLIC_EDITS, PRIVATE_WORDS = [], ()
 
 
 def public(text):
     for pat, rep in PUBLIC_EDITS:
         text = re.sub(pat, rep, text, flags=re.S | re.M)
-    for word in ('Tim', 'friend', 'RUNBOOK', 'Quarkslab', 'Bittrex'):
+    for word in PRIVATE_WORDS:
         assert not re.search(r'\b' + word, text), f'private word left in a public document: {word}'
     return text
 

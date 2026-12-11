@@ -35,7 +35,7 @@ Rule for edits: make_site.py fails loudly ("missing: ...") when a text swap no l
 
 ## Upload
 
-The site is on Namecheap shared hosting (cPanel, premium220.web-hosting.com). The live folder is /home/webtkmtw/hempcoin.org. The owner signs in to cPanel himself.
+The site is on shared hosting with cPanel. The hosting details are in the private project notes. The owner signs in to cPanel himself.
 
 1. Zip only the changed files from web/hempcoin_site, keeping their folders.
 2. In cPanel File Manager, open the hempcoin.org folder, then Upload, tick Overwrite, and upload the zip.
