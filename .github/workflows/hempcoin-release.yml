@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Install cross compiler
         run: |
           sudo apt-get update
@@ -50,6 +52,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Install build tools
         run: |
           sudo apt-get update
@@ -73,9 +77,11 @@ jobs:
 
   macos:
     name: macOS (Apple Silicon)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Install build tools
         run: brew install cmake boost pkgconf libevent qt@6 qrencode sqlite openssl@3 gmp zeromq
       - name: Build HempCoin
