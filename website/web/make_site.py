@@ -597,8 +597,17 @@ if TESTNET_LIVE:
 <section class="wallet-section"><div class="s-label">Start in three steps</div><h2>Join the testnet</h2>
 <div class="p-grid">
 <div class="p-card"><h4>1. Download</h4><p>Get the wallet for <a href="{REL}HempCoin-win64.zip">Windows</a>, <a href="{REL}HempCoin-macos.tar.gz">Mac</a> or <a href="{REL}HempCoin-linux64.tar.gz">Linux</a>. Check the file against <a href="{REL}SHA256SUMS.txt">SHA256SUMS.txt</a>.</p></div>
-<div class="p-card"><h4>2. Start it in testnet mode</h4><p>Windows: make a shortcut to hempcoin-qt.exe and add <code>-testnet</code> at the end of Target. Mac: unzip, right click hempcoin-qt and choose Open the first time (the test build is not notarized), or run <code>./hempcoin-qt -testnet</code> in Terminal. Linux: <code>./hempcoin-qt -testnet</code>.</p></div>
+<div class="p-card"><h4>2. Start it in testnet mode</h4><p>Windows: unzip, then open <b>Start HempCoin Testnet.exe</b>. If Windows says it protected your PC, click More info, then Run anyway (the test build is not signed yet). Mac: unzip, right click hempcoin-qt and choose Open the first time (the test build is not notarized), or run <code>./hempcoin-qt -testnet</code> in Terminal. Linux: <code>./hempcoin-qt -testnet</code>.</p></div>
 <div class="p-card"><h4>3. Get practice coins</h4><p>Copy a receive address (it starts with tthc1) and paste it into the faucet at <a href="{EXPLORER}" target="_blank" rel="noopener">explorer.hempcoin.org</a> for 100 test THC a day.</p></div>
+</div></section>
+<hr class="div">
+<section class="wallet-section"><div class="s-label">Protect and stake</div><h2>Vault and staking in two clicks</h2>
+<p class="intro">Open <b>THC Tools</b> in the wallet. The <b>Start Here</b> row walks you through it, and the <b>IN YOUR VAULT</b> card shows how much is protected and how much is not.</p>
+<div class="p-grid">
+<div class="p-card"><h4>1. Protect your coins</h4><p>Press <b>Move Into My Vault</b>. Every coin not in a vault moves into a vault of your own wallet, protected by post quantum keys. Vault addresses start with tthc1z on the testnet and thc1z on mainnet.</p></div>
+<div class="p-card"><h4>2. Start staking</h4><p>Press <b>Start Staking</b> and leave the wallet open. Tick <b>Start staking when I open the wallet</b> and it turns itself on next time.</p></div>
+<div class="p-card"><h4>3. Wait for your coins to rest</h4><p>A coin can stake once it is 500 blocks old, about 4.5 hours, and rests again after it wins. Each win pays at least 0.9 THC into your vault, plus the chance of a jackpot block.</p></div>
+<div class="p-card"><h4>4. Back up once</h4><p>Press <b>Back Up Wallet</b>. One file saves your normal coins and every vault. New coins sent to your Receive address go straight into a vault.</p></div>
 </div></section>
 <hr class="div">
 <section class="wallet-section"><div class="s-label">Practice the upgrade</div><h2>Claim old coins like it is launch day</h2>
