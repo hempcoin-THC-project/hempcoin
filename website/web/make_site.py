@@ -564,6 +564,19 @@ def testnet_live(p, s):
     s = s.replace('Built and tested; downloads open with the public testnet.', 'The Seedling testnet is live: download it and try everything with practice coins.')
     s = s.replace('Since 2013 · No Premine · No ICO · No VC</div>', 'Since 2013 · No Premine · No ICO · No VC</div>\n<div class="pill" style="margin-top:.6rem"><div class="dot"></div><a href="testnet.html" style="color:inherit">Seedling testnet is live. Try it with practice coins →</a></div>', 1)
     s = s.replace('<a href="index.html#say">Your Say</a></div>', '<a href="testnet.html">Testnet</a><a href="index.html#say">Your Say</a></div>', 1)
+    if p == 'wallets.html':
+        lk = 'color:var(--g300);text-decoration:underline'
+        box = (f'''<div id="get" style="margin:0 0 1.8rem;padding:1.3rem 1.5rem;border:1px solid rgba(61,170,74,.5);border-radius:16px;background:rgba(61,170,74,.08);max-width:760px">
+<div style="font-weight:700;font-size:1.05rem;margin-bottom:.9rem">Download the HempCoin wallet · Seedling testnet v0.1.0</div>
+<div class="btns" style="margin:0"><a href="{REL}HempCoin-win64.zip" class="btn-p" rel="noopener">Windows</a><a href="{REL}HempCoin-macos.tar.gz" class="btn-p" rel="noopener">Mac</a><a href="{REL}HempCoin-linux64.tar.gz" class="btn-p" rel="noopener">Linux</a></div>
+<div style="font-size:.88rem;margin-top:.9rem;opacity:.9"><a href="testnet.html" style="{lk}">How to start</a> · <a href="{REL}SHA256SUMS.txt" style="{lk}" rel="noopener">SHA256 checksums</a> · <a href="{REL_PAGE}" style="{lk}" target="_blank" rel="noopener">All files on GitHub</a> · <a href="downloads/THC_Get_Private_Keys.zip" style="{lk}" download>Old key tool</a></div>
+</div>''')
+        a1 = '<div class="btns"><a href="#steps" class="btn-p">From Komodo to a Vault</a>'
+        assert s.count(a1) == 1, 'wallet hero buttons moved'
+        s = s.replace(a1, box + '\n<div class="btns"><a href="#steps" class="btn-o">From Komodo to a Vault</a>')
+        a2 = '<div class="callx">Every release will ship with SHA256 checksums and reproducible builds. Only download THC software from hempcoin.org.</div>'
+        assert s.count(a2) == 1
+        s = s.replace(a2, f'<div class="callx">Check your download against the <a href="{REL}SHA256SUMS.txt" style="{lk}" rel="noopener">SHA256 checksums</a>, or see <a href="{REL_PAGE}" style="{lk}" target="_blank" rel="noopener">all files on GitHub</a>. Reproducible builds come with mainnet. Only download THC software from hempcoin.org.</div>')
     return s
 
 
