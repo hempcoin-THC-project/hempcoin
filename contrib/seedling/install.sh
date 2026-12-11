@@ -20,14 +20,20 @@ export DEBIAN_FRONTEND=noninteractive
 echo "== HempCoin Seedling: role $ROLE"
 
 apt-get update -q
-apt-get install -y -q curl ca-certificates ufw libevent-2.1-7t64 libevent-pthreads-2.1-7t64 libsqlite3-0 libgmp10 libzmq5 libboost-filesystem1.83.0 libboost-program-options1.83.0 libboost-thread1.83.0 >/dev/null || true
+apt-get install -y -q curl ca-certificates ufw libevent-2.1-7t64 libevent-core-2.1-7t64 libevent-extra-2.1-7t64 libevent-pthreads-2.1-7t64 libsqlite3-0 libgmp10 libzmq5 libboost-filesystem1.83.0 libboost-program-options1.83.0 libboost-thread1.83.0 >/dev/null || true
 id thc >/dev/null 2>&1 || useradd -m -s /bin/bash thc
 
 # 1. Program, checked against the published checksum
 TMP=$(mktemp -d); cd "$TMP"
-curl -fsSL -o node.tar.gz "$BIN_URL"
-curl -fsSL -o SHA256SUMS.txt "https://github.com/$REPO/releases/download/$TAG/SHA256SUMS.txt"
-grep " HempCoin-linux64.tar.gz" SHA256SUMS.txt | sed 's/HempCoin-linux64.tar.gz/node.tar.gz/' | sha256sum -c -
+if [ -n "${BIN_TAR:-}" ]; then
+  # Pre-release bootstrap: a tarball already on this machine, checked against BIN_SHA256.
+  cp "$BIN_TAR" node.tar.gz
+  echo "${BIN_SHA256:?set BIN_SHA256}  node.tar.gz" | sha256sum -c -
+else
+  curl -fsSL -o node.tar.gz "$BIN_URL"
+  curl -fsSL -o SHA256SUMS.txt "https://github.com/$REPO/releases/download/$TAG/SHA256SUMS.txt"
+  grep " HempCoin-linux64.tar.gz" SHA256SUMS.txt | sed 's/HempCoin-linux64.tar.gz/node.tar.gz/' | sha256sum -c -
+fi
 tar xzf node.tar.gz
 if ldd HempCoin-linux64/hempcoind | grep -q "not found"; then echo "!! missing libraries:"; ldd HempCoin-linux64/hempcoind | grep "not found"; fi
 install -m 755 HempCoin-linux64/hempcoind HempCoin-linux64/hempcoin-cli /usr/local/bin/
