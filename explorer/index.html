@@ -65,7 +65,7 @@ async function home() {
   const [s, bs, jp, qv, wk] = await Promise.all([api('stats'), api('blocks?limit=15'), api('jackpots?limit=10'), api('quantum'), api('wakeups?limit=1')]);
   const lastMega = s.last_mega ? `block ${s.last_mega.height}, ${s.last_mega.blocks_since} blocks ago` : 'none yet';
   const lastWild = s.last_wildcard ? `block ${s.last_wildcard.height}, ${s.last_wildcard.blocks_since} blocks ago` : 'none yet';
-  return `<div class="hero"><b>HempCoin is back.</b> One of the first 30 coins, carried over 1:1 from every earlier chain. Old keys still work.
+  return `<div class="hero"><b>HempCoin, since 2013.</b> Now its own layer 1, post quantum from block 0. Komodo era balances carried over, and old keys still work.
     <p><b style="color:var(--text)">No vote, key or person can ever raise the 300M cap.</b></p><p>Block ${fmt(s.height, 0)} · next block is ${s.next_block ? kindTag(s.next_block.kind) : '?'}</p></div>
   <div class="grid">
     <div class="card"><div class="k">Supply</div><div class="v">${fmt(s.supply, 0)}</div><div class="s">of ${fmt(s.max_supply, 0)} hard cap</div><div class="bar"><i style="width:${s.supply / s.max_supply * 100}%"></i></div></div>
@@ -199,7 +199,7 @@ async function swap() {
   const label = k => k === 'contract RReBp2WZqsKg9Z4upBArAWWtwvp55qtSiX' ? 'Undelivered founders coins (old founders script)' : k.startsWith('contract ') ? 'Other old contract balances (' + short(k.slice(9), 6) + ')' : k === 'rewards pool' ? 'Old rewards contract pool (after refunding locks)' : k.charAt(0).toUpperCase() + k.slice(1);
   const d = s.dormant_2014_wallets;
   return `<h1>Swap from the old chain</h1>
-  <p>Every balance on the old THC chain at block ${fmt(s.snapshot_height_old_chain, 0)} was carried over 1:1 into the first ${s.snapshot_blocks} blocks. Holders import their old private key and the coins are there. ${esc(s.note)}</p>
+  <p>Every balance on the old THC chain at block ${fmt(s.snapshot_height_old_chain, 0)} was carried over into the first ${s.snapshot_blocks} blocks, together with the returned reserve wallet coins split across all holders. Holders import their old private key and the coins are there. ${esc(s.note)}</p>
   <div class="grid">
     <div class="card"><div class="k">Migrated coins</div><div class="v">${fmt(s.migrated_thc, 0)}</div><div class="s">THC in ${fmt(s.migrated_addresses, 0)} addresses</div></div>
     <div class="card"><div class="k">Claimed</div><div class="v">${fmt(s.claimed_percent, 2)}%</div><div class="s">${fmt(s.claimed_thc, 0)} THC</div><div class="bar"><i style="width:${s.claimed_percent}%"></i></div></div>
