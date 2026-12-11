@@ -119,7 +119,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=seedling-v0.1.0
-          for i in $(seq 1 90); do gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1 && break; sleep 60; done
+          for i in $(seq 1 90); do [ "$(gh release view "$TAG" -R "${{ github.repository }}" --json targetCommitish -q .targetCommitish 2>/dev/null)" = "${{ github.sha }}" ] && break; sleep 60; done
           gh release upload "$TAG" HempCoin-macos.tar.gz -R "${{ github.repository }}" --clobber
           gh release download "$TAG" -p SHA256SUMS.txt -R "${{ github.repository }}" --clobber
           grep -v HempCoin-macos SHA256SUMS.txt > s.txt || true; shasum -a 256 HempCoin-macos.tar.gz >> s.txt; mv s.txt SHA256SUMS.txt
