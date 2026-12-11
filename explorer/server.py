@@ -48,10 +48,39 @@ def coins(s): return float(Decimal(s) / SATS) if s is not None else 0.0
 
 
 BECH32_CHARS = set('qpzry9x8gf2tvdw0s3jn54khce6mua7l')
+HRP = 'thc'          # 'tthc' on the Seedling testnet (--network test)
+TESTNET = False
+
+
+def vp(label):
+    """Vault type label (thc1z, thc1r, thc1y, thc19) to this network's address prefix."""
+    return HRP + label[3:]
 
 
 def is_bech32(a):
-    return isinstance(a, str) and a.startswith('thc1') and 14 <= len(a) <= 90 and set(a[4:]) <= BECH32_CHARS
+    n = len(HRP) + 1
+    return isinstance(a, str) and a.startswith(HRP + '1') and 14 <= len(a) <= 90 and set(a[n:]) <= BECH32_CHARS
+
+
+def page_html():
+    html = open(os.path.join(HERE, 'index.html'), encoding='utf-8').read()
+    if not TESTNET:
+        return html.encode()
+    s = indexer.SNAPSHOT_LAST_BLOCK; last_pow = s + 500
+    html = html.replace('h <= 229', f'h <= {s}').replace('h <= 729', f'h <= {last_pow}')
+    html = html.replace('b.height <= 229', f'b.height <= {s}').replace('b.height <= 729', f'b.height <= {last_pow}')
+    html = re.sub(r'(?<![.\w\'"])thc1', 'tthc1', html)
+    html = html.replace('Block, transaction, T or', 'Block, transaction, t or')
+    html = html.replace('<body>', '<body><div style="background:#7a5c00;color:#fff;text-align:center;padding:8px;font:600 14px system-ui">'
+                        'Seedling testnet. Practice coins, worthless on purpose. Never send real THC here.</div>'
+                        '<div style="max-width:1100px;margin:12px auto;padding:0 16px"><form onsubmit="return faucet(event)" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+                        '<b>Faucet:</b><input id="fa" placeholder="Your Seedling address (tthc1... or t...)" style="flex:1;min-width:260px;padding:8px">'
+                        '<button>Get 100 test THC</button><span id="fr"></span></form></div>'
+                        '<script>async function faucet(e){e.preventDefault();const o=document.getElementById("fr");o.textContent="Sending...";'
+                        'try{const r=await fetch("/api/faucet",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({address:document.getElementById("fa").value})});'
+                        'const j=await r.json();o.textContent=j.txid?("Sent "+j.amount+" test THC. Transaction "+j.txid.slice(0,16)+"..."):j.error}catch(x){o.textContent="Faucet unreachable"}return false}</script>', 1)
+    html = html.replace('<title>', '<title>Seedling testnet · ', 1)
+    return html.encode()
 
 
 class App:
@@ -178,7 +207,7 @@ class App:
             info['net_stake_weight_thc'] = float(Decimal(w) / SATS)
             info['staking_percent'] = round(info['net_stake_weight_thc'] / (supply / SATS) * 100, 2)
         except Exception: pass
-        reward_start = 730; halving_interval = 7_884_000
+        reward_start = indexer.SNAPSHOT_LAST_BLOCK + 501; halving_interval = 7_884_000
         next_halving = reward_start + halving_interval * (max(0, tip[0] - reward_start) // halving_interval + 1)
         avg_time = (b24[3] - b24[2]) / (b24[0] - 1) if b24[0] and b24[0] > 1 else None
         return info | {
@@ -266,16 +295,17 @@ class App:
         d = self.db()
         stats = {}
         for prefix in self.VAULT_TYPES:
-            n, amt, outs = d.execute(f"SELECT COUNT(DISTINCT addr), COALESCE(SUM(value),0), COUNT(*) FROM utxos WHERE addr GLOB '{prefix}*' AND spent_height IS NULL").fetchone()
+            n, amt, outs = d.execute(f"SELECT COUNT(DISTINCT addr), COALESCE(SUM(value),0), COUNT(*) FROM utxos WHERE addr GLOB '{vp(prefix)}*' AND spent_height IS NULL").fetchone()
             stats[prefix] = (n, amt, outs)
-        glob_any = ' OR '.join(f"addr GLOB '{p}*'" for p in self.VAULT_TYPES)
+        glob_any = ' OR '.join(f"addr GLOB '{vp(p)}*'" for p in self.VAULT_TYPES)
         txs = d.execute(f"SELECT COUNT(DISTINCT txid) FROM addr_tx WHERE {glob_any}").fetchone()[0]
         supply = d.execute('SELECT COALESCE(SUM(balance),0) FROM addresses').fetchone()[0] or 1
         top = [{'address': r[0], 'thc': coins(r[1])} for r in d.execute(
             f"SELECT addr, SUM(value) v FROM utxos WHERE ({glob_any}) AND spent_height IS NULL GROUP BY addr ORDER BY v DESC LIMIT 10")]
         tip = d.execute('SELECT MAX(height) FROM blocks').fetchone()[0] or 0
-        recent = d.execute("SELECT COUNT(*), SUM(CASE WHEN staker GLOB 'thc1z*' OR staker GLOB 'thc19*' THEN 1 ELSE 0 END) FROM (SELECT staker FROM blocks WHERE pos=1 ORDER BY height DESC LIMIT 1000)").fetchone()
-        vault_blocks = d.execute("SELECT COUNT(*) FROM blocks WHERE staker GLOB 'thc1z*' OR staker GLOB 'thc19*'").fetchone()[0]
+        sg = f"staker GLOB '{vp('thc1z')}*' OR staker GLOB '{vp('thc19')}*'"
+        recent = d.execute(f"SELECT COUNT(*), SUM(CASE WHEN {sg} THEN 1 ELSE 0 END) FROM (SELECT staker FROM blocks WHERE pos=1 ORDER BY height DESC LIMIT 1000)").fetchone()
+        vault_blocks = d.execute(f"SELECT COUNT(*) FROM blocks WHERE {sg}").fetchone()[0]
         total = sum(v[1] for v in stats.values())
         try:
             st = self.rpc('getquantumstatus')
@@ -396,7 +426,7 @@ class App:
         if s[:1] in ('R', 'b'):
             try: return {'type': 'check', 'id': s, 'new': indexer.old_to_new(s)}
             except Exception: pass
-        if s[:1] == 'T' or is_bech32(s.lower()): return {'type': 'address', 'id': s.lower() if is_bech32(s.lower()) else s}
+        if s[:1] == ('t' if TESTNET else 'T') or is_bech32(s.lower()): return {'type': 'address', 'id': s.lower() if is_bech32(s.lower()) else s}
         return {'type': 'none'}
 
     def utxos(self, addr):
@@ -454,6 +484,26 @@ class App:
         try: return {'txid': self.rpc('sendrawtransaction', hx)}
         except Exception as e: return {'error': str(e)}
 
+    FAUCET_THC = 100
+    faucet_rpc = None
+
+    def faucet(self, body, ip):
+        """Seedling testnet only: send practice coins, once a day per address and three times a day per IP."""
+        if not (TESTNET and self.faucet_rpc): return {'error': 'faucet is off'}
+        addr = str((body or {}).get('address', '')).strip()
+        if not (is_bech32(addr.lower()) or (addr[:1] == 't' and 26 <= len(addr) <= 36)): return {'error': 'paste a Seedling address (tthc1... or t...)'}
+        import time, threading
+        now = int(time.time()); day = now - 86400
+        with getattr(self, '_flock', None) or threading.Lock():
+            d = sqlite3.connect(self.db_path + '.faucet', timeout=10)
+            d.execute('CREATE TABLE IF NOT EXISTS f (addr TEXT, ip TEXT, ts INTEGER)')
+            if d.execute('SELECT COUNT(*) FROM f WHERE addr=? AND ts>?', (addr, day)).fetchone()[0]: return {'error': 'this address already got coins today'}
+            if d.execute('SELECT COUNT(*) FROM f WHERE ip=? AND ts>?', (ip, day)).fetchone()[0] >= 3: return {'error': 'daily limit reached for your connection, try tomorrow'}
+            try: txid = self.faucet_rpc('sendtoaddress', addr, self.FAUCET_THC)
+            except Exception as e: return {'error': 'faucet could not send: ' + str(e)[:120]}
+            d.execute('INSERT INTO f VALUES (?,?,?)', (addr, ip, now)); d.commit(); d.close()
+        return {'txid': txid, 'amount': self.FAUCET_THC}
+
     def supply(self, which):
         total = self.db().execute('SELECT SUM(minted) FROM blocks').fetchone()[0] or 0
         return f'{Decimal(total) / SATS:.8f}'
@@ -475,7 +525,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path); p = u.path; q = parse_qs(u.query); a = self.app
         try:
             if p in ('/', '/index.html'):
-                return self.send(200, open(os.path.join(HERE, 'index.html'), 'rb').read(), 'text/html')
+                return self.send(200, page_html(), 'text/html')
             parts = p.strip('/').split('/')
             if parts[0] != 'api': return self.send(404, {'error': 'not found'})
             r = None
@@ -511,10 +561,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path not in ('/api/broadcast', '/api/utxos'): return self.send(404, {'error': 'not found'})
+        if path not in ('/api/broadcast', '/api/utxos', '/api/faucet'): return self.send(404, {'error': 'not found'})
         try:
             n = min(int(self.headers.get('Content-Length', 0)), 1_000_000)
             body = json.loads(self.rfile.read(n) or b'{}')
+            if path == '/api/faucet':
+                ip = self.headers.get('X-Real-IP') or self.client_address[0]
+                r = self.app.faucet(body, ip); return self.send(200 if 'txid' in r else 400, r)
             if path == '/api/utxos':
                 r = self.app.utxos_batch(body); return self.send(400 if 'error' in r else 200, r)
             r = self.app.broadcast(body)
@@ -531,14 +584,24 @@ if __name__ == '__main__':
     ap.add_argument('--genesis', default=os.path.join(HERE, 'genesis_balances.csv'))
     ap.add_argument('--port', type=int, default=8080)
     ap.add_argument('--host', default='0.0.0.0')
-    ap.add_argument('--snapshot-last', type=int, default=indexer.SNAPSHOT_LAST_BLOCK)
+    ap.add_argument('--snapshot-last', type=int, default=None, help='last snapshot block (default 229, or 2 on the testnet)')
+    ap.add_argument('--network', choices=['main', 'test'], default='main', help='test = Seedling public testnet')
+    ap.add_argument('--faucet-wallet', default='', help='testnet only: node wallet that pays the faucet')
     ap.add_argument('--badge-tree', default=os.path.join(HERE, 'badge_tree.bin'), help='OG badge Merkle tree from badge_tree.py build')
     ap.add_argument('--bridge-vault', default='', help='THC on Base bridge vault address (thc1y...)')
     ap.add_argument('--badge-contract', default='', help='deployed THCBadges contract address (hex)')
     a = ap.parse_args()
-    indexer.SNAPSHOT_LAST_BLOCK = a.snapshot_last
+    if a.network == 'test':
+        TESTNET = True; HRP = 'tthc'; indexer.PUBKEY_PREFIX = 127
+        indexer.SNAPSHOT_LAST_BLOCK = 2
+    if a.snapshot_last is not None:
+        indexer.SNAPSHOT_LAST_BLOCK = a.snapshot_last
     Handler.app = App(a.db, a.rpc, a.genesis)
     Handler.app.bridge_vault = a.bridge_vault
+    if TESTNET and a.faucet_wallet:
+        import threading
+        Handler.app._flock = threading.Lock()
+        Handler.app.faucet_rpc = indexer.RPC(a.rpc.rstrip('/') + '/wallet/' + a.faucet_wallet)
     if a.badge_tree and os.path.exists(a.badge_tree) and badge_tree:
         Handler.app.badges = badge_tree.Tree(a.badge_tree)
         Handler.app.badge_contract = a.badge_contract

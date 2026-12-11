@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: ['claude/seedling', 'seedling']
+
+permissions:
+  contents: write
 
 jobs:
   windows:
@@ -90,3 +94,27 @@ jobs:
         with:
           name: HempCoin-macos
           path: HempCoin-macos.tar.gz
+
+  publish:
+    name: Publish Seedling testnet pre-release
+    if: github.ref_type == 'branch'
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum HempCoin-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          TAG=seedling-v0.1.0
+          gh release delete "$TAG" -R "${{ github.repository }}" --yes --cleanup-tag || true
+          gh release create "$TAG" HempCoin-* SHA256SUMS.txt -R "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
+            --title "Seedling testnet v0.1.0 (practice coins, worthless on purpose)" \
+            --notes "HempCoin Quantum Harvest public testnet. Wallets for Windows, macOS (Apple Silicon) and Linux. Start the wallet with -testnet. Testnet coins have no value. Check downloads against SHA256SUMS.txt."
+

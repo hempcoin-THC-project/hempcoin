@@ -1,0 +1,162 @@
+[
+ {
+  "name": "practice01",
+  "old_R_address": "RHRBqSBWZmk4rpiesqS5qAaLMWGBMnFtJJ",
+  "testnet_address": "tF4boi9p8rnmes4TWwkSKZp3XJXNyvwzMA",
+  "komodo_wif": "UwuThEeccw95eDddNVwAxkzAkxKiL977u55rrJhjrJRyfw8XDEM6",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice02",
+  "old_R_address": "R9nZevXQZACNh93FXyuBJpfkmhjcBSjCR9",
+  "testnet_address": "t7RydCVi8FF5VBP4B6DXoDuTwVzotv2XBy",
+  "komodo_wif": "UuZGD6MsCBoRLyn8vRn4BGQqf1F8KaRWMmpPdZ699jhDxNyjTbQb",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice03",
+  "old_R_address": "RAAjpmdRphAjUbGpewme7zbfhEMrXkRxYT",
+  "testnet_address": "t7p9o3bjPnDSGdcdJ45zcPqNs2d47gAajr",
+  "komodo_wif": "Us8YWMdT8xADKwswXpHyqGAWR4vXXpyvXET1N2DMJi6xjDtU6wD8",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice04",
+  "old_R_address": "RKz58qTFxH4WrNU8dr5FFTrGximQG9TrF1",
+  "testnet_address": "tHdV77RZXN7DeQowGxPbjs5z8X2brsJzWB",
+  "komodo_wif": "UwomAEVCTeHjwvm3tm4fXVYsgVaP12wNn4n4NhVY6guy8HhCQUTr",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice05",
+  "old_R_address": "RQtKyzzWUQL9M1KoKJcrsQ2xpeHMBMQZBa",
+  "testnet_address": "tNXjxGxp3VNr93fbxQwDMoGfzSYYjCzRuZ",
+  "komodo_wif": "Upw5uhCUjpvpQxf98EqRW5amc9yyCEY1WoJArzTx56CXEy8aAEZH",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice06",
+  "old_R_address": "RPueipTQaNnvm1G2f9sUMdT8DrqRDnGm59",
+  "testnet_address": "tMZ4h6Ri9TqdZ3bqJGBpr2gqPf6ctmbHW6",
+  "komodo_wif": "UxPMH1rLaBEBaUF7iUps3BduPVkNHKVGweLTof3pEfRFa8Hm5pQC",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice07",
+  "old_R_address": "RNodvZQQsGe6VWHKSj9jhayjtc7cN5jcQT",
+  "testnet_address": "tLT3tqNiSMgoHYd85qU6BzDT4QNp6r9f2v",
+  "komodo_wif": "UuSwhfZQFr1TQu1g9ahmdccf6JmqRqT6DCRL91i8tsqRyKK9454n",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice08",
+  "old_R_address": "RFt5BoErKFK85q4dhaciSHo51nvENm9AWN",
+  "testnet_address": "tDXVA5D9tLMpssQSLgw4vh2nBbBS4x5WbS",
+  "komodo_wif": "UtRBoF7ZPwaQwyvTSaTLyc2mPobjCXL3qYZxaZJTGPCjhFWkeBPV",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice09",
+  "old_R_address": "RQ3nKaDoSL8YWQDV3NWa8DPxthabkX7PmF",
+  "testnet_address": "tMhCHrC71RBFJSZHgUpvccdg4VqoM18ppS",
+  "komodo_wif": "Uw7un5XK5Pgd82WMyqDGtbcsJaC7QKGdywBABJq5aHfrM3o17omb",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice10",
+  "old_R_address": "RPcJRcgPxrd5soha7FSaSH6gQXpoj9KG4e",
+  "testnet_address": "tMFiPtehXwfnfr3NkMkvvgLPaL61H4HjPU",
+  "komodo_wif": "UvnKRdYFUqFfsirvcv9VTpf7ire6FMxphcFszyYoq5WgMxVDSXJD",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice11",
+  "old_R_address": "RR23F7XQGLTcxsBpshnZ5kiDHE7VsBYzmm",
+  "testnet_address": "tNfTDPVhqRWKkuXdWp6ua9wvT2NhRJ5K8W",
+  "komodo_wif": "UqhuU6qSp6GM5pC3MXPouv8jghQU5KcCd3df1aEVTYwj4hZRJVoK",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice12",
+  "old_R_address": "RR7bSfdvPh4Nrdrt5BEHKa2HZepFAQzKCg",
+  "testnet_address": "tNm1QwcDxn75egCgiHYdoyFzjT5SkApTcJ",
+  "komodo_wif": "UvG9PJMaDxu2WLH1z1DoNhAMAvWA9exrLBYdww786RCkygFwoxQH",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice13",
+  "old_R_address": "RExoh94EZRrD8Vr387UPuDM6s9KWBTPjSW",
+  "testnet_address": "tCcDfR2Y8WtuvYBqmDnkPcap2wahoAA9u1",
+  "komodo_wif": "UsuYJB1t9wfnuaFa5gfskYGjDfCrAhRASR6SuTSDenxD6LvXoM16",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice14",
+  "old_R_address": "RHtXzJ39wzLcaUY7mJNHTjGMKA8Fkk21yC",
+  "testnet_address": "tFXwxa1TX5PKNWsvQQgdx8W4UxPTPd8aK6",
+  "komodo_wif": "UrpgcbDhKXVrGEpAWtBzUqiFNgvzK71ohnNEVUQXJxPxf1KAT82z",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice15",
+  "old_R_address": "RL8He84xiw92DUNSZZ9r2c24v9ppwfBAsG",
+  "testnet_address": "tHmhcQ3GJ2Bj1WiFCfUCX1Fn5x62YRewdo",
+  "komodo_wif": "UwHczumyhW7JP7tYLi7BpgADAztwGqNzKCfxYzENRfFLj7VmN1mV",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice16",
+  "old_R_address": "RXUHBNXkn94YN9zDBbkXL8w2jtvPXeqgaj",
+  "testnet_address": "tV7h9eW4ME7FACL1pi4spYAjuhBbD9bjsh",
+  "komodo_wif": "Uvu9xJ9kZVBLmN3RD2K5idaLp8jCZmzDH1qAFmVqQFqHK7hDaRg8",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice17",
+  "old_R_address": "RFg98Ko1vYheyynjCc5cXgSebu6HGKj531",
+  "testnet_address": "tDKZ6bmKVdkMn28XqiPy25gMmhMUqbhiT6",
+  "komodo_wif": "Uv4prWZogCAzdePAjhwgCCw9esACtMviD7am5y64tNxMDKmN8u4q",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice18",
+  "old_R_address": "RBQtwkYSkKqSinwc5gsTfyrX49ifJJfUNU",
+  "testnet_address": "t94Jv2WkKQt9WqHQioBpAP6EDwyrwqQFbL",
+  "komodo_wif": "UpqMJWyjqkgsSco2skix7eLEiaQpST2KHpCqBdvuM9w8wnVHhBA4",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice19",
+  "old_R_address": "RDX9i8NJdLiRys4fapigwb9nawM5d24DSd",
+  "testnet_address": "tBAZgQLcCRm8muQUDw33RzPVkjcHEigmQH",
+  "komodo_wif": "UvaadpTXeK3BPgPTzicdKZmupbBkdwvjit5WUzwPimC9f6xJpCHr",
+  "thc": 10000,
+  "sats": 1000000000000
+ },
+ {
+  "name": "practice20",
+  "old_R_address": "RUH8rzqXdkqypoJAYAqAP5hTcR3QrZXD9C",
+  "testnet_address": "tRvYqGoqCqtgcqdyBH9WsUwAnDJcZMqkSk",
+  "komodo_wif": "UqLtptkBisymKMAGuk4ZSiiRp7Avxac6Lnu3fwxubJMPAJ1675yn",
+  "thc": 10000,
+  "sats": 1000000000000
+ }
+]

@@ -81,7 +81,7 @@ def sats(v): return int((Decimal(str(v)) * SATS).to_integral_value())
 class RPC:
     def __init__(self, url):
         u = urllib.parse.urlparse(url)
-        self.url = f'{u.scheme}://{u.hostname}:{u.port}/'
+        self.url = f'{u.scheme}://{u.hostname}:{u.port}{u.path or "/"}'
         self.auth = 'Basic ' + base64.b64encode(f'{u.username}:{u.password}'.encode()).decode()
 
     def __call__(self, method, *params):
@@ -210,7 +210,11 @@ if __name__ == '__main__':
     ap.add_argument('--db', default='thc.db')
     ap.add_argument('--rpc', default='http://thc:thc@127.0.0.1:36778')
     ap.add_argument('--once', action='store_true', help='index to the tip and exit')
-    ap.add_argument('--snapshot-last', type=int, default=SNAPSHOT_LAST_BLOCK, help='last snapshot block (test networks differ)')
+    ap.add_argument('--snapshot-last', type=int, default=None, help='last snapshot block (default 229, or 2 on the testnet)')
+    ap.add_argument('--network', choices=['main', 'test'], default='main', help='test = Seedling public testnet')
     a = ap.parse_args()
-    SNAPSHOT_LAST_BLOCK = a.snapshot_last
+    if a.network == 'test':
+        PUBKEY_PREFIX = 127; SNAPSHOT_LAST_BLOCK = 2
+    if a.snapshot_last is not None:
+        SNAPSHOT_LAST_BLOCK = a.snapshot_last
     sync(connect(a.db), RPC(a.rpc), once=a.once)
