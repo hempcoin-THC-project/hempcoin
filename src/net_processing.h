@@ -45,7 +45,11 @@ static const bool DEFAULT_PEERBLOCKFILTERS = false;
 static const unsigned int MAX_CMPCTBLOCKS_INFLIGHT_PER_BLOCK = 3;
 /** Number of headers sent in one getheaders result. We rely on the assumption that if a peer sends
  *  less than this number, we reached its tip. Changing this value is a protocol upgrade. */
-static const unsigned int MAX_HEADERS_RESULTS = 1000; // THC: vault headers carry 3.7 KB signatures, keep messages well under 8 MB
+static const unsigned int MAX_HEADERS_RESULTS = 1000; // THC: most headers we accept in one message (vault headers carry 3.7 KB signatures)
+/** THC: most headers we send in one message. 400 vault headers stay under 2 MB, the receive limit of the
+ *  first Seedling builds (32 second blocks cut the DGP message limit to 2 MB). A batch of this size or
+ *  larger tells the receiver that more headers may follow. */
+static const unsigned int MAX_HEADERS_TO_SEND = 400;
 
 /** Default maximum orphan blocks */
 static const unsigned int DEFAULT_MAX_ORPHAN_BLOCKS = 40;

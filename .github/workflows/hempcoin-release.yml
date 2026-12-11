@@ -41,6 +41,9 @@ jobs:
           cp build/bin/qtum-qt.exe HempCoin-win64/hempcoin-qt.exe
           cp build/bin/qtumd.exe HempCoin-win64/hempcoind.exe
           cp build/bin/qtum-cli.exe HempCoin-win64/hempcoin-cli.exe
+          x86_64-w64-mingw32-strip HempCoin-win64/*.exe
+          (cd contrib/seedling/launcher && x86_64-w64-mingw32-windres res.rc -O coff -o res.o && \
+            x86_64-w64-mingw32-gcc -O2 -municode -mwindows -s -static launcher.c res.o -o "../../../HempCoin-win64/Start HempCoin Testnet.exe")
           (cd HempCoin-win64 && sha256sum *.exe > SHA256SUMS.txt)
           zip -r HempCoin-win64.zip HempCoin-win64
       - uses: actions/upload-artifact@v4
@@ -69,6 +72,7 @@ jobs:
           cp build/bin/qtum-qt HempCoin-linux64/hempcoin-qt
           cp build/bin/qtumd HempCoin-linux64/hempcoind
           cp build/bin/qtum-cli HempCoin-linux64/hempcoin-cli
+          strip HempCoin-linux64/hempcoin-*
           (cd HempCoin-linux64 && sha256sum hempcoin-* > SHA256SUMS.txt)
           tar czf HempCoin-linux64.tar.gz HempCoin-linux64
       - uses: actions/upload-artifact@v4
@@ -142,5 +146,5 @@ jobs:
           gh release delete "$TAG" -R "${{ github.repository }}" --yes --cleanup-tag || true
           gh release create "$TAG" HempCoin-* SHA256SUMS.txt -R "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
             --title "Seedling testnet v0.1.0 (practice coins, worthless on purpose)" \
-            --notes "HempCoin Quantum Harvest public testnet. Wallets for Windows, macOS (Apple Silicon) and Linux. Start the wallet with -testnet. Testnet coins have no value. Check downloads against SHA256SUMS.txt."
+            --notes "HempCoin Quantum Harvest public testnet. Wallets for Windows, macOS (Apple Silicon) and Linux. On Windows open Start HempCoin Testnet.exe; elsewhere start the wallet with -testnet. Testnet coins have no value. Check downloads against SHA256SUMS.txt."
 
