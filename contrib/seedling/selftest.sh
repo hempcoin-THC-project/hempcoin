@@ -14,12 +14,11 @@ waitconf() { # txid, wallet cmd, seconds
 
 echo "== Seedling self test on $(hostname), $(date -u)"
 I=$(thc getblockchaininfo)
-H=$(echo "$I" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["blocks"],d["headers"],d["chain"])')
-set -- $H
-chk "node on test chain and synced (height $1)" '[ "$3" = test ] && [ "$1" = "$2" ] && [ "$1" -gt 503 ]'
+read HB HH HC <<< "$(echo "$I" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["blocks"],d["headers"],d["chain"])')"
+chk "node on test chain and synced (height $HB)" '[ "$HC" = test ] && [ "$HB" = "$HH" ] && [ "$HB" -gt 503 ]'
 chk "connected to 2 or more peers" '[ "$(thc getconnectioncount)" -ge 2 ]'
 EH=$(curl -fsS $EXP/api/stats | python3 -c 'import json,sys;print(json.load(sys.stdin)["height"])')
-chk "explorer within 3 blocks of this node ($EH)" '[ $(( ${1} - ${EH:-0} )) -le 3 ] && [ $(( ${EH:-0} - ${1} )) -le 3 ]'
+chk "explorer within 3 blocks of this node ($EH)" '[ $(( HB - ${EH:-0} )) -le 3 ] && [ $(( ${EH:-0} - HB )) -le 3 ]'
 Q=$(thc getquantumstatus 2>&1)
 chk "getquantumstatus answers, canary not spent" 'echo "$Q" | grep -q canary && ! echo "$Q" | grep -qi "\"canary_spent\": true"'
 
@@ -41,15 +40,14 @@ PK=$(curl -fsSL $RAW/practice_keys.json | python3 -c '
 import json,sys,subprocess
 for k in reversed(json.load(sys.stdin)):
     print(k["komodo_wif"], k["testnet_address"]); break')
-set -- $PK
-WIF=$1; PADDR=$2
+read WIF PADDR <<< "$PK"
 $W importoldkeys "[\"$WIF\"]" >/dev/null 2>&1; sleep 5; unset WIF
 OLD=$($W listunspent 0 9999999 "[\"$PADDR\"]" | python3 -c 'import json,sys;print(sum(u["amount"] for u in json.load(sys.stdin)))')
 if [ "${OLD%.*}" -ge 1 ] 2>/dev/null; then
   ok "practice key $PADDR imported with $OLD old style THC"
   U=$($W listunspent 0 9999999 "[\"$PADDR\"]" | python3 -c 'import json,sys;u=json.load(sys.stdin)[0];print(u["txid"],u["vout"],u["amount"])')
-  set -- $U
-  RAWTX=$(thc createrawtransaction "[{\"txid\":\"$1\",\"vout\":$2}]" "{\"$L\":$(python3 -c "print(round($3-0.01,8))")}")
+  read UT UV UA <<< "$U"
+  RAWTX=$(thc createrawtransaction "[{\"txid\":\"$UT\",\"vout\":$UV}]" "{\"$L\":$(python3 -c "print(round($UA-0.01,8))")}")
   STX=$($W signrawtransactionwithwallet "$RAWTX" | python3 -c 'import json,sys;print(json.load(sys.stdin)["hex"])')
   E=$(thc testmempoolaccept "[\"$STX\"]")
   chk "claim rule: old coins can not go to an old style address" 'echo "$E" | grep -q "\"allowed\": false"' "$E"
