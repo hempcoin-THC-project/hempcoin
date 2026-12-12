@@ -155,6 +155,11 @@ ThcBlockKind GetThcBlockKind(const CBlockIndex* pindexPrev, const Consensus::Par
 CAmount GetThcSubsidy(int nHeight, ThcBlockKind kind, const Consensus::Params& p);
 /** Consensus subsidy for the block that follows pindexPrev (includes THC jackpots). */
 CAmount GetBlockSubsidy(const CBlockIndex* pindexPrev, const Consensus::Params& consensusParams);
+/** HempCoin: fill pindex->nThcMinted from its parent (pprev must already have it). */
+void SetThcMinted(CBlockIndex* pindex, const Consensus::Params& consensusParams);
+/** HempCoin stall rescue: true for a proof of work block after the last proof of work block that comes
+ *  at least nThcRescueGap seconds after its parent, once nThcRescueHeight is reached. */
+bool IsThcRescueBlock(const CBlockHeader& block, const CBlockIndex* pindexPrev, const Consensus::Params& p);
 
 bool FatalError(kernel::Notifications& notifications, BlockValidationState& state, const bilingual_str& message);
 

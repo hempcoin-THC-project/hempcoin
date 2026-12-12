@@ -4,6 +4,13 @@
 #include <qt/thctoolspage.h>
 
 #include <chainparams.h>
+#include <script/script.h>
+#include <addresstype.h>
+#include <core_io.h>
+#include <rpc/util.h>
+#include <util/strencodings.h>
+#include <key_io.h>
+#include <clientversion.h>
 #include <interfaces/node.h>
 #include <util/chaintype.h>
 #include <qt/clientmodel.h>
@@ -36,6 +43,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <qt/askpassphrasedialog.h>
+#include <QDir>
+#include <QRandomGenerator>
+#include <QInputDialog>
+#include <QProgressDialog>
+#include <QCoreApplication>
 #include <QSettings>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -195,9 +208,16 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     head->addWidget(h1);
     head->addWidget(h2);
     head->addStretch();
-    auto* tag = new QLabel("Since 2013 · Post quantum vaults · Jackpot staking");
+    auto* tag = new QLabel(QString("Since 2013 · Post quantum vaults · Jackpot staking · ") +
+                           QString::fromStdString(FormatFullVersion()));
     tag->setObjectName("thcTagline");
     head->addWidget(tag, 0, Qt::AlignBottom);
+    if (IsTestnet()) {
+        // Nobody should mistake practice coins for real ones.
+        auto* tn = new QLabel(tr("TESTNET · practice coins only"));
+        tn->setStyleSheet("QLabel{background:#b8860b;color:#111;font-weight:700;padding:3px 10px;border-radius:6px;}");
+        head->addWidget(tn, 0, Qt::AlignBottom);
+    }
     v->addLayout(head);
 
     // Stat cards
@@ -236,8 +256,8 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
         g0->addWidget(f, 0, col);
         return l;
     };
-    QLabel* backupText{nullptr};
-    QPushButton* backupBtn{nullptr};
+    QLabel*& backupText = stepBackup;
+    QPushButton*& backupBtn = backupNowBtn;
     QVBoxLayout* vaultBox = step(0, tr("1. Protect your coins"), &stepVault, &protectBtn, tr("Move Into My Vault"));
     QVBoxLayout* stakeBox = step(1, tr("2. Stake and earn"), &stepStake, &stakeBtn, tr("Start Staking"));
     step(2, tr("3. Back up once"), &backupText, &backupBtn, tr("Back Up Wallet"));
@@ -254,7 +274,12 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     connect(protectBtn, &QPushButton::clicked, this, &ThcToolsPage::protectCoins);
     connect(stakeBtn, &QPushButton::clicked, this, &ThcToolsPage::toggleStaking);
     connect(help, &QPushButton::clicked, this, &ThcToolsPage::vaultHelp);
-    connect(backupBtn, &QPushButton::clicked, this, &ThcToolsPage::backupWallet);
+    connect(backupBtn, &QPushButton::clicked, this, [this] { showBackupPrompt(false); });
+    auto* restore = new QPushButton(tr("Restore from 24 words"));
+    restore->setObjectName("thcLink");
+    restore->setCursor(Qt::PointingHandCursor);
+    backupText->parentWidget()->layout()->addWidget(restore);
+    connect(restore, &QPushButton::clicked, this, &ThcToolsPage::restoreFromWords);
     v->addLayout(g0);
 
     auto* sec1 = new QLabel("EVERYDAY");
@@ -273,7 +298,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     v->addWidget(sec2);
     auto* g2 = new QGridLayout;
     g2->setSpacing(14);
-    addTile(g2, 0, "Import Old Keys", "Paste keys from your Komodo era THC wallet. Your coins appear, ready to stake.", SLOT(importOldKeys()));
+    addTile(g2, 0, "Old Wallet", "Open My Old Wallet: bring coins in from a Komodo era wallet.dat or pasted keys, straight into your vault.", SLOT(importOldKeys()));
     addTile(g2, 1, "Quantum Vault", "Claim old coins, create vaults, stake from a vault, check or sweep.", SLOT(quantumVault()));
     addTile(g2, 2, "Network Vote", "See open votes on network settings and cast yours.", SLOT(networkVote()));
     addTile(g2, 3, "Explorer", "Blocks, jackpots, wake ups and your address on the web.", nullptr);
@@ -320,6 +345,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     addTileSignal(g3, 1, "Encrypt Wallet", "Lock your wallet with a password.", &ThcToolsPage::encryptWallet);
     addTileSignal(g3, 2, "Sign Message", "Prove you own an address.", &ThcToolsPage::signMessage);
     addTileSignal(g3, 3, "Verify Message", "Check someone else's signed message.", &ThcToolsPage::verifyMessage);
+    addTile(g3, 4, "Combine Coins", "Join many small vault coins into a few big ones when a payment needs too many.", SLOT(combineVaultCoins()));
     v->addLayout(g3);
 
     auto* sec4 = new QLabel("COMMUNITY");
@@ -528,7 +554,7 @@ void ThcToolsPage::refresh()
             protectBtn->setEnabled(false);
             protectBtn->setText(tr("All Protected"));
         } else {
-            stepVault->setText(tr("No coins yet. Receive THC, or bring old coins in with Import Old Keys below. "
+            stepVault->setText(tr("No coins yet. Receive THC, or bring old coins in with Open My Old Wallet below. "
                                   "Your Receive address is a vault, so new coins are protected right away."));
             protectBtn->setEnabled(false);
             protectBtn->setText(tr("Move Into My Vault"));
@@ -552,6 +578,40 @@ void ThcToolsPage::refresh()
         stepStake->setText(tr("Move coins into your vault first (step 1). Then press Start Staking and keep the wallet open."));
         stakeBtn->setText(tr("Start Staking"));
         stakeBtn->setEnabled(false);
+    }
+    // Staking needs the password once per session when the wallet is locked.
+    if (!vaultStakingOn && inVault > 0 && walletModel && walletModel->getEncryptionStatus() == WalletModel::Locked) {
+        stepStake->setText(tr("<b style='color:%1'>Your wallet is locked.</b> Press Start Staking and enter your password once per session. "
+                              "Your vault coins can then earn at least 0.9 THC for every block you win.").arg(C_GOLD2));
+    }
+    // Staked blocks are refused by other nodes if this computer's clock runs more than 3 seconds fast.
+    try {
+        const UniValue ni = rpc("getnetworkinfo", UniValue(UniValue::VARR), false);
+        const int64_t off = ni["timeoffset"].isNum() ? ni["timeoffset"].getInt<int64_t>() : 0;
+        if (inVault > 0 && (off >= 2 || off <= -2)) {
+            stepStake->setText(stepStake->text() + tr("<br><b style='color:%1'>Your clock is about %2 seconds off.</b> Turn on automatic time sync "
+                                                      "in your computer's date and time settings, or your staked blocks may be refused.")
+                                                       .arg(C_GOLD2).arg(off < 0 ? -off : off));
+        }
+    } catch (...) {}
+    // Backup reminder: after every vault move until a backup or a 24 word check is saved.
+    if (stepBackup && backupNowBtn) {
+        QSettings st;
+        const QString w = walletModel ? walletModel->getWalletName() : QString();
+        const qint64 last = st.value("thcLastBackup/" + w, 0).toLongLong();
+        const qint64 moved = st.value("thcLastVaultMove/" + w, 0).toLongLong();
+        const bool due = inVault > 0 && (last == 0 || moved > last);
+        const QString when = last ? QDateTime::fromSecsSinceEpoch(last).toString("MMM d, yyyy") : tr("never");
+        if (due) {
+            stepBackup->setText(tr("<b style='color:%1'>Back up now.</b> Your vault coins are protected by this wallet's keys. "
+                                   "Save a backup file or write down your 24 words. Last backup: %2").arg(C_GOLD2, when));
+            backupNowBtn->setText(tr("Back Up Now"));
+        } else {
+            stepBackup->setText(tr("One backup file or your 24 words save everything: your normal coins and every vault. Keep a copy off "
+                                   "this computer. Last backup: %1").arg(when));
+            backupNowBtn->setText(tr("Back Up Wallet"));
+        }
+        st.setValue("thcBackupDue/" + w, due);
     }
     // Start staking by itself once per session, if the holder wants that and the wallet is not locked.
     if (!autoStakeTried && !vaultStakingOn && inVault > 0 && walletModel && autoStakeBox && autoStakeBox->isChecked() &&
@@ -635,22 +695,235 @@ void ThcToolsPage::protectCoins()
         if (QMessageBox::question(this, tr("Protect your coins"),
                 tr("Move %1 THC into your vault?\n\nThe coins stay in this wallet. A small network fee comes out of the amount. "
                    "Your vault address is %2.").arg(fmtThc(amt, 8), QString::fromStdString(addr))) != QMessageBox::Yes) return;
+        // A standard transaction holds about 675 old style coins, so big wallets move in several parts.
+        QStringList txids;
+        const QString err = sendAllInBatches(inputs, 500, addr, tr("Moving your coins into your vault"), txids);
+        if (!err.isEmpty() && txids.isEmpty()) throw std::runtime_error(err.toStdString());
+        QString msg = tr("Done. Your coins are moving into your vault and will show there after the next block.");
+        if (txids.size() > 1) msg += tr("\n\nThis wallet had many coins, so they moved in %1 transactions.").arg(txids.size());
+        if (!err.isEmpty()) msg += tr("\n\nSome coins did not move yet: %1\nPress the button again to move the rest.").arg(err);
+        QMessageBox::information(this, tr("Protect your coins"), msg);
+        showBackupPrompt();
+    } catch (...) {
+        QMessageBox::warning(this, tr("Protect your coins"), tr("The move did not go through: %1").arg(rpcError(std::current_exception())));
+    }
+    refresh();
+}
+
+void ThcToolsPage::showBackupPrompt(bool afterMove)
+{
+    if (!walletModel) return;
+    QSettings st;
+    const QString w = walletModel->getWalletName();
+    if (afterMove) st.setValue("thcLastVaultMove/" + w, QDateTime::currentSecsSinceEpoch());
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Back up now"), &v);
+    auto* text = new QLabel(afterMove
+        ? tr("<b>Your coins are now protected by your new wallet's keys, not your old wallet. Back up now.</b><br><br>"
+             "Save a backup file, or write down your 24 words. Either one brings back every vault coin, all change and all staking rewards. "
+             "Keep your old wallet.dat until the move is confirmed and your backup is saved.<br><br>"
+             "Nobody from HempCoin will ever ask for your wallet file, keys or 24 words.")
+        : tr("Save a backup file, or write down your 24 words. Either one brings back every vault coin, all change and all staking rewards. "
+             "Keep it off this computer.<br><br>Nobody from HempCoin will ever ask for your wallet file, keys or 24 words."));
+    text->setWordWrap(true);
+    v->addWidget(text);
+    auto* row = new QHBoxLayout;
+    auto* fileBtn = new QPushButton(tr("Save Backup File"));
+    auto* wordsBtn = new QPushButton(tr("Write Down 24 Words"));
+    auto* laterBtn = new QPushButton(tr("Later"));
+    for (auto* b : {fileBtn, wordsBtn}) b->setObjectName("thcAction");
+    row->addWidget(fileBtn); row->addWidget(wordsBtn); row->addStretch(); row->addWidget(laterBtn);
+    v->addLayout(row);
+    connect(laterBtn, &QPushButton::clicked, d, &QDialog::reject);
+    connect(fileBtn, &QPushButton::clicked, d, [=, this] {
+        const QString path = QFileDialog::getSaveFileName(d, tr("Save wallet backup"), QDir::homePath() + "/hempcoin-wallet-backup.dat",
+                                                          tr("Wallet backup (*.dat)"));
+        if (path.isEmpty()) return;
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back(path.toStdString());
+            rpc("backupwallet", p);
+            backupDone(d);
+        } catch (...) {
+            QMessageBox::warning(d, tr("Back up"), tr("The backup was not saved: %1").arg(rpcError(std::current_exception())));
+        }
+    });
+    connect(wordsBtn, &QPushButton::clicked, d, [=, this] {
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        QString words;
+        try {
+            words = QString::fromStdString(rpc("getvaultphrase", UniValue(UniValue::VARR)).get_str());
+        } catch (...) {
+            QMessageBox::warning(d, tr("24 words"), rpcError(std::current_exception()));
+            return;
+        }
+        const QStringList list = words.split(' ', Qt::SkipEmptyParts);
+        if (QMessageBox::warning(d, tr("Your 24 words"),
+                tr("Make sure nobody can see your screen. Write these words on paper, in order. Never type them into a website, chat or email."),
+                QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok) return;
+        QString shown;
+        for (int i = 0; i < list.size(); ++i) shown += QString("%1. %2%3").arg(i + 1).arg(list[i]).arg(i % 4 == 3 ? "\n" : "    ");
+        QMessageBox::information(d, tr("Your 24 words"), shown + tr("\nPress OK when they are written down. Next you type 3 of them back."));
+        // Check 3 words so a wrong copy is caught while the wallet still works.
+        QList<int> pick;
+        while (pick.size() < 3 && list.size() >= 3) { int i = QRandomGenerator::global()->bounded(list.size()); if (!pick.contains(i)) pick << i; }
+        std::sort(pick.begin(), pick.end());
+        for (int i : pick) {
+            bool ok = false;
+            const QString typed = QInputDialog::getText(d, tr("Check your words"), tr("Type word number %1 from your paper:").arg(i + 1),
+                                                        QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+            if (!ok) return;
+            if (typed != list[i].toLower()) {
+                QMessageBox::warning(d, tr("Check your words"), tr("Word %1 does not match. Please check your paper and try again.").arg(i + 1));
+                return;
+            }
+        }
+        backupDone(d);
+    });
+    d->exec();
+    refresh();
+}
+
+void ThcToolsPage::backupDone(QDialog* d)
+{
+    QSettings st;
+    const QString w = walletModel->getWalletName();
+    const bool first = st.value("thcLastBackup/" + w, 0).toLongLong() == 0;
+    st.setValue("thcLastBackup/" + w, QDateTime::currentSecsSinceEpoch());
+    QMessageBox::information(d, tr("Backed up"), tr("Backup saved. Keep it somewhere safe, off this computer."));
+    d->accept();
+    // Offer a password once, never force it.
+    if (first && walletModel->getEncryptionStatus() == WalletModel::Unencrypted &&
+        QMessageBox::question(this, tr("Add a password?"),
+            tr("A password stops anyone who gets this computer from sending your coins.\n\nIf you forget it, coins outside your vault are lost, "
+               "and only your 24 words can bring back your vault coins. Add a password now?")) == QMessageBox::Yes) {
+        AskPassphraseDialog dlg(AskPassphraseDialog::Encrypt, this);
+        dlg.setModel(walletModel);
+        dlg.exec();
+    }
+}
+
+void ThcToolsPage::restoreFromWords()
+{
+    interfaces::Node* node = walletModel ? &walletModel->node() : clientModel ? &clientModel->node() : nullptr;
+    if (!node) return;
+    bool ok = false;
+    const QString words = QInputDialog::getMultiLineText(this, tr("Restore from 24 words"),
+        tr("Type your 24 words, in order, separated by spaces. They restore your vault coins into a new wallet on this computer."),
+        QString(), &ok).simplified().toLower();
+    if (!ok || words.isEmpty()) return;
+    if (words.split(' ').size() != 24) { QMessageBox::warning(this, tr("Restore"), tr("That is not 24 words.")); return; }
+    const QString name = "restored-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmm");
+    // Runs off the screen thread: loading a new wallet waits on the screen thread, so a call from here would freeze.
+    QPointer<ThcToolsPage> guard(this);
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    std::thread([node, guard, name, w = words.toStdString()] {
+        QString result, err;
+        try {
+            UniValue cw(UniValue::VARR);
+            cw.push_back(name.toStdString()); cw.push_back(false); cw.push_back(true); // name, disable_private_keys, blank
+            node->executeRpc("createwallet", cw, "");
+            const std::string uri = "/wallet/" + QUrl::toPercentEncoding(name).toStdString();
+            UniValue rp(UniValue::VARR);
+            rp.push_back(w);
+            const UniValue first = node->executeRpc("restorevaultphrase", rp, uri);
+            node->executeRpc("rescanblockchain", UniValue(UniValue::VARR), uri);
+            result = QString::fromStdString(first.isStr() ? first.get_str() : first.write());
+        } catch (const UniValue& obj) {
+            const UniValue& m = obj.find_value("message");
+            err = m.isStr() ? QString::fromStdString(m.get_str()) : QString::fromStdString(obj.write());
+        } catch (const std::exception& e) {
+            err = QString::fromStdString(e.what());
+        }
+        QMetaObject::invokeMethod(qApp, [guard, name, result, err] {
+            QApplication::restoreOverrideCursor();
+            if (!guard) return;
+            if (!err.isEmpty()) {
+                QMessageBox::warning(guard, tr("Restore"), tr("The restore did not work: %1").arg(err));
+                return;
+            }
+            QMessageBox::information(guard, tr("Restored"),
+                tr("Your vault is restored into the wallet \"%1\". Pick it in the wallet list at the top to see your coins.\n\nFirst vault address: %2\n"
+                   "Check it matches your records.").arg(name, result));
+        }, Qt::QueuedConnection);
+    }).detach();
+}
+
+QString ThcToolsPage::sendAllInBatches(const UniValue& inputs, int batch, const std::string& addr, const QString& title, QStringList& txids)
+{
+    const int total = inputs.size();
+    const int parts = (total + batch - 1) / batch;
+    QProgressDialog progress(title, QString(), 0, parts, this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(0);
+    for (int part = 0; part < parts; ++part) {
+        progress.setValue(part);
+        progress.setLabelText(tr("%1\nPart %2 of %3").arg(title).arg(part + 1).arg(parts));
+        QCoreApplication::processEvents();
+        UniValue chunk(UniValue::VARR);
+        for (int i = part * batch; i < std::min(total, (part + 1) * batch); ++i) chunk.push_back(inputs[i]);
         UniValue recipients(UniValue::VARR);
         recipients.push_back(addr);
         UniValue opts(UniValue::VOBJ);
-        opts.pushKV("inputs", inputs);
+        opts.pushKV("inputs", chunk);
         UniValue p(UniValue::VARR);
         p.push_back(recipients);
         p.push_back(NullUniValue); // conf_target
         p.push_back(NullUniValue); // estimate_mode
         p.push_back(UniValue(450)); // fee rate in sat/vB, just above the network minimum
         p.push_back(opts);
-        const UniValue r = rpc("sendall", p);
-        const QString txid = r["txid"].isStr() ? QString::fromStdString(r["txid"].get_str()) : QString();
-        QMessageBox::information(this, tr("Protect your coins"),
-            tr("Done. Your coins are moving into your vault and will show there after the next block.\n\nTransaction %1").arg(txid));
+        try {
+            const UniValue r = rpc("sendall", p);
+            if (r["txid"].isStr()) txids << QString::fromStdString(r["txid"].get_str());
+        } catch (...) {
+            progress.setValue(parts);
+            return rpcError(std::current_exception());
+        }
+    }
+    progress.setValue(parts);
+    return QString();
+}
+
+void ThcToolsPage::combineVaultCoins()
+{
+    if (!walletModel) return;
+    WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+    if (!ctx.isValid()) return;
+    try {
+        UniValue lp(UniValue::VARR);
+        lp.push_back(1);
+        const UniValue u = rpc("listunspent", lp);
+        UniValue inputs(UniValue::VARR);
+        for (size_t i = 0; i < u.size(); ++i) {
+            const UniValue& c = u[i];
+            if (c["spendable"].isBool() && !c["spendable"].get_bool()) continue;
+            const std::string a = c["address"].isStr() ? c["address"].get_str() : std::string();
+            if (!IsVaultAddress(a)) continue;
+            UniValue in(UniValue::VOBJ);
+            in.pushKV("txid", c["txid"].get_str());
+            in.pushKV("vout", c["vout"].getInt<int>());
+            inputs.push_back(in);
+        }
+        if (inputs.size() < 2) {
+            QMessageBox::information(this, tr("Combine coins"), tr("Your vault has nothing to combine."));
+            return;
+        }
+        if (QMessageBox::question(this, tr("Combine coins"),
+                tr("Combine %1 small vault coins into a few big ones?\n\nUse this when a payment fails because it needs too many coins at once. "
+                   "Combined coins rest about 4.4 hours before they can stake again. A small network fee applies.").arg(inputs.size())) != QMessageBox::Yes) return;
+        UniValue lab(UniValue::VARR);
+        lab.push_back("vault");
+        const std::string addr = rpc("getnewvaultaddress", lab).get_str();
+        QStringList txids;
+        // A vault coin weighs 3,903 units, so about 90 fit in one standard transaction.
+        const QString err = sendAllInBatches(inputs, 90, addr, tr("Combining your vault coins"), txids);
+        if (!err.isEmpty() && txids.isEmpty()) throw std::runtime_error(err.toStdString());
+        QMessageBox::information(this, tr("Combine coins"),
+            err.isEmpty() ? tr("Done. Your coins are combined in %1 transaction(s) and show after the next block.").arg(txids.size())
+                          : tr("Partly done (%1 transactions). The rest did not combine yet: %2").arg(txids.size()).arg(err));
     } catch (...) {
-        QMessageBox::warning(this, tr("Protect your coins"), tr("The move did not go through: %1").arg(rpcError(std::current_exception())));
+        QMessageBox::warning(this, tr("Combine coins"), tr("Combining did not go through: %1").arg(rpcError(std::current_exception())));
     }
     refresh();
 }
@@ -676,6 +949,10 @@ void ThcToolsPage::vaultHelp()
         "<p><b>Why bother:</b> old style coins freeze the block after the public quantum canary is ever spent, or at the backstop "
         "about ten years from launch. Vault coins never freeze.</p>").arg(z, t)));
     d->resize(640, 560);
+    v->addWidget(wrapLabel(tr("<b>Stay safe</b><br>"
+        "Keep your old wallet.dat until your coins show in your vault and your new wallet is backed up.<br>"
+        "Nobody from HempCoin will ever ask for your wallet file, keys or 24 words.<br>"
+        "Only download the wallet from hempcoin.org."), "dlgWarn"));
     d->show();
 }
 
@@ -687,58 +964,199 @@ void ThcToolsPage::openUrl(const QString& url)
 void ThcToolsPage::importOldKeys()
 {
     QVBoxLayout* v;
-    QDialog* d = makeDialog(this, tr("Import Old Keys"), &v);
-    v->addWidget(wrapLabel(tr("Paste the private keys from your Komodo era THC wallet (they start with U), one per line. "
-                              "Your coins appear in this wallet and are ready to stake. One rescan covers them all, "
-                              "so a long list can take a few minutes. Coins from the old chain move only into quantum vaults: "
-                              "use Claim Old Coins in Quantum Vault once they appear.")));
-    v->addWidget(wrapLabel(tr("Only have an old wallet.dat? Use the free Key Finder at hempcoin.org to pull the keys out offline, then paste them here."), "dlgWarn"));
+    QDialog* d = makeDialog(this, tr("Bring In Old Coins"), &v);
+    v->addWidget(wrapLabel(tr("Bring coins in from your Komodo era THC wallet. Your coins move straight into a new vault in this wallet, "
+                              "protected by post quantum keys. The old keys are only used for the move and are never stored here. "
+                              "Your old file is only read, never changed.")));
+    v->addWidget(wrapLabel(tr("Only paste or open your keys here, inside your own wallet. Never paste them into a website, chat or email. "
+                              "Nobody from HempCoin will ever ask for them."), "dlgWarn"));
+    // Open My Old Wallet
+    auto* fileRow = new QHBoxLayout;
+    auto* openBtn = new QPushButton(tr("Open My Old Wallet..."));
+    openBtn->setObjectName("thcAction");
+    auto* pass = new QLineEdit;
+    pass->setEchoMode(QLineEdit::Password);
+    pass->setPlaceholderText(tr("Old wallet password, if it had one"));
+    fileRow->addWidget(openBtn);
+    fileRow->addWidget(pass, 1);
+    v->addLayout(fileRow);
+    // Or paste keys
+    v->addWidget(wrapLabel(tr("Or paste one private key or a list (paper wallet or exported keys), one per line:")));
     auto* keys = new QPlainTextEdit;
     keys->setPlaceholderText("Uw1...\nUx2...");
-    keys->setMinimumHeight(170);
+    keys->setMinimumHeight(120);
     v->addWidget(keys);
-    auto* label = new QLineEdit;
-    label->setPlaceholderText(tr("Label (optional), for example: Old staking wallet"));
-    v->addWidget(label);
     auto* status = wrapLabel("");
     v->addWidget(status);
     auto* row = new QHBoxLayout;
-    auto* finder = new QPushButton(tr("Open Key Finder"));
-    finder->setObjectName("ghost");
-    auto* go = new QPushButton(tr("Import Keys"));
-    row->addWidget(finder);
+    auto* go = new QPushButton(tr("Move My Coins"));
+    go->setObjectName("thcAction");
     row->addStretch();
     row->addWidget(go);
     v->addLayout(row);
-    connect(finder, &QPushButton::clicked, this, [this] { openUrl(WEBSITE + "/tools.html#keys"); });
-    connect(go, &QPushButton::clicked, d, [=, this] {
-        const QStringList parts = keys->toPlainText().split(QRegularExpression("[\\s,;]+"), Qt::SkipEmptyParts);
-        if (parts.isEmpty()) { status->setText(tr("Paste at least one key.")); return; }
-        UniValue arr(UniValue::VARR);
-        for (const QString& p : parts) arr.push_back(p.toStdString());
-        UniValue params(UniValue::VARR);
-        params.push_back(arr);
-        params.push_back(label->text().trimmed().toStdString());
-        go->setEnabled(false);
-        status->setText(tr("Importing %1 keys and scanning the chain. Please wait...").arg(parts.size()));
-        QApplication::setOverrideCursor(Qt::WaitCursor);
+    connect(openBtn, &QPushButton::clicked, d, [=, this] {
+        const QString path = QFileDialog::getOpenFileName(d, tr("Open your old wallet.dat"), QDir::homePath(), tr("Wallet files (*.dat);;All files (*)"));
+        if (path.isEmpty()) return;
+        status->setText(tr("Reading your old wallet..."));
         QApplication::processEvents();
         try {
-            UniValue r = rpc("importoldkeys", params);
-            QApplication::restoreOverrideCursor();
-            keys->clear();
-            const int imported = r["imported"].getInt<int>();
-            status->setText(tr("<b style='color:%1'>Imported %2 keys.</b> %3 not valid, %4 refused. %5")
-                                .arg(imported > 0 ? C_G300 : QString("#e88080")).arg(imported).arg(r["invalid"].getInt<int>()).arg(r["failed"].getInt<int>())
-                                .arg(imported > 0 ? tr("Your balance updates in a moment.") : tr("Check that you pasted private keys, not addresses.")));
-            refresh();
+            UniValue p(UniValue::VARR);
+            p.push_back(path.toStdString());
+            p.push_back(pass->text().toStdString());
+            const UniValue r = rpc("readoldwallet", p);
+            pass->clear();
+            QStringList found;
+            for (size_t i = 0; i < r["keys"].size(); ++i) found << QString::fromStdString(r["keys"][i].get_str());
+            status->setText(tr("Found %1 keys in the old wallet.").arg(found.size()));
+            sweepKeys(found, status);
         } catch (...) {
-            QApplication::restoreOverrideCursor();
-            status->setText(tr("Import failed: %1").arg(rpcError(std::current_exception())));
+            status->setText(tr("<b style='color:#e88080'>%1</b>").arg(rpcError(std::current_exception())));
         }
-        go->setEnabled(true);
+    });
+    connect(go, &QPushButton::clicked, d, [=, this] {
+        const QStringList parts = keys->toPlainText().split(QRegularExpression("[\\s,;]+"), Qt::SkipEmptyParts);
+        keys->clear();
+        QApplication::clipboard()->clear();
+        if (parts.isEmpty()) { status->setText(tr("Paste at least one key.")); return; }
+        sweepKeys(parts, status);
     });
     d->show();
+}
+
+void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
+{
+    if (!walletModel) return;
+    WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+    if (!ctx.isValid()) return;
+    // 1. Turn keys into addresses, dropping anything that is not a key. Keys never leave this process.
+    std::map<std::string, std::string> wif_for_script;
+    std::vector<std::string> descs;
+    int bad = 0;
+    for (const QString& w : wifs) {
+        CKey k = DecodeSecret(w.trimmed().toStdString());
+        if (!k.IsValid()) { ++bad; continue; }
+        const CPubKey pub = k.GetPubKey();
+        const std::string spk = HexStr(GetScriptForDestination(PKHash(pub)));
+        if (wif_for_script.emplace(spk, EncodeSecret(k)).second) descs.push_back("pkh(" + HexStr(pub) + ")");
+    }
+    if (descs.empty()) {
+        status->setText(bad ? tr("That doesn't look like a HempCoin key.") : tr("No keys found."));
+        return;
+    }
+    // 2. Find which keys hold coins. Scans the coin list in groups so a million keys still fit in memory.
+    QProgressDialog progress(tr("Checking your keys"), QString(), 0, (int)descs.size(), this);
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(0);
+    struct Found { std::string txid; int vout; std::string spk; CAmount amount; };
+    std::vector<Found> coins;
+    CAmount total = 0;
+    const size_t group = 20000;
+    try {
+        for (size_t at = 0; at < descs.size(); at += group) {
+            progress.setValue((int)at);
+            progress.setLabelText(tr("Checked %1 of %2 keys, found %3 with coins").arg(at).arg(descs.size()).arg(coins.size()));
+            QCoreApplication::processEvents();
+            UniValue list(UniValue::VARR);
+            for (size_t i = at; i < std::min(descs.size(), at + group); ++i) list.push_back(descs[i]);
+            UniValue p(UniValue::VARR);
+            p.push_back("start");
+            p.push_back(list);
+            const UniValue r = rpc("scantxoutset", p, false);
+            const UniValue& u = r["unspents"];
+            for (size_t i = 0; i < u.size(); ++i) {
+                Found f{u[i]["txid"].get_str(), u[i]["vout"].getInt<int>(), u[i]["scriptPubKey"].get_str(), AmountFromValue(u[i]["amount"])};
+                total += f.amount;
+                coins.push_back(f);
+            }
+        }
+    } catch (...) {
+        progress.setValue((int)descs.size());
+        status->setText(tr("Checking the keys failed: %1").arg(rpcError(std::current_exception())));
+        return;
+    }
+    progress.setValue((int)descs.size());
+    if (coins.empty()) {
+        status->setText(tr("Checked %1 keys. None of them has coins on the new chain.").arg(descs.size()));
+        return;
+    }
+    if (QMessageBox::question(this, tr("Move your coins"),
+            tr("Found %1 THC on %2 coins.\n\nMove it all into a new vault in this wallet? A small network fee applies.")
+                .arg(fmtThc(total / 1e8, 8)).arg(coins.size())) != QMessageBox::Yes) {
+        status->setText(tr("Found %1 THC. Nothing was moved.").arg(fmtThc(total / 1e8, 8)));
+        return;
+    }
+    // 3. Sweep in parts of up to 500 coins, signed in memory with the old keys, all paid to one new vault address.
+    std::string addr;
+    try {
+        UniValue lab(UniValue::VARR);
+        lab.push_back("vault");
+        addr = rpc("getnewvaultaddress", lab).get_str();
+    } catch (...) {
+        status->setText(rpcError(std::current_exception()));
+        return;
+    }
+    const size_t part = 500;
+    const int parts = (int)((coins.size() + part - 1) / part);
+    QProgressDialog prog2(tr("Moving your coins into your vault"), QString(), 0, parts, this);
+    prog2.setWindowModality(Qt::WindowModal);
+    prog2.setMinimumDuration(0);
+    int sent = 0;
+    CAmount moved = 0;
+    QString err;
+    for (int n = 0; n < parts; ++n) {
+        prog2.setValue(n);
+        prog2.setLabelText(tr("Moving your coins into your vault\nPart %1 of %2").arg(n + 1).arg(parts));
+        QCoreApplication::processEvents();
+        UniValue ins(UniValue::VARR), prev(UniValue::VARR), keyset(UniValue::VARR);
+        std::set<std::string> used;
+        CAmount sum = 0;
+        size_t count = 0;
+        for (size_t i = n * part; i < std::min(coins.size(), (n + 1) * part); ++i, ++count) {
+            const Found& f = coins[i];
+            UniValue in(UniValue::VOBJ);
+            in.pushKV("txid", f.txid); in.pushKV("vout", f.vout);
+            ins.push_back(in);
+            UniValue pv(UniValue::VOBJ);
+            pv.pushKV("txid", f.txid); pv.pushKV("vout", f.vout); pv.pushKV("scriptPubKey", f.spk); pv.pushKV("amount", ValueFromAmount(f.amount));
+            prev.push_back(pv);
+            if (used.insert(f.spk).second) keyset.push_back(wif_for_script[f.spk]);
+            sum += f.amount;
+        }
+        // 450 sat per vbyte, sized for uncompressed old keys (180 bytes an input) so the fee is always enough.
+        const CAmount fee = 450 * (12 + 180 * (CAmount)count + 50);
+        if (sum <= fee) continue;
+        try {
+            UniValue outs(UniValue::VOBJ);
+            outs.pushKV(addr, ValueFromAmount(sum - fee));
+            UniValue cp(UniValue::VARR);
+            cp.push_back(ins); cp.push_back(outs);
+            const std::string raw = rpc("createrawtransaction", cp, false).get_str();
+            UniValue sp(UniValue::VARR);
+            sp.push_back(raw); sp.push_back(keyset); sp.push_back(prev);
+            const UniValue signedtx = rpc("signrawtransactionwithkey", sp, false);
+            if (!signedtx["complete"].get_bool()) throw std::runtime_error("a key could not sign its coin");
+            UniValue snd(UniValue::VARR);
+            snd.push_back(signedtx["hex"].get_str());
+            rpc("sendrawtransaction", snd, false);
+            ++sent;
+            moved += sum - fee;
+        } catch (...) {
+            err = rpcError(std::current_exception());
+            break;
+        }
+    }
+    prog2.setValue(parts);
+    wif_for_script.clear();
+    if (sent == 0) {
+        status->setText(tr("<b style='color:#e88080'>The move did not go through: %1</b>").arg(err));
+        return;
+    }
+    QString msg = tr("<b style='color:%1'>Moved %2 THC into your vault</b> in %3 transaction(s). It shows after the next block.")
+                      .arg(C_G300, fmtThc(moved / 1e8, 8)).arg(sent);
+    if (!err.isEmpty()) msg += tr("<br>Some coins did not move yet (%1). Wait one block and run it again to move the rest.").arg(err);
+    status->setText(msg);
+    showBackupPrompt(true);
+    refresh();
 }
 
 void ThcToolsPage::quantumVault()

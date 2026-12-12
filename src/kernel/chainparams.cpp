@@ -161,7 +161,12 @@ public:
 #include "thc_genesis.inc"
 
         vSeeds.clear();
-        vFixedSeeds.clear(); // THC seed nodes get added before launch
+        vFixedSeeds.clear();
+        // THC seed nodes. More seeds on other providers and a crawler seed should be added before launch.
+        vSeeds.emplace_back("seed1.hempcoin.org");
+        vSeeds.emplace_back("seed2.hempcoin.org");
+        vSeeds.emplace_back("seed3.hempcoin.org");
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,THC_PUBKEY_PREFIX); // T addresses
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,85);
@@ -211,6 +216,8 @@ public:
         consensus.nThcMegaBonus = 9000 * COIN;
         consensus.nThcJackpotLookback = 100;
         consensus.nThcMaxSupply = 300000000 * COIN;
+        consensus.nThcSnapshotTotal = 27414281777391741; // 274,142,817.77391741 THC
+        consensus.nThcRescueHeight = THC_SNAPSHOT_LAST_BLOCK + 500 + 1; // first block after the last proof of work block
         // Quantum migration (985,500 blocks a year). Every migrated coin claims into a vault on its first move.
         // About 1.5 years in, ordinary transactions stop creating new old style single key outputs. Old style
         // coins freeze the moment the canary is spent, or at the backstop about 10 years in, whichever is first.
@@ -284,6 +291,7 @@ public:
         vSeeds.emplace_back("seed1.hempcoin.org");
         vSeeds.emplace_back("seed2.hempcoin.org");
         vSeeds.emplace_back("seed3.hempcoin.org");
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_test), std::end(chainparams_seed_test));
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,127); // t addresses
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);
@@ -312,6 +320,8 @@ public:
         consensus.nThcClaimLastBlock = consensus.nThcSnapshotLastBlock;
         consensus.nThcCanaryHeight = consensus.nLastPOWBlock;
         consensus.nFirstMPoSBlock = consensus.nLastPOWBlock + 1;
+        consensus.nThcSnapshotTotal = 6020000000000000; // 60,200,000 practice THC
+        consensus.nThcRescueHeight = 20000; // turned on later on the running testnet so it does not split
     }
 };
 /**
@@ -888,6 +898,20 @@ std::unique_ptr<const CChainParams> CChainParams::UnitTest(const RegTestOptions&
     return std::make_unique<const CUnitTestParams>(options);
 }
 
+// HempCoin mainnet has its own EVM chain ID (42013, 0xa41d) so contracts that read CHAINID never
+// confuse THC with Qtum (81). Other networks keep the inherited value.
+static std::string ThcEVMChainID(std::string info, ChainType type)
+{
+    if (type != ChainType::MAIN) return info;
+    const std::pair<std::string, std::string> swaps[] = {{"\"chainID\": \"0x51\"", "\"chainID\": \"0xa41d\""},
+                                                         {"\"networkID\" : \"0x51\"", "\"networkID\" : \"0xa41d\""}};
+    for (const auto& [from, to] : swaps) {
+        const size_t pos = info.find(from);
+        if (pos != std::string::npos) info.replace(pos, from.size(), to);
+    }
+    return info;
+}
+
 std::string CChainParams::EVMGenesisInfo() const
 {
     dev::eth::EVMConsensus evmConsensus;
@@ -898,18 +922,18 @@ std::string CChainParams::EVMGenesisInfo() const
     evmConsensus.nShanghaiHeight = consensus.nShanghaiHeight;
     evmConsensus.nCancunHeight = consensus.nCancunHeight;
     evmConsensus.nPectraHeight = consensus.nPectraHeight;
-    return dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus);
+    return ThcEVMChainID(dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus), m_chain_type);
 }
 
 std::string CChainParams::EVMGenesisInfo(int nHeight) const
 {
     dev::eth::EVMConsensus evmConsensus(nHeight);
-    return dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus);
+    return ThcEVMChainID(dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus), m_chain_type);
 }
 
 std::string CChainParams::EVMGenesisInfo(const dev::eth::EVMConsensus& evmConsensus) const
 {
-    return dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus);
+    return ThcEVMChainID(dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus), m_chain_type);
 }
 
 dev::eth::Network CChainParams::GetEVMNetwork() const
@@ -949,6 +973,15 @@ void CChainParams::UpdateDifficultyChangeBlockHeight(int nHeight)
                                 consensus.nMPoSRewardRecipients + 
                                 consensus.nCoinbaseMaturity;
     consensus.nLastMPoSBlock = 0;
+}
+
+void CChainParams::UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock)
+{
+    if (nLastPOWBlock > 0) consensus.nLastPOWBlock = nLastPOWBlock;
+    consensus.nThcMaxSupply = nMaxSupply;
+    consensus.nThcSnapshotTotal = nSnapshotTotal;
+    consensus.nThcRescueHeight = nRescueHeight;
+    consensus.nThcRescueGap = nRescueGap;
 }
 
 void CChainParams::UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight, int nOutputsEndHeight, int nCanaryHeight)

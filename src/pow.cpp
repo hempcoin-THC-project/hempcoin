@@ -61,6 +61,10 @@ unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHead
 
     unsigned int  nTargetLimit = GetLimit(pindexLast ? pindexLast->nHeight+1 : 0, params, fProofOfStake).GetCompact();
 
+    // HempCoin rescue blocks use a fixed easy target: they are gated by time, not by hash power.
+    if (!fProofOfStake && params.nThcRescueHeight > 0 && pindexLast && pindexLast->nHeight + 1 > params.nLastPOWBlock)
+        return nTargetLimit;
+
     // genesis block
     if (pindexLast == NULL)
         return nTargetLimit;

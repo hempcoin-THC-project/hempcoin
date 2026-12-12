@@ -232,6 +232,12 @@ struct Params {
     int nThcJackpotLookback{100};
     /** Hard supply cap, used by the supply audit RPC and tests. */
     int64_t nThcMaxSupply{0};
+    //! Total paid by the snapshot blocks. Block rewards stop once snapshot plus rewards reach nThcMaxSupply.
+    int64_t nThcSnapshotTotal{0};
+    //! Stall rescue: from this height (0 = off), a zero reward proof of work block is valid when it comes
+    //! at least nThcRescueGap seconds after the previous block. Keeps the chain moving if nobody stakes.
+    int nThcRescueHeight{0};
+    int64_t nThcRescueGap{300};
     /** Claim rule: coins created at heights 1..nThcClaimLastBlock (the migrated snapshot balances) can only be
      *  spent into quantum vault outputs. 0 turns the rule off. Applies on every network where it is set. */
     int nThcClaimLastBlock{0};

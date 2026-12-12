@@ -23,6 +23,9 @@ QtumVersionChecker::~QtumVersionChecker()
 
 bool QtumVersionChecker::newVersionAvailable()
 {
+    // HempCoin: never compare against another project's releases. A HempCoin release check
+    // that only links to hempcoin.org is planned; until then no update prompt is shown.
+    return false;
     Version maxReleaseVersion = getMaxReleaseVersion();
     return maxReleaseVersion > currentVersion;
 }

@@ -21,6 +21,8 @@
 #include <util/translation.h>
 #include <wallet/rpc/util.h>
 #include <wallet/wallet.h>
+#include <wallet/crypter.h>
+#include <wallet/migrate.h>
 
 #include <algorithm>
 #include <cctype>
@@ -553,6 +555,116 @@ RPCHelpMan importoldkey()
     ret.pushKV("address", EncodeDestination(PKHash(key.GetPubKey())));
     ret.pushKV("success", res.isArray() && res.size() > 0 && res[0]["success"].get_bool());
     if (res.isArray() && res.size() > 0 && res[0].exists("error")) ret.pushKV("error", res[0]["error"]);
+    return ret;
+},
+    };
+}
+
+RPCHelpMan readoldwallet()
+{
+    return RPCHelpMan{
+        "readoldwallet",
+        "HempCoin: read the private keys out of an old Komodo era wallet.dat, read only, from a temporary copy.\n"
+        "The original file is never opened for writing. Used by THC Tools, Open My Old Wallet, which sweeps the coins\n"
+        "into a vault without storing the old keys. Returns private keys: never share the output.\n",
+        {
+            {"path", RPCArg::Type::STR, RPCArg::Optional::NO, "Full path to the old wallet.dat"},
+            {"passphrase", RPCArg::Type::STR, RPCArg::Default{""}, "The old wallet's password, if it had one"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::BOOL, "encrypted", "Whether the old wallet had a password"},
+            {RPCResult::Type::NUM, "count", "Number of keys found"},
+            {RPCResult::Type::ARR, "keys", "Private keys", {{RPCResult::Type::STR, "", ""}}},
+        }},
+        RPCExamples{HelpExampleCli("readoldwallet", "\"C:\\\\old\\\\wallet.dat\" \"password\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    const fs::path src = fs::PathFromString(request.params[0].get_str());
+    SecureString pass;
+    if (!request.params[1].isNull()) pass = std::string_view{request.params[1].get_str()};
+    if (!fs::exists(src) || fs::is_directory(src)) throw JSONRPCError(RPC_INVALID_PARAMETER, "That file was not found");
+    // Work on a temporary copy so the original is never touched.
+    const fs::path dir = fs::temp_directory_path() / fs::PathFromString(strprintf("thc-oldwallet-%d", GetTime<std::chrono::microseconds>().count()));
+    fs::create_directories(dir);
+    const fs::path copy = dir / "wallet.dat";
+    std::vector<std::pair<CPubKey, CPrivKey>> plain;
+    std::vector<std::pair<CPubKey, std::vector<unsigned char>>> crypted;
+    std::vector<CMasterKey> masters;
+    std::string read_error;
+    try {
+        fs::copy_file(src, copy, fs::copy_options::none);
+        BerkeleyRODatabase db(copy);
+        std::unique_ptr<DatabaseBatch> batch = db.MakeBatch();
+        std::unique_ptr<DatabaseCursor> cursor = batch->GetNewCursor();
+        while (true) {
+            DataStream key, value;
+            const DatabaseCursor::Status st = cursor->Next(key, value);
+            if (st == DatabaseCursor::Status::DONE) break;
+            if (st == DatabaseCursor::Status::FAIL) { read_error = "the wallet file could not be read"; break; }
+            std::string type;
+            try { key >> type; } catch (...) { continue; }
+            try {
+                if (type == "key") {
+                    CPubKey pub; CPrivKey priv;
+                    key >> pub; value >> priv;
+                    plain.emplace_back(pub, priv);
+                } else if (type == "ckey") {
+                    CPubKey pub; std::vector<unsigned char> secret;
+                    key >> pub; value >> secret;
+                    crypted.emplace_back(pub, secret);
+                } else if (type == "mkey") {
+                    unsigned int id; CMasterKey mk;
+                    key >> id; value >> mk;
+                    masters.push_back(mk);
+                }
+            } catch (...) { /* skip a damaged record */ }
+        }
+    } catch (const std::exception& e) {
+        read_error = e.what();
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    if (!read_error.empty() && plain.empty() && crypted.empty())
+        throw JSONRPCError(RPC_WALLET_ERROR, "This does not look like an old THC wallet.dat (" + read_error + ")");
+
+    UniValue keys(UniValue::VARR);
+    std::set<std::string> seen;
+    auto add = [&](const CKey& k) {
+        const std::string wif = EncodeSecret(k);
+        if (seen.insert(wif).second) keys.push_back(wif);
+    };
+    for (const auto& [pub, priv] : plain) {
+        CKey k;
+        if (k.Load(priv, pub, /*fSkipCheck=*/false)) { add(k); continue; }
+        // Fallback, as in the offline key tool: the 32 byte secret follows 02 01 01 04 20 in the DER record.
+        static const unsigned char tag[5] = {0x02, 0x01, 0x01, 0x04, 0x20};
+        auto it = std::search(priv.begin(), priv.end(), std::begin(tag), std::end(tag));
+        if (it != priv.end() && std::distance(it, priv.end()) >= 5 + 32) {
+            k.Set(it + 5, it + 5 + 32, pub.IsCompressed());
+            if (k.IsValid() && k.VerifyPubKey(pub)) add(k);
+        }
+    }
+    if (!crypted.empty()) {
+        if (pass.empty()) throw JSONRPCError(RPC_WALLET_PASSPHRASE_INCORRECT, "This old wallet has a password. Type it to open the wallet.");
+        bool opened = false;
+        for (const CMasterKey& mk : masters) {
+            CCrypter crypter;
+            CKeyingMaterial master;
+            if (!crypter.SetKeyFromPassphrase(pass, mk.vchSalt, mk.nDeriveIterations, mk.nDerivationMethod)) continue;
+            if (!crypter.Decrypt(mk.vchCryptedKey, master)) continue;
+            size_t good = 0;
+            for (const auto& [pub, secret] : crypted) {
+                CKey k;
+                if (DecryptKey(master, secret, pub, k)) { add(k); ++good; }
+            }
+            if (good > 0) { opened = true; break; }
+        }
+        if (!opened) throw JSONRPCError(RPC_WALLET_PASSPHRASE_INCORRECT, "The password is not right for this wallet.");
+    }
+    UniValue ret(UniValue::VOBJ);
+    ret.pushKV("encrypted", !crypted.empty());
+    ret.pushKV("count", (int)keys.size());
+    ret.pushKV("keys", keys);
     return ret;
 },
     };

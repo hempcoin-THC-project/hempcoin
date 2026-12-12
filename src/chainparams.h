@@ -48,6 +48,7 @@ void UpdateConstantinopleBlockHeight(int nHeight);
  */
 /** Regtest only: set the THC claim rule and legacy sunset heights. */
 void UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight, int nOutputsEndHeight, int nCanaryHeight);
+void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock);
 
 void UpdateDifficultyChangeBlockHeight(int nHeight);
 

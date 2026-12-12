@@ -172,6 +172,9 @@ public:
     //! (memory only) Total amount of work (expected number of hashes) in the chain up to and including this block
     arith_uint256 nChainWork{};
 
+    //! HempCoin: total block rewards paid from block 1 through this block (not stored on disk, rebuilt on load).
+    int64_t nThcMinted{0};
+
     //! Number of transactions in this block. This will be nonzero if the block
     //! reached the VALID_TRANSACTIONS level, and zero otherwise.
     //! Note: in a potential headers-first mode, this number cannot be relied upon
