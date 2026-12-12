@@ -584,7 +584,7 @@ RPCHelpMan readoldwallet()
     if (!request.params[1].isNull()) pass = std::string_view{request.params[1].get_str()};
     if (!fs::exists(src) || fs::is_directory(src)) throw JSONRPCError(RPC_INVALID_PARAMETER, "That file was not found");
     // Work on a temporary copy so the original is never touched.
-    const fs::path dir = fs::temp_directory_path() / fs::PathFromString(strprintf("thc-oldwallet-%d", GetTime<std::chrono::microseconds>().count()));
+    const fs::path dir = fs::path{fs::temp_directory_path()} / fs::PathFromString(strprintf("thc-oldwallet-%d", GetTime<std::chrono::microseconds>().count()));
     fs::create_directories(dir);
     const fs::path copy = dir / "wallet.dat";
     std::vector<std::pair<CPubKey, CPrivKey>> plain;
