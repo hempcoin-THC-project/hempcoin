@@ -898,6 +898,20 @@ std::unique_ptr<const CChainParams> CChainParams::UnitTest(const RegTestOptions&
     return std::make_unique<const CUnitTestParams>(options);
 }
 
+// HempCoin mainnet has its own EVM chain ID (42013, 0xa41d) so contracts that read CHAINID never
+// confuse THC with Qtum (81). Other networks keep the inherited value.
+static std::string ThcEVMChainID(std::string info, ChainType type)
+{
+    if (type != ChainType::MAIN) return info;
+    const std::pair<std::string, std::string> swaps[] = {{"\"chainID\": \"0x51\"", "\"chainID\": \"0xa41d\""},
+                                                         {"\"networkID\" : \"0x51\"", "\"networkID\" : \"0xa41d\""}};
+    for (const auto& [from, to] : swaps) {
+        const size_t pos = info.find(from);
+        if (pos != std::string::npos) info.replace(pos, from.size(), to);
+    }
+    return info;
+}
+
 std::string CChainParams::EVMGenesisInfo() const
 {
     dev::eth::EVMConsensus evmConsensus;
@@ -908,18 +922,18 @@ std::string CChainParams::EVMGenesisInfo() const
     evmConsensus.nShanghaiHeight = consensus.nShanghaiHeight;
     evmConsensus.nCancunHeight = consensus.nCancunHeight;
     evmConsensus.nPectraHeight = consensus.nPectraHeight;
-    return dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus);
+    return ThcEVMChainID(dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus), m_chain_type);
 }
 
 std::string CChainParams::EVMGenesisInfo(int nHeight) const
 {
     dev::eth::EVMConsensus evmConsensus(nHeight);
-    return dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus);
+    return ThcEVMChainID(dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus), m_chain_type);
 }
 
 std::string CChainParams::EVMGenesisInfo(const dev::eth::EVMConsensus& evmConsensus) const
 {
-    return dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus);
+    return ThcEVMChainID(dev::eth::genesisInfoQtum(GetEVMNetwork(), evmConsensus), m_chain_type);
 }
 
 dev::eth::Network CChainParams::GetEVMNetwork() const
