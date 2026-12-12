@@ -815,22 +815,39 @@ void ThcToolsPage::restoreFromWords()
     if (!ok || words.isEmpty()) return;
     if (words.split(' ').size() != 24) { QMessageBox::warning(this, tr("Restore"), tr("That is not 24 words.")); return; }
     const QString name = "restored-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmm");
-    try {
-        UniValue cw(UniValue::VARR);
-        cw.push_back(name.toStdString()); cw.push_back(false); cw.push_back(true); // name, disable_private_keys, blank
-        node->executeRpc("createwallet", cw, "");
-        const std::string uri = "/wallet/" + QUrl::toPercentEncoding(name).toStdString();
-        UniValue rp(UniValue::VARR);
-        rp.push_back(words.toStdString());
-        const UniValue first = node->executeRpc("restorevaultphrase", rp, uri);
-        UniValue rs(UniValue::VARR);
-        node->executeRpc("rescanblockchain", rs, uri);
-        QMessageBox::information(this, tr("Restored"),
-            tr("Your vault is restored into the wallet \"%1\". Pick it in the wallet list at the top to see your coins.\n\nFirst vault address: %2\n"
-               "Check it matches your records.").arg(name, QString::fromStdString(first.isStr() ? first.get_str() : first.write())));
-    } catch (...) {
-        QMessageBox::warning(this, tr("Restore"), tr("The restore did not work: %1").arg(rpcError(std::current_exception())));
-    }
+    // Runs off the screen thread: loading a new wallet waits on the screen thread, so a call from here would freeze.
+    QPointer<ThcToolsPage> guard(this);
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    std::thread([node, guard, name, w = words.toStdString()] {
+        QString result, err;
+        try {
+            UniValue cw(UniValue::VARR);
+            cw.push_back(name.toStdString()); cw.push_back(false); cw.push_back(true); // name, disable_private_keys, blank
+            node->executeRpc("createwallet", cw, "");
+            const std::string uri = "/wallet/" + QUrl::toPercentEncoding(name).toStdString();
+            UniValue rp(UniValue::VARR);
+            rp.push_back(w);
+            const UniValue first = node->executeRpc("restorevaultphrase", rp, uri);
+            node->executeRpc("rescanblockchain", UniValue(UniValue::VARR), uri);
+            result = QString::fromStdString(first.isStr() ? first.get_str() : first.write());
+        } catch (const UniValue& obj) {
+            const UniValue& m = obj.find_value("message");
+            err = m.isStr() ? QString::fromStdString(m.get_str()) : QString::fromStdString(obj.write());
+        } catch (const std::exception& e) {
+            err = QString::fromStdString(e.what());
+        }
+        QMetaObject::invokeMethod(qApp, [guard, name, result, err] {
+            QApplication::restoreOverrideCursor();
+            if (!guard) return;
+            if (!err.isEmpty()) {
+                QMessageBox::warning(guard, tr("Restore"), tr("The restore did not work: %1").arg(err));
+                return;
+            }
+            QMessageBox::information(guard, tr("Restored"),
+                tr("Your vault is restored into the wallet \"%1\". Pick it in the wallet list at the top to see your coins.\n\nFirst vault address: %2\n"
+                   "Check it matches your records.").arg(name, result));
+        }, Qt::QueuedConnection);
+    }).detach();
 }
 
 QString ThcToolsPage::sendAllInBatches(const UniValue& inputs, int batch, const std::string& addr, const QString& title, QStringList& txids)
