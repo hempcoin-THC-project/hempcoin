@@ -112,7 +112,7 @@ def body(hero):
 <table class="jt"><tr><th>Item</th><th>Value</th></tr>
 <tr><td><b>Snapshot</b></td><td>Komodo chain block 3,296,715, January 2, 2026</td></tr>
 <tr><td><b>Holder balances</b></td><td>{HOLD:,.8f} THC</td></tr>
-<tr><td><b>Returned pool coins</b></td><td>{POOL:,.8f} THC from old exchange, reserve and rewards wallets, split across every holder in proportion to what they held</td></tr>
+<tr><td><b>Returned pool coins</b></td><td>{POOL:,.8f} THC, split across every holder in proportion to what they held. Most of it sat in the old Bittrex exchange wallet, the largest THC wallet, frozen since Bittrex wound down. The rest came from reserve and rewards wallets.</td></tr>
 <tr><td><b>Result</b></td><td>Every holder gets {S["multiplier"]:.4f}x their Komodo balance</td></tr>
 <tr><td><b>Rewards contract locks</b></td><td>All 7 returned to their owners</td></tr>
 <tr><td><b>Total at launch</b></td><td>{TOTAL:,.8f} THC to {S["addresses"]:,} addresses in 229 blocks</td></tr>
