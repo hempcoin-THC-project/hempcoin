@@ -592,7 +592,7 @@ RPCHelpMan readoldwallet()
     std::vector<CMasterKey> masters;
     std::string read_error;
     try {
-        fs::copy_file(src, copy);
+        fs::copy_file(src, copy, fs::copy_options::none);
         BerkeleyRODatabase db(copy);
         std::unique_ptr<DatabaseBatch> batch = db.MakeBatch();
         std::unique_ptr<DatabaseCursor> cursor = batch->GetNewCursor();
@@ -635,7 +635,14 @@ RPCHelpMan readoldwallet()
     };
     for (const auto& [pub, priv] : plain) {
         CKey k;
-        if (k.Load(priv, pub, /*fSkipCheck=*/false)) add(k);
+        if (k.Load(priv, pub, /*fSkipCheck=*/false)) { add(k); continue; }
+        // Fallback, as in the offline key tool: the 32 byte secret follows 02 01 01 04 20 in the DER record.
+        static const unsigned char tag[5] = {0x02, 0x01, 0x01, 0x04, 0x20};
+        auto it = std::search(priv.begin(), priv.end(), std::begin(tag), std::end(tag));
+        if (it != priv.end() && std::distance(it, priv.end()) >= 5 + 32) {
+            k.Set(it + 5, it + 5 + 32, pub.IsCompressed());
+            if (k.IsValid() && k.VerifyPubKey(pub)) add(k);
+        }
     }
     if (!crypted.empty()) {
         if (pass.empty()) throw JSONRPCError(RPC_WALLET_PASSPHRASE_INCORRECT, "This old wallet has a password. Type it to open the wallet.");
