@@ -3282,7 +3282,7 @@ std::shared_ptr<CWallet> CWallet::Create(WalletContext& context, const std::stri
                                 "The wallet might have been tampered with or created with malicious intent.\n"), walletFile);
             return nullptr;
         } else if (nLoadWalletRet == DBErrors::LEGACY_WALLET) {
-            error = strprintf(_("Error loading %s: Wallet is a legacy wallet. Please migrate to a descriptor wallet using the migration tool (migratewallet RPC)."), walletFile);
+            error = strprintf(_("%s is an old Komodo era wallet. Your file was not changed. To bring its coins in, use THC Tools, Open My Old Wallet."), walletFile);
             return nullptr;
         } else {
             error = strprintf(_("Error loading %s"), walletFile);

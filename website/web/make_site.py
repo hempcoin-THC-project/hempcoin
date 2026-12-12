@@ -569,6 +569,8 @@ def testnet_live(p, s):
 <div style="font-weight:700;font-size:1.05rem;margin-bottom:.9rem">Download the HempCoin wallet · Seedling testnet</div>
 <div class="btns" style="margin:0"><a href="{REL}HempCoin-win64.zip" class="btn-p" rel="noopener">Windows</a><a href="{REL}HempCoin-macos.tar.gz" class="btn-p" rel="noopener">Mac</a><a href="{REL}HempCoin-linux64.tar.gz" class="btn-p" rel="noopener">Linux</a></div>
 <div style="font-size:.88rem;margin-top:.9rem;opacity:.9"><a href="testnet.html" style="{lk}">How to start</a> · <a href="{REL}SHA256SUMS.txt" style="{lk}" rel="noopener">SHA256 checksums</a> · <a href="{REL_PAGE}" style="{lk}" target="_blank" rel="noopener">All files on GitHub</a> · <a href="downloads/THC_Get_Private_Keys.zip" style="{lk}" download>Old key tool</a></div>
+<div style="font-size:.85rem;margin-top:.7rem;opacity:.85">Windows: if it says it protected your PC, click More info, then Run anyway. Mac: right click the app and choose Open the first time. The test build is not signed yet.</div>
+<div style="font-size:.85rem;margin-top:.5rem;opacity:.85"><b>Stay safe.</b> Only download the wallet from hempcoin.org. Nobody from HempCoin will ever ask for your wallet file, keys or 24 words. Keep your old wallet.dat until your coins show in your vault and you have a backup.</div>
 </div>''')
         a1 = '<div class="btns"><a href="#steps" class="btn-p">From Komodo to a Vault</a>'
         assert s.count(a1) == 1, 'wallet hero buttons moved'
@@ -606,8 +608,9 @@ if TESTNET_LIVE:
 <div class="p-card"><h4>1. Protect your coins</h4><p>Press <b>Move Into My Vault</b>. Every coin not in a vault moves into a vault of your own wallet, protected by post quantum keys. Vault addresses start with tthc1z on the testnet and thc1z on mainnet.</p></div>
 <div class="p-card"><h4>2. Start staking</h4><p>Press <b>Start Staking</b> and leave the wallet open. Tick <b>Start staking when I open the wallet</b> and it turns itself on next time.</p></div>
 <div class="p-card"><h4>3. Wait for your coins to rest</h4><p>A coin can stake once it is 500 blocks old, about 4.5 hours, and rests again after it wins. Each win pays at least 0.9 THC into your vault, plus the chance of a jackpot block.</p></div>
-<div class="p-card"><h4>4. Back up once</h4><p>Press <b>Back Up Wallet</b>. One file saves your normal coins and every vault. New coins sent to your Receive address go straight into a vault.</p></div>
-</div></section>
+<div class="p-card"><h4>4. Back up</h4><p>After every move into your vault the wallet asks you to back up. Save a backup file or write down your 24 words; the wallet checks 3 of them so a wrong copy is caught early. Either one brings back every vault coin.</p></div>
+</div>
+<p class="intro" style="margin-top:1rem"><b>Old wallet?</b> Use <b>Open My Old Wallet</b> in THC Tools. Pick your old wallet.dat or paste your keys, and the coins move straight into a new vault. Your old file is only read, never changed. <b>Stay safe:</b> nobody from HempCoin will ever ask for your wallet file, keys or 24 words, and the wallet only comes from hempcoin.org.</p></section>
 <hr class="div">
 <section class="wallet-section"><div class="s-label">Practice the upgrade</div><h2>Claim old coins like it is launch day</h2>
 <p class="intro">Twenty practice keys in the old Komodo format are published in <a href="https://github.com/hempcoin-THC-project/hempcoin/blob/claude/seedling/contrib/seedling/practice_keys.json" target="_blank" rel="noopener">practice_keys.json</a>, each holding 10,000 test THC. Import one with Import Old Keys, then press Claim Old Coins and watch the coins move into your vault. First come, first served. Then try Stake My Wallet\'s Vaults: a coin can stake once it is 500 blocks old, about 4.4 hours.</p>

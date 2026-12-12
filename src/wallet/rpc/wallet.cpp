@@ -1293,6 +1293,7 @@ RPCHelpMan removeprunedfunds();
 RPCHelpMan importdescriptors();
 RPCHelpMan importoldkey();
 RPCHelpMan importoldkeys();
+RPCHelpMan readoldwallet();
 RPCHelpMan listdescriptors();
 RPCHelpMan backupwallet();
 RPCHelpMan restorewallet();
@@ -1418,6 +1419,7 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &importdescriptors},
         {"wallet", &importoldkey},
         {"wallet", &importoldkeys},
+        {"wallet", &readoldwallet},
         {"wallet", &importprunedfunds},
         {"wallet", &keypoolrefill},
         {"wallet", &listaddressgroupings},

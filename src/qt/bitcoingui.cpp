@@ -481,6 +481,8 @@ void BitcoinGUI::createActions()
     m_migrate_wallet_action = new QAction(tr("Migrate Wallet"), this);
     m_migrate_wallet_action->setEnabled(false);
     m_migrate_wallet_action->setStatusTip(tr("Migrate a wallet"));
+    // HempCoin: Komodo era wallets come in through THC Tools, Open My Old Wallet, never through migration.
+    m_migrate_wallet_action->setVisible(false);
     m_migrate_wallet_menu = new QMenu(this);
 
     showHelpMessageAction = new QAction(tr("&Command-line options"), this);

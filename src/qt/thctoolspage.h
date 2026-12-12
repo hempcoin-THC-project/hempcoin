@@ -18,6 +18,7 @@ class QCheckBox;
 #include <string>
 
 class QTimer;
+class QDialog;
 class QGridLayout;
 class UniValue;
 
@@ -45,6 +46,8 @@ public Q_SLOTS:
 
 private Q_SLOTS:
     void protectCoins();
+    void combineVaultCoins();
+    void restoreFromWords();
     void toggleStaking();
     void vaultHelp();
     void importOldKeys();
@@ -94,6 +97,15 @@ private:
     bool vaultStakingOn{false};
     //! Start or stop staking this wallet's vault coins. Returns an error text, empty on success.
     QString startVaultStaking();
+    //! Move the given coins to addr with sendall, at most batch coins per transaction. Returns an error text, empty on success.
+    QString sendAllInBatches(const UniValue& inputs, int batch, const std::string& addr, const QString& title, QStringList& txids);
+    //! The backup box. afterMove marks a vault move so the reminder stays until a backup is saved.
+    void showBackupPrompt(bool afterMove = true);
+    void backupDone(QDialog* d);
+    //! Find which of these old keys hold coins and sweep them into a new vault without storing the keys.
+    void sweepKeys(const QStringList& wifs, QLabel* status);
+    QLabel* stepBackup{nullptr};
+    QPushButton* backupNowBtn{nullptr};
 };
 
 #endif // BITCOIN_QT_THCTOOLSPAGE_H

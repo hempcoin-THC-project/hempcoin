@@ -1476,7 +1476,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     if ((sign && GetTransactionWeight(*tx) > MAX_STANDARD_TX_WEIGHT) ||
         (!sign && tx_sizes.weight > MAX_STANDARD_TX_WEIGHT))
     {
-        return util::Error{_("Transaction too large")};
+        return util::Error{_("This payment needs too many small coins at once. Open THC Tools and use Combine Coins, then send again. (Transaction too large)")};
     }
 
     if (!tx->HasCreateOrCall() && current_fee > wallet.m_default_max_tx_fee) {
