@@ -59,6 +59,7 @@
 #include <node/mempool_persist_args.h>
 #include <node/miner.h>
 #include <node/vaultstaker.h>
+#include <node/rescueminer.h>
 #include <support/cleanse.h>
 #include <node/peerman_args.h>
 #include <policy/feerate.h>
@@ -300,6 +301,7 @@ void Shutdown(NodeContext& node)
     LogInfo("Shutdown in progress...");
     Assert(node.args);
 
+    node::StopRescueMiner();
     node::StopVaultStaking();
 
     /// Note: Shutdown() must be able to handle cases in which initialization failed part of the way,
@@ -697,6 +699,12 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-thcsunsetheight=<n>", "THC legacy signature backstop freeze height (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcoutputsendheight=<n>", "THC height where new old style single key outputs end (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thccanarypubkey=<hex>", "THC quantum canary public key (regtest-only, lets tests trigger the freeze)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcmaxsupply=<sats>", "THC total supply cap in satoshis (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcsnapshottotal=<sats>", "THC snapshot total in satoshis for the cap (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcrescueheight=<n>", "THC stall rescue start height, 0 = off (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thclastpowblock=<n>", "Last proof of work block (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcrescuegap=<seconds>", "THC stall rescue gap (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-rescuemine", strprintf("Make a zero reward rescue block when no block has appeared for the rescue gap (default: 1 when staking)"), ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-thccanaryheight=<n>", "THC quantum canary block height (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-difficultychangeheight=<n>", "Use given block height to check difficulty change fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-offlinestakingheight=<n>", "Use given block height to check offline staking fork (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
@@ -1276,6 +1284,13 @@ bool AppInitParameterInteraction(const ArgsManager& args)
         }
         UpdateThcQuantumRules(args.GetIntArg("-thcclaimlastblock", 0), args.GetIntArg("-thcsunsetheight", 0),
                               args.GetIntArg("-thcoutputsendheight", 0), args.GetIntArg("-thccanaryheight", 0));
+    }
+    if (args.IsArgSet("-thcmaxsupply") || args.IsArgSet("-thcsnapshottotal") || args.IsArgSet("-thcrescueheight") || args.IsArgSet("-thcrescuegap") || args.IsArgSet("-thclastpowblock")) {
+        if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("THC cap and rescue settings may only be overridden on regtest."));
+        const auto& c = chainparams.GetConsensus();
+        UpdateThcLaunchRules(args.GetIntArg("-thcmaxsupply", c.nThcMaxSupply), args.GetIntArg("-thcsnapshottotal", c.nThcSnapshotTotal),
+                             args.GetIntArg("-thcrescueheight", c.nThcRescueHeight), args.GetIntArg("-thcrescuegap", c.nThcRescueGap),
+                             args.GetIntArg("-thclastpowblock", 0));
     }
     if (args.IsArgSet("-thccanarypubkey")) {
         if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thccanarypubkey is regtest only."));
@@ -2574,6 +2589,11 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
             ++loaded;
         }
         LogPrintf("Loaded %d Bitcoin anchored checkpoints\n", loaded);
+    }
+
+    // THC stall rescue miner: idle while blocks flow, makes one zero reward block after the rescue gap.
+    if (args.GetBoolArg("-rescuemine", true) && node.chainman->GetConsensus().nThcRescueHeight > 0) {
+        node::StartRescueMiner(*node.chainman, node.mempool.get());
     }
 
     // THC vault staking from a seed file (keys stay in memory only).

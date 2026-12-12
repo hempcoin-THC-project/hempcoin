@@ -98,6 +98,10 @@ uint64_t QtumDGP::getBlockGasLimit(unsigned int blockHeight){
 }
 
 bool QtumDGP::initStorages(const dev::Address& addr, unsigned int blockHeight, std::vector<unsigned char> data){
+    // HempCoin: the inherited governance contracts have no admins and anyone could claim them,
+    // so THC never reads them. Block size, gas price, block gas limit and gas schedule stay at the
+    // fixed defaults in code. No key or vote can change them.
+    if (Params().GetConsensus().fThcRules) return false;
     initStorageDGP(addr);
     createParamsInstance();
     dev::Address address = getAddressForBlock(blockHeight);

@@ -161,7 +161,12 @@ public:
 #include "thc_genesis.inc"
 
         vSeeds.clear();
-        vFixedSeeds.clear(); // THC seed nodes get added before launch
+        vFixedSeeds.clear();
+        // THC seed nodes. More seeds on other providers and a crawler seed should be added before launch.
+        vSeeds.emplace_back("seed1.hempcoin.org");
+        vSeeds.emplace_back("seed2.hempcoin.org");
+        vSeeds.emplace_back("seed3.hempcoin.org");
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,THC_PUBKEY_PREFIX); // T addresses
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,85);
@@ -211,6 +216,8 @@ public:
         consensus.nThcMegaBonus = 9000 * COIN;
         consensus.nThcJackpotLookback = 100;
         consensus.nThcMaxSupply = 300000000 * COIN;
+        consensus.nThcSnapshotTotal = 27414281777391741; // 274,142,817.77391741 THC
+        consensus.nThcRescueHeight = THC_SNAPSHOT_LAST_BLOCK + 500 + 1; // first block after the last proof of work block
         // Quantum migration (985,500 blocks a year). Every migrated coin claims into a vault on its first move.
         // About 1.5 years in, ordinary transactions stop creating new old style single key outputs. Old style
         // coins freeze the moment the canary is spent, or at the backstop about 10 years in, whichever is first.
@@ -284,6 +291,7 @@ public:
         vSeeds.emplace_back("seed1.hempcoin.org");
         vSeeds.emplace_back("seed2.hempcoin.org");
         vSeeds.emplace_back("seed3.hempcoin.org");
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_test), std::end(chainparams_seed_test));
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,127); // t addresses
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);
@@ -312,6 +320,8 @@ public:
         consensus.nThcClaimLastBlock = consensus.nThcSnapshotLastBlock;
         consensus.nThcCanaryHeight = consensus.nLastPOWBlock;
         consensus.nFirstMPoSBlock = consensus.nLastPOWBlock + 1;
+        consensus.nThcSnapshotTotal = 6020000000000000; // 60,200,000 practice THC
+        consensus.nThcRescueHeight = 20000; // turned on later on the running testnet so it does not split
     }
 };
 /**
@@ -949,6 +959,15 @@ void CChainParams::UpdateDifficultyChangeBlockHeight(int nHeight)
                                 consensus.nMPoSRewardRecipients + 
                                 consensus.nCoinbaseMaturity;
     consensus.nLastMPoSBlock = 0;
+}
+
+void CChainParams::UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock)
+{
+    if (nLastPOWBlock > 0) consensus.nLastPOWBlock = nLastPOWBlock;
+    consensus.nThcMaxSupply = nMaxSupply;
+    consensus.nThcSnapshotTotal = nSnapshotTotal;
+    consensus.nThcRescueHeight = nRescueHeight;
+    consensus.nThcRescueGap = nRescueGap;
 }
 
 void CChainParams::UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight, int nOutputsEndHeight, int nCanaryHeight)

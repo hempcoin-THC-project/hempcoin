@@ -213,7 +213,8 @@ void BlockAssembler::RebuildRefundTransaction(CBlock* pblock){
         refundtx=1; //1 for coinstake in PoS
     }
     CMutableTransaction contrTx(originalRewardTx);
-    contrTx.vout[refundtx].nValue = nFees + GetBlockSubsidy(m_chainstate.m_chain.Tip(), chainparams.GetConsensus());
+    const bool rescue = !pblock->IsProofOfStake() && m_chainstate.m_chain.Height() + 1 > chainparams.GetConsensus().nLastPOWBlock;
+    contrTx.vout[refundtx].nValue = nFees + (rescue ? 0 : GetBlockSubsidy(m_chainstate.m_chain.Tip(), chainparams.GetConsensus())); // rescue blocks pay fees only
     contrTx.vout[refundtx].nValue -= bceResult.refundSender;
     //note, this will need changed for MPoS
     int i=contrTx.vout.size();
@@ -289,7 +290,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     else
     {
         coinbaseTx.vout[0].scriptPubKey = m_options.coinbase_output_script;
-        coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(pindexPrev, chainparams.GetConsensus());
+        coinbaseTx.vout[0].nValue = nFees + (nHeight > chainparams.GetConsensus().nLastPOWBlock ? 0 : GetBlockSubsidy(pindexPrev, chainparams.GetConsensus())); // rescue blocks pay fees only
     }
     coinbaseTx.vin[0].scriptSig = CScript() << nHeight << OP_0;
     Assert(nHeight > 0);
@@ -451,7 +452,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateEmptyBlock()
     else
     {
         coinbaseTx.vout[0].scriptPubKey = m_options.coinbase_output_script;
-        coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(pindexPrev, chainparams.GetConsensus());
+        coinbaseTx.vout[0].nValue = nFees + (nHeight > chainparams.GetConsensus().nLastPOWBlock ? 0 : GetBlockSubsidy(pindexPrev, chainparams.GetConsensus())); // rescue blocks pay fees only
     }
     coinbaseTx.vin[0].scriptSig = CScript() << nHeight << OP_0;
     originalRewardTx = coinbaseTx;

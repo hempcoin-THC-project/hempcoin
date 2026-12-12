@@ -175,6 +175,14 @@ int64_t FutureDrift(uint32_t nTime, int nHeight, const Consensus::Params& consen
     return nTime + consensusParams.StakeTimestampMask(nHeight);
 }
 
+bool IsThcRescueBlock(const CBlockHeader& block, const CBlockIndex* pindexPrev, const Consensus::Params& p)
+{
+    if (!block.IsProofOfWork() || pindexPrev == nullptr) return false;
+    const int nHeight = pindexPrev->nHeight + 1;
+    if (p.nThcRescueHeight <= 0 || nHeight < p.nThcRescueHeight || nHeight <= p.nLastPOWBlock) return false;
+    return (int64_t)block.GetBlockTime() >= pindexPrev->GetBlockTime() + p.nThcRescueGap;
+}
+
 bool CheckFinalTxAtTip(const CBlockIndex& active_chain_tip, const CTransaction& tx)
 {
     AssertLockHeld(cs_main);
@@ -2172,8 +2180,25 @@ CAmount GetThcSubsidy(int nHeight, ThcBlockKind kind, const Consensus::Params& p
 CAmount GetBlockSubsidy(const CBlockIndex* pindexPrev, const Consensus::Params& consensusParams)
 {
     const int nHeight = pindexPrev ? pindexPrev->nHeight + 1 : 0;
-    if (!consensusParams.fThcRules) return GetBlockSubsidy(nHeight, consensusParams);
-    return GetThcSubsidy(nHeight, GetThcBlockKind(pindexPrev, consensusParams), consensusParams);
+    CAmount subsidy = consensusParams.fThcRules
+        ? GetThcSubsidy(nHeight, GetThcBlockKind(pindexPrev, consensusParams), consensusParams)
+        : GetBlockSubsidy(nHeight, consensusParams);
+    // HempCoin hard cap: once the snapshot plus every block reward reaches nThcMaxSupply, rewards
+    // shrink to whatever room is left and then stop. Fees still go to the block maker.
+    if (consensusParams.nThcMaxSupply > 0 && pindexPrev) {
+        const CAmount room = consensusParams.nThcMaxSupply - consensusParams.nThcSnapshotTotal - pindexPrev->nThcMinted;
+        if (subsidy > room) subsidy = std::max<CAmount>(0, room);
+    }
+    return subsidy;
+}
+
+void SetThcMinted(CBlockIndex* pindex, const Consensus::Params& consensusParams)
+{
+    if (pindex->pprev == nullptr) { pindex->nThcMinted = 0; return; }
+    // Snapshot blocks carry migrated balances, counted in nThcSnapshotTotal, not here.
+    const bool snapshot = consensusParams.fThcRules && pindex->nHeight <= consensusParams.nThcSnapshotLastBlock;
+    const bool rescue = !pindex->IsProofOfStake() && pindex->nHeight > consensusParams.nLastPOWBlock;
+    pindex->nThcMinted = pindex->pprev->nThcMinted + ((snapshot || rescue) ? 0 : GetBlockSubsidy(pindex->pprev, consensusParams));
 }
 
 CAmount GetBlockSubsidy(int nHeight, const Consensus::Params& consensusParams)
@@ -3021,8 +3046,8 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
     // Check block reward
     if (block.IsProofOfWork())
     {
-        // Check proof-of-work reward
-        CAmount blockReward = nFees + GetBlockSubsidy(pindexPrev, consensusParams);
+        // Check proof-of-work reward. Rescue blocks after the last proof of work block pay fees only.
+        CAmount blockReward = nFees + (nHeight > consensusParams.nLastPOWBlock ? 0 : GetBlockSubsidy(pindexPrev, consensusParams));
         if (block.vtx[offset]->GetValueOut() > blockReward) {
             LogPrintf("ERROR: ConnectBlock(): coinbase pays too much (actual=%d vs limit=%d)\n", block.vtx[offset]->GetValueOut(), blockReward);
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-cb-amount");
@@ -6256,7 +6281,7 @@ bool Chainstate::UpdateHashProof(const CBlock& block, BlockValidationState& stat
     uint256 hash = block.GetHash();
 
     //reject proof of work at height consensusParams.nLastPOWBlock
-    if (block.IsProofOfWork() && nHeight > consensusParams.nLastPOWBlock)
+    if (block.IsProofOfWork() && nHeight > consensusParams.nLastPOWBlock && !IsThcRescueBlock(block, pindex->pprev, consensusParams))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "reject-pow", strprintf("UpdateHashProof() : reject proof-of-work at height %d", nHeight));
 
     // Check coinstake timestamp
@@ -6378,8 +6403,14 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
 
         // Reject proof of work at height consensusParams.nLastPOWBlock
         int nHeight = pindexPrev->nHeight + 1;
-        if (block.IsProofOfWork() && nHeight > GetConsensus().nLastPOWBlock)
-            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "reject-pow", strprintf("reject proof-of-work at height %d", nHeight));
+        if (block.IsProofOfWork() && nHeight > GetConsensus().nLastPOWBlock) {
+            if (!IsThcRescueBlock(block, pindexPrev, GetConsensus()))
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "reject-pow", strprintf("reject proof-of-work at height %d", nHeight));
+            // A rescue block gets the same tight future limit as a staked block, never the 2 hour proof of work limit.
+            const int64_t now = TicksSinceEpoch<std::chrono::seconds>(NodeClock::now());
+            if ((int64_t)block.GetBlockTime() > FutureDrift(now, nHeight, GetConsensus()))
+                return state.Invalid(BlockValidationResult::BLOCK_TIME_FUTURE, "time-too-new", "rescue block timestamp too far in the future");
+        }
 
         if(block.IsProofOfStake())
         {
@@ -6544,7 +6575,7 @@ bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock,
     int nHeight = pindex->nHeight;
 
     // Check for the last proof of work block
-    if (block.IsProofOfWork() && nHeight > GetParams().GetConsensus().nLastPOWBlock)
+    if (block.IsProofOfWork() && nHeight > GetParams().GetConsensus().nLastPOWBlock && !IsThcRescueBlock(block, pindexPrev, GetParams().GetConsensus()))
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "reject-pow", strprintf("%s: reject proof-of-work at height %d", __func__, nHeight));
 
     // Check that the block satisfies synchronized checkpoint

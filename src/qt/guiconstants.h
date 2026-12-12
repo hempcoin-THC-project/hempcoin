@@ -50,13 +50,13 @@ static const int TOOLTIP_WRAP_THRESHOLD = 80;
 /* Number of frames in spinner animation */
 #define SPINNER_FRAMES 36
 
-#define QAPP_ORG_NAME "Qtum"
-#define QAPP_ORG_DOMAIN "qtum.org"
-#define QAPP_APP_NAME_DEFAULT "Qtum-Qt"
-#define QAPP_APP_NAME_TESTNET "Qtum-Qt-testnet"
-#define QAPP_APP_NAME_TESTNET4 "Qtum-Qt-testnet4"
-#define QAPP_APP_NAME_SIGNET "Qtum-Qt-signet"
-#define QAPP_APP_NAME_REGTEST "Qtum-Qt-regtest"
+#define QAPP_ORG_NAME "HempCoin"
+#define QAPP_ORG_DOMAIN "hempcoin.org"
+#define QAPP_APP_NAME_DEFAULT "HempCoin-Qt"
+#define QAPP_APP_NAME_TESTNET "HempCoin-Qt-testnet"
+#define QAPP_APP_NAME_TESTNET4 "HempCoin-Qt-testnet4"
+#define QAPP_APP_NAME_SIGNET "HempCoin-Qt-signet"
+#define QAPP_APP_NAME_REGTEST "HempCoin-Qt-regtest"
 
 /* One gigabyte (GB) in bytes */
 static constexpr uint64_t GB_BYTES{1000000000};
@@ -71,5 +71,5 @@ static constexpr int DEFAULT_PRUNE_TARGET_GB{2};
 #define QTUM_INFO_TESTNET "<a href='https://explorer.hempcoin.org/#/%1/%2'>%2</a>"
 
 /* Hardware wallet interface uri */
-#define QTUM_HWI_TOOL "<a href='https://github.com/qtumproject/HWI/tags'>HWI Tool</a>"
+#define QTUM_HWI_TOOL "<a href='https://github.com/bitcoin-core/HWI/releases'>HWI Tool</a>"
 #endif // BITCOIN_QT_GUICONSTANTS_H
