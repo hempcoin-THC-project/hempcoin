@@ -298,7 +298,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     v->addWidget(sec2);
     auto* g2 = new QGridLayout;
     g2->setSpacing(14);
-    addTile(g2, 0, "Open My Old Wallet", "Bring coins in from your Komodo era wallet.dat or pasted keys, straight into your vault.", SLOT(importOldKeys()));
+    addTile(g2, 0, "Old Wallet", "Open My Old Wallet: bring coins in from a Komodo era wallet.dat or pasted keys, straight into your vault.", SLOT(importOldKeys()));
     addTile(g2, 1, "Quantum Vault", "Claim old coins, create vaults, stake from a vault, check or sweep.", SLOT(quantumVault()));
     addTile(g2, 2, "Network Vote", "See open votes on network settings and cast yours.", SLOT(networkVote()));
     addTile(g2, 3, "Explorer", "Blocks, jackpots, wake ups and your address on the web.", nullptr);

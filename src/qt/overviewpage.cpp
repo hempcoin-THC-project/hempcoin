@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QUrl>
+#include <QSettings>
 #include <qt/forms/ui_overviewpage.h>
 
 #include <qt/bitcoinunits.h>
@@ -331,6 +332,11 @@ void OverviewPage::updateThcBanner()
     } else {
         thcBannerText->setText(tr("<b>New here?</b> THC Tools shows how to bring in old coins, protect them in a vault and stake."));
         thcBannerButton->setText(tr("Get Started"));
+    }
+    // Gold reminder after a vault move until a backup or a 24 word check is saved (set by THC Tools).
+    if (QSettings().value("thcBackupDue/" + walletModel->getWalletName(), false).toBool()) {
+        thcBannerText->setText(thcBannerText->text() + tr("<br><b style='color:#d4a017'>Back up now:</b> save a backup file or write down your 24 words in THC Tools."));
+        thcBannerButton->setText(tr("Back Up Now"));
     }
     thcBanner->setVisible(true);
 }
