@@ -2142,23 +2142,50 @@ bool CheckIndexProof(const CBlockIndex& block, const Consensus::Params& consensu
     }
 }
 
-ThcBlockKind GetThcBlockKind(const CBlockIndex* pindexPrev, const Consensus::Params& p)
+static ThcBlockKind ThcKindFromSeed(const uint256& h, const Consensus::Params& p)
 {
-    if (!p.fThcRules || pindexPrev == nullptr) return ThcBlockKind::NORMAL;
-    const int nHeight = pindexPrev->nHeight + 1;
-    // Jackpots start once the lookback window sits fully inside the reward era.
-    if (nHeight < p.nThcRewardStart + p.nThcJackpotLookback) return ThcBlockKind::NORMAL;
-    // The seed is a block that was already final when this block was made,
-    // so nobody can grind or choose the outcome.
-    const CBlockIndex* pseed = pindexPrev->GetAncestor(nHeight - p.nThcJackpotLookback);
-    if (pseed == nullptr) return ThcBlockKind::NORMAL;
-    HashWriter hw{};
-    hw << std::string("THC jackpot") << pseed->GetBlockHash() << nHeight;
-    const uint256 h = hw.GetSHA256();
     if (p.nThcMegaOdds > 0 && h.GetUint64(0) % (uint64_t)p.nThcMegaOdds == 0) return ThcBlockKind::MEGA;
     if (p.nThcWildOdds > 0 && h.GetUint64(1) % (uint64_t)p.nThcWildOdds == 0) return ThcBlockKind::WILD;
     if (p.nThcLuckyOdds > 0 && h.GetUint64(2) % (uint64_t)p.nThcLuckyOdds == 0) return ThcBlockKind::LUCKY;
     return ThcBlockKind::NORMAL;
+}
+
+ThcBlockKind GetThcBlockKind(const CBlockIndex* pindexPrev, const Consensus::Params& p)
+{
+    if ((!p.fThcRules && !p.fThcJackpotTest) || pindexPrev == nullptr) return ThcBlockKind::NORMAL;
+    const int nHeight = pindexPrev->nHeight + 1;
+    // Jackpots start once the lookback window sits fully inside the reward era.
+    if (nHeight < p.nThcRewardStart + p.nThcJackpotLookback) return ThcBlockKind::NORMAL;
+    const CBlockIndex* pseed = pindexPrev->GetAncestor(nHeight - p.nThcJackpotLookback);
+    if (pseed == nullptr) return ThcBlockKind::NORMAL;
+
+    if (nHeight < p.nThcJackpotV2Height) {
+        // Old draw (testnet history only): seeded by the full block hash, which its staker could grind.
+        HashWriter hw{};
+        hw << std::string("THC jackpot") << pseed->GetBlockHash() << nHeight;
+        return ThcKindFromSeed(hw.GetSHA256(), p);
+    }
+
+    // New draw. A proof of work (rescue) block can be re-mined at will, so it never seeds a jackpot.
+    if (!pseed->IsProofOfStake()) return ThcBlockKind::NORMAL;
+    // The stake modifier depends only on which coin staked that block (chosen 500+ blocks earlier) and the
+    // modifier before it. Re-signing or reshuffling the block cannot change it.
+    HashWriter hw{};
+    hw << std::string("THC jackpot v2") << pseed->nStakeModifier << nHeight;
+    ThcBlockKind kind = ThcKindFromSeed(hw.GetSHA256(), p);
+
+    // Hard caps per period: even if the draw were ever beaten, jackpots could not run past the schedule.
+    if (kind == ThcBlockKind::MEGA && p.nThcMegaCapPeriod > 0) {
+        const bool new_period = nHeight % p.nThcMegaCapPeriod == 0;
+        const int used = new_period ? 0 : pindexPrev->nThcMegaCount;
+        if (used >= p.nThcMegaCap) kind = ThcBlockKind::NORMAL;
+    }
+    if (kind == ThcBlockKind::WILD && p.nThcWildCapPeriod > 0) {
+        const bool new_period = nHeight % p.nThcWildCapPeriod == 0;
+        const int used = new_period ? 0 : pindexPrev->nThcWildCount;
+        if (used >= p.nThcWildCap) kind = ThcBlockKind::NORMAL;
+    }
+    return kind;
 }
 
 CAmount GetThcSubsidy(int nHeight, ThcBlockKind kind, const Consensus::Params& p)
@@ -2194,7 +2221,16 @@ CAmount GetBlockSubsidy(const CBlockIndex* pindexPrev, const Consensus::Params& 
 
 void SetThcMinted(CBlockIndex* pindex, const Consensus::Params& consensusParams)
 {
-    if (pindex->pprev == nullptr) { pindex->nThcMinted = 0; return; }
+    if (pindex->pprev == nullptr) { pindex->nThcMinted = 0; pindex->nThcMegaCount = 0; pindex->nThcWildCount = 0; return; }
+    {
+        // Jackpot cap counters for this block's period (the parent's counters must already be set).
+        const ThcBlockKind kind = GetThcBlockKind(pindex->pprev, consensusParams);
+        const int h = pindex->nHeight;
+        const bool mega_new = consensusParams.nThcMegaCapPeriod <= 0 || h % consensusParams.nThcMegaCapPeriod == 0;
+        const bool wild_new = consensusParams.nThcWildCapPeriod <= 0 || h % consensusParams.nThcWildCapPeriod == 0;
+        pindex->nThcMegaCount = (mega_new ? 0 : pindex->pprev->nThcMegaCount) + (kind == ThcBlockKind::MEGA ? 1 : 0);
+        pindex->nThcWildCount = (wild_new ? 0 : pindex->pprev->nThcWildCount) + (kind == ThcBlockKind::WILD ? 1 : 0);
+    }
     // Snapshot blocks carry migrated balances, counted in nThcSnapshotTotal, not here.
     const bool snapshot = consensusParams.fThcRules && pindex->nHeight <= consensusParams.nThcSnapshotLastBlock;
     const bool rescue = !pindex->IsProofOfStake() && pindex->nHeight > consensusParams.nLastPOWBlock;
@@ -2840,11 +2876,12 @@ bool GetSpentCoinFromBlock(const CBlockIndex* pindex, COutPoint prevout, Coin* c
 bool GetSpentCoinFromMainChain(const CBlockIndex* pforkPrev, COutPoint prevoutStake, Coin* coin, Chainstate& chainstate) {
     const CBlockIndex* pforkBase = chainstate.m_chain.FindFork(pforkPrev);
 
-    // If the forkbase is more than coinbaseMaturity blocks in the past, do not attempt to scan the main chain.
+    // If the forkbase is further back than a node will reorganize (the checkpoint span), do not scan the main chain.
+    // THC: the span (2,000) is longer than the stake age (500), so forks up to the span can still be checked.
     int nHeight = chainstate.m_chain.Tip()->nHeight;
-    int coinbaseMaturity = Params().GetConsensus().CoinbaseMaturity(nHeight);
+    int coinbaseMaturity = Params().GetConsensus().CheckpointSpan(nHeight);
     if(nHeight - pforkBase->nHeight > coinbaseMaturity) {
-        LogError("The fork's base is behind by more than 500 blocks");
+        LogError("The fork's base is behind by more than the checkpoint span");
         return false;
     }
 
@@ -5823,6 +5860,30 @@ bool CheckBlockSignature(const CBlock& block)
     return CPubKey(vchPubKey).Verify(hash, vchBlockSig);
 }
 
+// THC: coins can stake after 500 blocks (about 4.4 hours). When our last block is older than this, headers
+// from the network may be staked by coins we have not seen yet, so their stake proof cannot be checked from
+// the header alone. Skip that header check until we catch up; every block is still fully checked when it
+// connects. Unlike the initial download flag this is worked out fresh each time, so a wallet that slept with
+// the window open catches up too.
+static constexpr auto THC_HEADER_STAKE_CHECK_TIP_AGE{2h};
+
+static bool ThcTipIsStale(const Chainstate& chainstate)
+{
+    const CBlockIndex* tip = chainstate.m_chain.Tip();
+    return tip == nullptr || tip->Time() < Now<NodeSeconds>() - THC_HEADER_STAKE_CHECK_TIP_AGE;
+}
+
+// THC: a staked header more than one stake age (500 blocks) above our tip may be staked by a coin created after
+// our tip, which we cannot look up yet. This is exact by height, so it also covers a brand new node on a young chain.
+static bool ThcHeaderBeyondStakeReach(const CBlockHeader& block, const Consensus::Params& consensusParams, const Chainstate& chainstate) EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
+{
+    const CBlockIndex* prev = chainstate.m_blockman.LookupBlockIndex(block.hashPrevBlock);
+    const CBlockIndex* tip = chainstate.m_chain.Tip();
+    if (prev == nullptr || tip == nullptr) return false;
+    const int height = prev->nHeight + 1;
+    return height > tip->nHeight + consensusParams.CoinbaseMaturity(height);
+}
+
 static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, Chainstate& chainstate, bool fCheckPOW = true, bool fCheckPOS = true)
 {
     // Check proof of work matches claimed amount
@@ -5830,7 +5891,7 @@ static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& st
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
 
     // Check proof of stake matches claimed amount
-    if (fCheckPOS && !chainstate.m_chainman.IsInitialBlockDownload() && block.IsProofOfStake() && !CheckHeaderPoS(block, consensusParams, chainstate))
+    if (fCheckPOS && !chainstate.m_chainman.IsInitialBlockDownload() && !ThcTipIsStale(chainstate) && block.IsProofOfStake() && !ThcHeaderBeyondStakeReach(block, consensusParams, chainstate) && !CheckHeaderPoS(block, consensusParams, chainstate))
         // May occur if behind on block chain sync
        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-cb-header", "proof of stake failed");
 

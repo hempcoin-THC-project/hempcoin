@@ -24,7 +24,7 @@ private:
     //! Maximum number of timeoffsets stored.
     static constexpr size_t MAX_SIZE{50};
     //! Minimum difference between system and network time for a warning to be raised.
-    static constexpr std::chrono::seconds WARN_THRESHOLD{16};
+    static constexpr std::chrono::seconds WARN_THRESHOLD{5}; // THC: staked blocks allow only 3 seconds, so warn early (above network noise)
 
     mutable Mutex m_mutex;
     /** The observed time differences between our local clock and those of our outbound peers. A

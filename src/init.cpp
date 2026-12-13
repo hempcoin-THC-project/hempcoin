@@ -303,6 +303,7 @@ void Shutdown(NodeContext& node)
 
     node::StopRescueMiner();
     node::StopVaultStaking();
+    node::SetThcPeerCounter(nullptr);
 
     /// Note: Shutdown() must be able to handle cases in which initialization failed part of the way,
     /// for example if the data directory was found to be locked.
@@ -703,6 +704,9 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-thcsnapshottotal=<sats>", "THC snapshot total in satoshis for the cap (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcrescueheight=<n>", "THC stall rescue start height, 0 = off (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thclastpowblock=<n>", "Last proof of work block (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcstakeneedspeers", "Apply the no staking without peers rule on regtest too (regtest-only test switch)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thccheckpointspan=<n>", "Deepest chain switch a node accepts, in blocks (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcjackpottest=<n>", "Pick THC jackpot kinds with high test odds and small caps; new draw from height n (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcrescuegap=<seconds>", "THC stall rescue gap (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-rescuemine", strprintf("Make a zero reward rescue block when no block has appeared for the rescue gap (default: 1 when staking)"), ArgsManager::ALLOW_ANY, OptionsCategory::BLOCK_CREATION);
     argsman.AddArg("-thccanaryheight=<n>", "THC quantum canary block height (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
@@ -1291,6 +1295,14 @@ bool AppInitParameterInteraction(const ArgsManager& args)
         UpdateThcLaunchRules(args.GetIntArg("-thcmaxsupply", c.nThcMaxSupply), args.GetIntArg("-thcsnapshottotal", c.nThcSnapshotTotal),
                              args.GetIntArg("-thcrescueheight", c.nThcRescueHeight), args.GetIntArg("-thcrescuegap", c.nThcRescueGap),
                              args.GetIntArg("-thclastpowblock", 0));
+    }
+    if (args.IsArgSet("-thccheckpointspan")) {
+        if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thccheckpointspan is regtest only."));
+        UpdateThcCheckpointSpan(args.GetIntArg("-thccheckpointspan", 500));
+    }
+    if (args.IsArgSet("-thcjackpottest")) {
+        if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thcjackpottest is regtest only."));
+        UpdateThcJackpotTest(args.GetIntArg("-thcjackpottest", 0));
     }
     if (args.IsArgSet("-thccanarypubkey")) {
         if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thccanarypubkey is regtest only."));
@@ -1955,6 +1967,10 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
     node.connman = std::make_unique<CConnman>(rng.rand64(),
                                               rng.rand64(),
                                               *node.addrman, *node.netgroupman, chainparams, args.GetBoolArg("-networkactive", true));
+    {
+        CConnman* connman_ptr = node.connman.get();
+        node::SetThcPeerCounter([connman_ptr] { return connman_ptr ? connman_ptr->GetNodeCount(ConnectionDirection::Both) : 0; });
+    }
 
     assert(!node.fee_estimator);
     // Don't initialize fee estimation with old data if we don't relay transactions,

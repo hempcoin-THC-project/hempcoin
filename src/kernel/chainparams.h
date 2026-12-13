@@ -132,6 +132,8 @@ public:
     void UpdateDifficultyChangeBlockHeight(int nHeight);
     void UpdateOfflineStakingBlockHeight(int nHeight);
     void UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight, int nOutputsEndHeight, int nCanaryHeight);
+    void UpdateThcJackpotTest(int nV2Height);
+    void UpdateThcCheckpointSpan(int nSpan);
     void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock);
     void UpdateDelegationsAddress(const uint160& address);
     void UpdateLastMPoSBlockHeight(int nHeight);

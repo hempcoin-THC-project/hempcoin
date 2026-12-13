@@ -10,6 +10,8 @@
 
 #include <consensus/amount.h>
 
+#include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,13 @@ struct VaultStakerStatus {
 //! stake key seed followed by the 32 byte spend key hash of a cold staking vault (64 bytes in all).
 //! Seeds are held in memory only.
 //! Returns false and fills error on a bad seed. Thread safe.
+//! THC: how many peers the node has. Set by init once the connection manager exists. The vault staker and the
+//! rescue miner make no blocks while it returns 0 (regtest excepted), so a node that lost its connection does not
+//! build a private chain, and only connected nodes that keep the network going earn rewards.
+void SetThcPeerCounter(std::function<size_t()> counter);
+//! True when the node may make blocks: it has at least one peer, or it runs on regtest.
+bool ThcHasPeersForBlockMaking();
+
 bool StartVaultStaking(ChainstateManager& chainman, const CTxMemPool* mempool, const std::vector<std::vector<unsigned char>>& seeds, std::string& error);
 
 //! Stop staking and wipe every key from memory. Safe to call when not running.

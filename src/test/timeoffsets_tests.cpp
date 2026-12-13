@@ -65,7 +65,11 @@ BOOST_AUTO_TEST_CASE(timeoffsets_warning)
     BOOST_CHECK(IsWarningRaised({5, 11min}));
 
     BOOST_CHECK(!IsWarningRaised({4, 60min}));
-    BOOST_CHECK(!IsWarningRaised({100, 10s}));
+    // THC warns above 5 seconds (staked blocks allow only 3)
+    BOOST_CHECK(IsWarningRaised({100, 10s}));
+    BOOST_CHECK(IsWarningRaised({100, -6s}));
+    BOOST_CHECK(!IsWarningRaised({100, 5s}));
+    BOOST_CHECK(!IsWarningRaised({100, -2s}));
 }
 
 

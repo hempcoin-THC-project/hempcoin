@@ -244,7 +244,9 @@ public:
         consensus.nFixUTXOCacheHFHeight = 0;
         consensus.nEnableHeaderSignatureHeight = 0;
         consensus.nCheckpointSpan = consensus.nCoinbaseMaturity;
-        consensus.nRBTCheckpointSpan = consensus.nRBTCoinbaseMaturity;
+        // THC: coins stake after 500 blocks, but a node may still switch to a chain up to 2,000 blocks deep
+        // (about 18 hours, Qtum's tested value), so the network heals by itself after long outages.
+        consensus.nRBTCheckpointSpan = 2000;
         consensus.delegationsAddress = uint160(ParseHex("0000000000000000000000000000000000000086")); // offline staking
         consensus.historyStorageAddress = uint160(ParseHex("0000F90827F1C53a10cb7A02335B175320002935"));
         consensus.nStakeTimestampMask = 15;
@@ -322,6 +324,7 @@ public:
         consensus.nFirstMPoSBlock = consensus.nLastPOWBlock + 1;
         consensus.nThcSnapshotTotal = 6020000000000000; // 60,200,000 practice THC
         consensus.nThcRescueHeight = 20000; // turned on later on the running testnet so it does not split
+        consensus.nThcJackpotV2Height = 20000; // new jackpot draw and caps, same switch height so the testnet does not split
     }
 };
 /**
@@ -973,6 +976,32 @@ void CChainParams::UpdateDifficultyChangeBlockHeight(int nHeight)
                                 consensus.nMPoSRewardRecipients + 
                                 consensus.nCoinbaseMaturity;
     consensus.nLastMPoSBlock = 0;
+}
+
+void CChainParams::UpdateThcCheckpointSpan(int nSpan)
+{
+    consensus.nCheckpointSpan = nSpan;
+    consensus.nRBTCheckpointSpan = nSpan;
+}
+
+void CChainParams::UpdateThcJackpotTest(int nV2Height)
+{
+    consensus.fThcJackpotTest = true;
+    consensus.nThcRewardStart = 1;
+    consensus.nThcBaseReward = 90000000;
+    consensus.nThcHalvingInterval = 7884000;
+    consensus.nThcLuckyOdds = 5;
+    consensus.nThcLuckyMultiplier = 3;
+    consensus.nThcWildOdds = 20;
+    consensus.nThcWildBonus = 1000 * COIN;
+    consensus.nThcMegaOdds = 50;
+    consensus.nThcMegaBonus = 9000 * COIN;
+    consensus.nThcJackpotLookback = 10;
+    consensus.nThcJackpotV2Height = nV2Height;
+    consensus.nThcMegaCap = 1;
+    consensus.nThcMegaCapPeriod = 100;
+    consensus.nThcWildCap = 3;
+    consensus.nThcWildCapPeriod = 50;
 }
 
 void CChainParams::UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock)

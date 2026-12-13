@@ -163,6 +163,16 @@ void UpdateConstantinopleBlockHeight(int nHeight)
     const_cast<CChainParams*>(globalChainParams.get())->UpdateConstantinopleBlockHeight(nHeight);
 }
 
+void UpdateThcCheckpointSpan(int nSpan)
+{
+    const_cast<CChainParams*>(globalChainParams.get())->UpdateThcCheckpointSpan(nSpan);
+}
+
+void UpdateThcJackpotTest(int nV2Height)
+{
+    const_cast<CChainParams*>(globalChainParams.get())->UpdateThcJackpotTest(nV2Height);
+}
+
 void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock)
 {
     const_cast<CChainParams*>(globalChainParams.get())->UpdateThcLaunchRules(nMaxSupply, nSnapshotTotal, nRescueHeight, nRescueGap, nLastPOWBlock);

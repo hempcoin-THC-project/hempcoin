@@ -228,8 +228,19 @@ struct Params {
     /** Mega blocks: 1 in N pays base + bonus. */
     int nThcMegaOdds{0};
     int64_t nThcMegaBonus{0};
-    /** How far back the block hash used to pick jackpots is taken from. */
+    /** How far back the block used to pick jackpots is taken from. */
     int nThcJackpotLookback{100};
+    /** From this height jackpots use the rules a staker cannot steer: the seed is the stake modifier of the block
+     *  nThcJackpotLookback back (it depends only on which coin staked, fixed long before), no jackpot when that block
+     *  was made by proof of work, and at most nThcMegaCap megas per nThcMegaCapPeriod blocks and nThcWildCap
+     *  wildcards per nThcWildCapPeriod blocks (later hits pay the base reward). Before it, the old block hash seed. */
+    int nThcJackpotV2Height{0};
+    int nThcMegaCap{1};
+    int nThcMegaCapPeriod{27000};
+    int nThcWildCap{3};
+    int nThcWildCapPeriod{2700};
+    /** Regtest only: pick jackpot kinds (getthcblockinfo) without the other THC rules, so the draw can be tested. */
+    bool fThcJackpotTest{false};
     /** Hard supply cap, used by the supply audit RPC and tests. */
     int64_t nThcMaxSupply{0};
     //! Total paid by the snapshot blocks. Block rewards stop once snapshot plus rewards reach nThcMaxSupply.

@@ -3,6 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <node/rescueminer.h>
+#include <node/vaultstaker.h>
 
 #include <chain.h>
 #include <consensus/merkle.h>
@@ -36,6 +37,7 @@ void ThreadRescueMiner(ChainstateManager* chainman, const CTxMemPool* mempool)
         for (int i = 0; i < 20 && !g_stop; ++i) UninterruptibleSleep(std::chrono::milliseconds{100});
         if (g_stop) break;
         if (chainman->IsInitialBlockDownload()) continue;
+        if (!ThcHasPeersForBlockMaking()) continue;  // never make rescue blocks alone
         const CBlockIndex* tip = WITH_LOCK(cs_main, return chainman->ActiveChain().Tip());
         if (!tip) continue;
         const int nHeight = tip->nHeight + 1;

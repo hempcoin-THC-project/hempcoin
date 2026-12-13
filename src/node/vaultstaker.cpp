@@ -6,6 +6,7 @@
 #include <addresstype.h>
 #include <chain.h>
 #include <chainparams.h>
+#include <common/args.h>
 #include <consensus/merkle.h>
 #include <crypto/mldsa.h>
 #include <crypto/sha256.h>
@@ -58,6 +59,8 @@ std::thread g_thread;
 std::atomic<bool> g_stop{false};
 std::atomic<bool> g_running{false};
 ChainstateManager* g_chainman{nullptr};
+std::function<size_t()> g_peer_counter;
+Mutex g_peer_counter_mutex;
 const CTxMemPool* g_mempool{nullptr};
 
 bool MakeStakeVault(const std::vector<unsigned char>& entry, StakeVault& v)
@@ -230,6 +233,11 @@ void ThreadVaultStaker()
         for (int i = 0; i < 10 && !g_stop; ++i) UninterruptibleSleep(std::chrono::milliseconds{100});
         if (g_stop) break;
         if (chainman.IsInitialBlockDownload()) continue;
+        if (!ThcHasPeersForBlockMaking()) {
+            LOCK(g_mutex);
+            g_status.last_error = "waiting for a peer: no blocks are staked without a network connection";
+            continue;
+        }
 
         const CBlockIndex* tip = WITH_LOCK(cs_main, return chainman.ActiveChain().Tip());
         if (!tip) continue;
@@ -286,6 +294,19 @@ void ThreadVaultStaker()
 }
 
 } // namespace
+
+void SetThcPeerCounter(std::function<size_t()> counter)
+{
+    LOCK(g_peer_counter_mutex);
+    g_peer_counter = std::move(counter);
+}
+
+bool ThcHasPeersForBlockMaking()
+{
+    if (Params().GetChainType() == ChainType::REGTEST && !gArgs.GetBoolArg("-thcstakeneedspeers", false)) return true;
+    LOCK(g_peer_counter_mutex);
+    return g_peer_counter && g_peer_counter() > 0;
+}
 
 bool StartVaultStaking(ChainstateManager& chainman, const CTxMemPool* mempool, const std::vector<std::vector<unsigned char>>& seeds, std::string& error)
 {
