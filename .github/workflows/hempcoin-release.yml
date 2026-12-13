@@ -33,7 +33,7 @@ jobs:
         run: make -C depends HOST=x86_64-w64-mingw32 NO_IPC=1 -j"$(nproc)"
       - name: Build HempCoin
         run: |
-          cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF
+          cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ github.run_number }}
           cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
       - name: Package
         run: |
@@ -50,6 +50,32 @@ jobs:
         with:
           name: HempCoin-win64
           path: HempCoin-win64.zip
+      - name: Build the NIST vector check for Windows (same compiler as the wallet)
+        run: |
+          CC=$(command -v x86_64-w64-mingw32-gcc-posix || command -v x86_64-w64-mingw32-gcc)
+          mkdir -p thc-kat-win
+          KAT_COMPILE_ONLY=1 KAT_CFLAGS=-static KAT_BIN=thc-kat-win/thc_kat.exe sh test/thc/crypto_kat/run.sh "$CC"
+          cp test/thc/crypto_kat/vectors.txt thc-kat-win/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thc-kat-win
+          path: thc-kat-win
+
+  windows-kat:
+    name: Windows signature check (NIST vectors on real Windows)
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: thc-kat-win
+      - name: Run the NIST vectors
+        shell: bash
+        run: |
+          # The chain splits if Windows ever verifies a post quantum signature differently, so a mismatch stops the release.
+          cut -d' ' -f1-5 vectors.txt | ./thc_kat.exe | tr -d '\r' > got.txt
+          cut -d' ' -f6 vectors.txt | tr -d '\r' > want.txt
+          if cmp -s got.txt want.txt; then echo "PASS all $(wc -l < want.txt) NIST vectors on Windows"; else echo "FAIL"; diff got.txt want.txt | head; exit 1; fi
 
   linux:
     name: Linux x64
@@ -64,8 +90,10 @@ jobs:
           sudo apt-get install -y build-essential cmake pkg-config python3 libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libxkbcommon-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqrencode-dev libgl-dev
       - name: Build HempCoin
         run: |
-          cmake -B build -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF
+          cmake -B build -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ github.run_number }}
           cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+      - name: NIST vector check (Linux)
+        run: sh test/thc/crypto_kat/run.sh cc
       - name: Package
         run: |
           mkdir -p HempCoin-linux64
@@ -99,8 +127,10 @@ jobs:
       - name: Build HempCoin
         run: |
           TC=$(ls -d depends/*-apple-darwin*/toolchain.cmake | head -1)
-          cmake -B build --toolchain "$TC" -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF
+          cmake -B build --toolchain "$TC" -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ github.run_number }}
           cmake --build build -j"$(sysctl -n hw.ncpu)" --target qtum-qt qtumd qtum-cli
+      - name: NIST vector check (macOS, Apple Silicon)
+        run: sh test/thc/crypto_kat/run.sh cc
       - name: Package
         run: |
           mkdir -p HempCoin-macos
@@ -128,7 +158,7 @@ jobs:
   publish:
     name: Publish Seedling testnet pre-release
     if: github.ref_type == 'branch'
-    needs: [windows, linux]
+    needs: [windows, linux, windows-kat]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
