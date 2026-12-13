@@ -33,6 +33,10 @@ COutPoint ThcCanaryOutpoint(int height);
 //! every transaction checked at a spend height above it, which keeps re-checks of older blocks correct.
 void ThcSetCanarySpentHeight(int height);
 int ThcCanarySpentHeight();
+//! THC backstop calendar floor: whether the median time past of the active tip has reached
+//! nThcLegacySunsetTimeFloor. Updated on every tip change; the next block's freeze check reads it.
+void ThcSetBackstopTimeReached(bool reached);
+bool ThcBackstopTimeReached();
 /** True for single key elliptic curve outputs (P2PK, P2PKH, P2WPKH, P2TR) that Phase A stops creating. */
 bool IsThcLegacySingleKeyOutput(const CScript& script);
 

@@ -227,6 +227,7 @@ public:
         // be mature when staking starts.
         consensus.nThcCanaryHeight = consensus.nLastPOWBlock;
         consensus.nThcLegacySunsetHeight = 9860000;
+        consensus.nThcLegacySunsetTimeFloor = 2114380800; // January 1, 2037 00:00 UTC: never freeze before this date
 #ifdef THC_TEST_JACKPOTS
         // Test builds only (defined by the test snapshot header): rewards and jackpots during the
         // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.
@@ -978,6 +979,11 @@ void CChainParams::UpdateDifficultyChangeBlockHeight(int nHeight)
     consensus.nLastMPoSBlock = 0;
 }
 
+void CChainParams::UpdateThcSunsetTimeFloor(int64_t nTime)
+{
+    consensus.nThcLegacySunsetTimeFloor = nTime;
+}
+
 void CChainParams::UpdateThcCheckpointSpan(int nSpan)
 {
     consensus.nCheckpointSpan = nSpan;
@@ -1002,6 +1008,8 @@ void CChainParams::UpdateThcJackpotTest(int nV2Height)
     consensus.nThcMegaCapPeriod = 100;
     consensus.nThcWildCap = 3;
     consensus.nThcWildCapPeriod = 50;
+    consensus.nThcLuckyCap = 10;
+    consensus.nThcLuckyCapPeriod = 50;
 }
 
 void CChainParams::UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock)

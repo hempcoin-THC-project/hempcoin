@@ -177,6 +177,7 @@ public:
     //! HempCoin: mega and wildcard jackpots paid so far in this block's cap period, this block included (memory only, rebuilt on load).
     int nThcMegaCount{0};
     int nThcWildCount{0};
+    int nThcLuckyCount{0};
 
     //! Number of transactions in this block. This will be nonzero if the block
     //! reached the VALID_TRANSACTIONS level, and zero otherwise.

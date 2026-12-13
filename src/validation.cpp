@@ -2185,6 +2185,11 @@ ThcBlockKind GetThcBlockKind(const CBlockIndex* pindexPrev, const Consensus::Par
         const int used = new_period ? 0 : pindexPrev->nThcWildCount;
         if (used >= p.nThcWildCap) kind = ThcBlockKind::NORMAL;
     }
+    if (kind == ThcBlockKind::LUCKY && p.nThcLuckyCapPeriod > 0) {
+        const bool new_period = nHeight % p.nThcLuckyCapPeriod == 0;
+        const int used = new_period ? 0 : pindexPrev->nThcLuckyCount;
+        if (used >= p.nThcLuckyCap) kind = ThcBlockKind::NORMAL;
+    }
     return kind;
 }
 
@@ -2207,7 +2212,7 @@ CAmount GetThcSubsidy(int nHeight, ThcBlockKind kind, const Consensus::Params& p
 CAmount GetBlockSubsidy(const CBlockIndex* pindexPrev, const Consensus::Params& consensusParams)
 {
     const int nHeight = pindexPrev ? pindexPrev->nHeight + 1 : 0;
-    CAmount subsidy = consensusParams.fThcRules
+    CAmount subsidy = (consensusParams.fThcRules || consensusParams.fThcJackpotTest)
         ? GetThcSubsidy(nHeight, GetThcBlockKind(pindexPrev, consensusParams), consensusParams)
         : GetBlockSubsidy(nHeight, consensusParams);
     // HempCoin hard cap: once the snapshot plus every block reward reaches nThcMaxSupply, rewards
@@ -2221,7 +2226,7 @@ CAmount GetBlockSubsidy(const CBlockIndex* pindexPrev, const Consensus::Params& 
 
 void SetThcMinted(CBlockIndex* pindex, const Consensus::Params& consensusParams)
 {
-    if (pindex->pprev == nullptr) { pindex->nThcMinted = 0; pindex->nThcMegaCount = 0; pindex->nThcWildCount = 0; return; }
+    if (pindex->pprev == nullptr) { pindex->nThcMinted = 0; pindex->nThcMegaCount = 0; pindex->nThcWildCount = 0; pindex->nThcLuckyCount = 0; return; }
     {
         // Jackpot cap counters for this block's period (the parent's counters must already be set).
         const ThcBlockKind kind = GetThcBlockKind(pindex->pprev, consensusParams);
@@ -2230,6 +2235,8 @@ void SetThcMinted(CBlockIndex* pindex, const Consensus::Params& consensusParams)
         const bool wild_new = consensusParams.nThcWildCapPeriod <= 0 || h % consensusParams.nThcWildCapPeriod == 0;
         pindex->nThcMegaCount = (mega_new ? 0 : pindex->pprev->nThcMegaCount) + (kind == ThcBlockKind::MEGA ? 1 : 0);
         pindex->nThcWildCount = (wild_new ? 0 : pindex->pprev->nThcWildCount) + (kind == ThcBlockKind::WILD ? 1 : 0);
+        const bool lucky_new = consensusParams.nThcLuckyCapPeriod <= 0 || h % consensusParams.nThcLuckyCapPeriod == 0;
+        pindex->nThcLuckyCount = (lucky_new ? 0 : pindex->pprev->nThcLuckyCount) + (kind == ThcBlockKind::LUCKY ? 1 : 0);
     }
     // Snapshot blocks carry migrated balances, counted in nThcSnapshotTotal, not here.
     const bool snapshot = consensusParams.fThcRules && pindex->nHeight <= consensusParams.nThcSnapshotLastBlock;
@@ -4686,10 +4693,19 @@ static void UpdateThcCanaryState(const Consensus::Params& p, const CBlockIndex* 
     out << found << "\n";
 }
 
+//! THC: the backstop calendar floor is read by the next block's freeze check. Set on every tip change and at startup.
+static void UpdateThcBackstopFloor(const Consensus::Params& p, const CBlockIndex* tip)
+{
+    ThcSetBackstopTimeReached(p.nThcLegacySunsetTimeFloor <= 0 || (tip && tip->GetMedianTimePast() >= p.nThcLegacySunsetTimeFloor));
+}
+
 void Chainstate::UpdateTip(const CBlockIndex* pindexNew)
 {
     AssertLockHeld(::cs_main);
-    if (this == &m_chainman.ActiveChainstate()) UpdateThcCanaryState(m_chainman.GetConsensus(), pindexNew, CoinsTip(), m_blockman);
+    if (this == &m_chainman.ActiveChainstate()) {
+        UpdateThcCanaryState(m_chainman.GetConsensus(), pindexNew, CoinsTip(), m_blockman);
+        UpdateThcBackstopFloor(m_chainman.GetConsensus(), pindexNew);
+    }
     const auto& coins_tip = this->CoinsTip();
 
     // The remainder of the function isn't relevant if we are not acting on
@@ -4933,6 +4949,10 @@ bool Chainstate::ConnectTip(
         const Consensus::Params& cp = m_chainman.GetConsensus();
         const int next_height = pindexNew->nHeight + 1;
         bool phase_change = next_height == cp.nThcLegacyOutputsEndHeight || next_height == cp.nThcLegacySunsetHeight;
+        if (cp.nThcLegacySunsetTimeFloor > 0 && next_height >= cp.nThcLegacySunsetHeight && pindexNew->pprev &&
+            pindexNew->GetMedianTimePast() >= cp.nThcLegacySunsetTimeFloor && pindexNew->pprev->GetMedianTimePast() < cp.nThcLegacySunsetTimeFloor) {
+            phase_change = true;  // the calendar floor was just reached
+        }
         if (!phase_change && cp.nThcCanaryHeight > 0 && pindexNew->nHeight > cp.nThcCanaryHeight) {
             const COutPoint canary = ThcCanaryOutpoint(cp.nThcCanaryHeight);
             for (const auto& tx : block_to_connect->vtx) {
@@ -6938,6 +6958,7 @@ bool Chainstate::LoadChainTip()
 
     if (tip && tip->GetBlockHash() == coins_cache.GetBestBlock()) {
         UpdateThcCanaryState(m_chainman.GetConsensus(), tip, CoinsTip(), m_blockman);
+        UpdateThcBackstopFloor(m_chainman.GetConsensus(), tip);
         return true;
     }
 
@@ -6948,6 +6969,7 @@ bool Chainstate::LoadChainTip()
     }
     m_chain.SetTip(*pindex);
     UpdateThcCanaryState(m_chainman.GetConsensus(), pindex, CoinsTip(), m_blockman);
+    UpdateThcBackstopFloor(m_chainman.GetConsensus(), pindex);
     PruneBlockIndexCandidates();
 
     tip = m_chain.Tip();

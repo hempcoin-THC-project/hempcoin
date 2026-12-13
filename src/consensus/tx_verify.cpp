@@ -66,6 +66,9 @@ COutPoint ThcCanaryOutpoint(int height)
 static std::atomic<int> g_canary_spent_height{-1};
 void ThcSetCanarySpentHeight(int height) { g_canary_spent_height = height; }
 int ThcCanarySpentHeight() { return g_canary_spent_height; }
+static std::atomic<bool> g_backstop_time_reached{true};
+void ThcSetBackstopTimeReached(bool reached) { g_backstop_time_reached = reached; }
+bool ThcBackstopTimeReached() { return g_backstop_time_reached; }
 
 bool IsThcLegacySingleKeyOutput(const CScript& s)
 {
@@ -235,7 +238,8 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
 
     const Consensus::Params& thc_params = ::Params().GetConsensus();
     // Old style coins freeze at the backstop height, or as soon as the canary has been spent.
-    bool sunset_active = thc_params.nThcLegacySunsetHeight > 0 && nSpendHeight >= thc_params.nThcLegacySunsetHeight;
+    bool sunset_active = thc_params.nThcLegacySunsetHeight > 0 && nSpendHeight >= thc_params.nThcLegacySunsetHeight &&
+                         (thc_params.nThcLegacySunsetTimeFloor <= 0 || ThcBackstopTimeReached());
     // The freeze starts with the first block after the one that spent the canary.
     std::optional<COutPoint> canary;
     if (thc_params.nThcCanaryHeight > 0 && nSpendHeight > thc_params.nThcCanaryHeight) {

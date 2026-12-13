@@ -233,13 +233,15 @@ struct Params {
     /** From this height jackpots use the rules a staker cannot steer: the seed is the stake modifier of the block
      *  nThcJackpotLookback back (it depends only on which coin staked, fixed long before), no jackpot when that block
      *  was made by proof of work, and at most nThcMegaCap megas per nThcMegaCapPeriod blocks and nThcWildCap
-     *  wildcards per nThcWildCapPeriod blocks (later hits pay the base reward). Before it, the old block hash seed. */
+     *  wildcards per nThcWildCapPeriod blocks and nThcLuckyCap lucky blocks per nThcLuckyCapPeriod (later hits pay the base reward; the caps sit well above fair odds and only bound the worst case). Before it, the old block hash seed. */
     int nThcJackpotV2Height{0};
-    int nThcMegaCap{1};
+    int nThcMegaCap{3};
     int nThcMegaCapPeriod{27000};
     int nThcWildCap{3};
     int nThcWildCapPeriod{2700};
-    /** Regtest only: pick jackpot kinds (getthcblockinfo) without the other THC rules, so the draw can be tested. */
+    int nThcLuckyCap{30};
+    int nThcLuckyCapPeriod{2700};
+    /** Regtest only: THC rewards and jackpots (kinds, amounts and the reward check) without the other THC rules, so they can be tested. */
     bool fThcJackpotTest{false};
     /** Hard supply cap, used by the supply audit RPC and tests. */
     int64_t nThcMaxSupply{0};
@@ -256,6 +258,9 @@ struct Params {
      *  longer be spent. Only quantum vaults and contract owned outputs stay spendable. 0 turns it off.
      *  The freeze starts earlier if the quantum canary is ever spent (see nThcCanaryHeight). */
     int nThcLegacySunsetHeight{0};
+    /** Backstop calendar floor: the backstop freeze never starts before this time (median time past of the block
+     *  before, Unix seconds), even if nThcLegacySunsetHeight comes early. 0 = no floor. */
+    int64_t nThcLegacySunsetTimeFloor{0};
     /** Phase A: from this height, ordinary transactions can no longer create new single key elliptic curve
      *  outputs (P2PK, P2PKH, P2WPKH). Coinstakes, contract payouts and OP_RETURN are exempt. 0 turns it off. */
     int nThcLegacyOutputsEndHeight{0};

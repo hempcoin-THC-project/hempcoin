@@ -705,6 +705,7 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-thcrescueheight=<n>", "THC stall rescue start height, 0 = off (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thclastpowblock=<n>", "Last proof of work block (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcstakeneedspeers", "Apply the no staking without peers rule on regtest too (regtest-only test switch)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcsunsettimefloor=<unix time>", "THC backstop calendar floor (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thccheckpointspan=<n>", "Deepest chain switch a node accepts, in blocks (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcjackpottest=<n>", "Pick THC jackpot kinds with high test odds and small caps; new draw from height n (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcrescuegap=<seconds>", "THC stall rescue gap (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
@@ -1295,6 +1296,10 @@ bool AppInitParameterInteraction(const ArgsManager& args)
         UpdateThcLaunchRules(args.GetIntArg("-thcmaxsupply", c.nThcMaxSupply), args.GetIntArg("-thcsnapshottotal", c.nThcSnapshotTotal),
                              args.GetIntArg("-thcrescueheight", c.nThcRescueHeight), args.GetIntArg("-thcrescuegap", c.nThcRescueGap),
                              args.GetIntArg("-thclastpowblock", 0));
+    }
+    if (args.IsArgSet("-thcsunsettimefloor")) {
+        if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thcsunsettimefloor is regtest only."));
+        UpdateThcSunsetTimeFloor(args.GetIntArg("-thcsunsettimefloor", 0));
     }
     if (args.IsArgSet("-thccheckpointspan")) {
         if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thccheckpointspan is regtest only."));

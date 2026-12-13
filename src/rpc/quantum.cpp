@@ -567,7 +567,8 @@ static RPCHelpMan getquantumstatus()
     r.pushKV("canary_height", p.nThcCanaryHeight);
     r.pushKV("canary_script", HexStr(ThcCanaryScript()));
     std::string state = "off";
-    bool frozen = p.nThcLegacySunsetHeight > 0 && next >= p.nThcLegacySunsetHeight;
+    r.pushKV("backstop_not_before", p.nThcLegacySunsetTimeFloor);
+    bool frozen = p.nThcLegacySunsetHeight > 0 && next >= p.nThcLegacySunsetHeight && (p.nThcLegacySunsetTimeFloor <= 0 || ThcBackstopTimeReached());
     if (p.nThcCanaryHeight > 0) {
         const COutPoint c = ThcCanaryOutpoint(p.nThcCanaryHeight);
         r.pushKV("canary_outpoint", strprintf("%s:%d", c.hash.GetHex(), c.n));

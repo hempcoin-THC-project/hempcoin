@@ -163,6 +163,11 @@ void UpdateConstantinopleBlockHeight(int nHeight)
     const_cast<CChainParams*>(globalChainParams.get())->UpdateConstantinopleBlockHeight(nHeight);
 }
 
+void UpdateThcSunsetTimeFloor(int64_t nTime)
+{
+    const_cast<CChainParams*>(globalChainParams.get())->UpdateThcSunsetTimeFloor(nTime);
+}
+
 void UpdateThcCheckpointSpan(int nSpan)
 {
     const_cast<CChainParams*>(globalChainParams.get())->UpdateThcCheckpointSpan(nSpan);
