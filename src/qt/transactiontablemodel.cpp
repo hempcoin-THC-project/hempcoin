@@ -388,14 +388,14 @@ QString TransactionTableModel::formatTxType(const TransactionRecord *wtx) const
     switch(wtx->type)
     {
     case TransactionRecord::RecvWithAddress:
-        return tr("Received with");
+        return tr("Received");
     case TransactionRecord::RecvFromOther:
         return tr("Received from");
     case TransactionRecord::SendToAddress:
     case TransactionRecord::SendToOther:
-        return tr("Sent to");
+        return tr("Sent");
     case TransactionRecord::Generated:
-        return tr("Mined");
+        return tr("Staking reward");
     case TransactionRecord::ContractRecv:
         return tr("Contract receive");
     case TransactionRecord::ContractSend:

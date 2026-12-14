@@ -106,6 +106,13 @@ private:
     //! Find which of these old keys hold coins and sweep them into a new vault without storing the keys.
     void sweepKeys(const QStringList& wifs, QLabel* status);
     QLabel* stepBackup{nullptr};
+    // THC: health light, update notice and earnings line
+    QLabel* healthBar{nullptr};
+    QWidget* updateBar{nullptr};
+    QLabel* updateText{nullptr};
+    QLabel* earnLabel{nullptr};
+    void refreshHealth(bool vaultStakingOn, bool regularOn, double inVault, double notVault);
+    void refreshEarnings();
     QPushButton* backupNowBtn{nullptr};
 };
 

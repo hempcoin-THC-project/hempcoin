@@ -62,6 +62,7 @@
 #include <QTranslator>
 #include <QWindow>
 #include <QFile>
+#include <qt/thcnotify.h>
 #include <QProcess>
 #include <QFileInfo>
 
@@ -290,6 +291,7 @@ bool BitcoinApplication::createOptionsModel(bool resetSettings)
 void BitcoinApplication::createWindow(const NetworkStyle *networkStyle)
 {
     window = new BitcoinGUI(node(), platformStyle, networkStyle, nullptr);
+    ThcClipboardGuard::instance(); // THC: start watching for address swapping malware
     connect(window, &BitcoinGUI::quitRequested, this, &BitcoinApplication::requestShutdown);
 
     pollShutdownTimer = new QTimer(window);

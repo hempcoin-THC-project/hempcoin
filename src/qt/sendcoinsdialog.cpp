@@ -44,6 +44,7 @@
 #include <QSettings>
 #include <QTextDocument>
 #include <QTimer>
+#include <qt/thcnotify.h>
 using common::PSBTError;
 using wallet::CCoinControl;
 using wallet::DEFAULT_PAY_TX_FEE;
@@ -521,6 +522,14 @@ void SendCoinsDialog::sendButtonClicked([[maybe_unused]] bool checked)
                                   .arg(h ? "#ff8a80" : "#ffe6a8", h ? tr("Warning:") : tr("Note:"), QString::fromStdString(w["message"].get_str()).toHtmlEscaped());
                 }
             } catch (...) {
+            }
+            QString original;
+            if (ThcClipboardGuard::instance()->wasSwappedIn(rcp.address, &original)) {
+                high = true;
+                shield << QString("<p style='margin:4px 0; color:#ff8a80;'><b>%1</b> %2</p>")
+                              .arg(tr("Warning:"), tr("This address replaced the one you copied (%1) a moment after you copied it. "
+                                                      "Address swapping malware does this. Check the address against the original.")
+                                                       .arg(original.toHtmlEscaped()));
             }
         }
         if (!shield.isEmpty()) {

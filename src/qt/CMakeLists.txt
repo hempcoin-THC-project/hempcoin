@@ -287,6 +287,8 @@ if(ENABLE_WALLET)
       stakepage.cpp
       thctoolspage.cpp
       thctoolspage.h
+      thcnotify.cpp
+      thcnotify.h
       stakepage.h
       stakerdelegationview.cpp
       stakerdelegationview.h

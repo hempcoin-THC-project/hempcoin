@@ -20,6 +20,8 @@
 #include <qt/qrimagewidget.h>
 #include <qt/sendcoinsrecipient.h>
 #include <qt/walletmodel.h>
+#include <qt/transactionrecord.h>
+#include <qt/transactiontablemodel.h>
 #include <univalue.h>
 
 #include <QApplication>
@@ -226,6 +228,31 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     }
     v->addLayout(head);
 
+    // Health light: one line that says whether everything is fine, and what to do if not.
+    healthBar = new QLabel(tr("Checking your wallet..."));
+    healthBar->setObjectName("thcHealth");
+    healthBar->setWordWrap(true);
+    healthBar->setTextFormat(Qt::RichText);
+    healthBar->setStyleSheet("QLabel#thcHealth{background:#0f2414;border:1px solid #23402a;border-radius:10px;padding:9px 14px;color:#d6ecd9;font-size:13px;}");
+    v->addWidget(healthBar);
+    // Update notice: shown only when most of the network runs a newer HempCoin build than this one.
+    updateBar = new QFrame;
+    updateBar->setStyleSheet("QFrame{background:#2c2a08;border:1px solid #c9a84c;border-radius:10px;} QLabel{border:0;color:#ffe6a8;font-size:13px;}");
+    {
+        auto* ul = new QHBoxLayout(updateBar);
+        ul->setContentsMargins(14, 8, 10, 8);
+        updateText = new QLabel;
+        updateText->setWordWrap(true);
+        auto* get = new QPushButton(tr("Get the New Wallet"));
+        get->setObjectName("thcAction");
+        get->setCursor(Qt::PointingHandCursor);
+        ul->addWidget(updateText, 1);
+        ul->addWidget(get);
+        connect(get, &QPushButton::clicked, this, [this] { openUrl("https://github.com/hempcoin-THC-project/hempcoin/releases"); });
+    }
+    updateBar->hide();
+    v->addWidget(updateBar);
+
     // Stat cards
     auto* stats = new QGridLayout;
     stats->setSpacing(14);
@@ -289,6 +316,10 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     }
     connect(vaultSend, &QPushButton::clicked, this, [this] { Q_EMIT gotoSend(); });
     vaultBox->addWidget(help, 0, Qt::AlignLeft);
+    earnLabel = new QLabel;
+    earnLabel->setObjectName("thcStepText");
+    earnLabel->setWordWrap(true);
+    stakeBox->addWidget(earnLabel);
     autoStakeBox = new QCheckBox(tr("Start staking when I open the wallet"));
     autoStakeBox->setChecked(QSettings().value("thcAutoStake", true).toBool());
     stakeBox->addWidget(autoStakeBox);
@@ -342,7 +373,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     v->addWidget(secP);
     auto* gP = new QGridLayout;
     gP->setSpacing(14);
-    addTile(gP, 0, "Guarded Vault", "Savings that need a second approval to move, and guardians who can recover them if you lose access.", SLOT(guardedVault()));
+    addTile(gP, 0, "Guarded Vault", "Choose who can recover your coins if you lose access, or pass them on. Big moves need a second approval.", SLOT(guardedVault()));
     addTile(gP, 1, "Approvals", "Requests waiting for you to approve, and your own waiting for others.", SLOT(approvals()));
     addTile(gP, 2, "Scam Shield", "Daily limit and a check for lookalike addresses before you pay.", SLOT(scamShield()));
     addTile(gP, 3, "AI Payments", "Let an AI assistant pay small amounts in THC, inside limits you set.", SLOT(agentPayments()));
@@ -654,6 +685,116 @@ void ThcToolsPage::refresh()
     } catch (...) {
         heightValue->setText("--");
     }
+    refreshEarnings();
+    refreshHealth(vaultStakingOn, regularOn, inVault, notVault);
+}
+
+void ThcToolsPage::refreshEarnings()
+{
+    if (!earnLabel || !walletModel || !walletModel->getTransactionTableModel()) return;
+    TransactionTableModel* ttm = walletModel->getTransactionTableModel();
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime dayStart(now.date(), QTime(0, 0));
+    const QDateTime weekAgo = now.addDays(-7);
+    qint64 today = 0, week = 0, all = 0;
+    int wins = 0;
+    for (int r = 0; r < ttm->rowCount(QModelIndex()); ++r) {
+        const QModelIndex i = ttm->index(r, 0);
+        if (i.data(TransactionTableModel::TypeRole).toInt() != TransactionRecord::Generated) continue;
+        const qint64 a = i.data(TransactionTableModel::AmountRole).toLongLong();
+        if (a <= 0) continue;
+        const QDateTime d = i.data(TransactionTableModel::DateRole).toDateTime();
+        all += a;
+        ++wins;
+        if (d >= weekAgo) week += a;
+        if (d >= dayStart) today += a;
+    }
+    if (wins == 0) {
+        earnLabel->setText(tr("Earned so far: nothing yet. Your first reward shows here."));
+        return;
+    }
+    auto f = [](qint64 v) { return fmtThc(v / 1e8, 2); };
+    earnLabel->setText(tr("<b>Earned</b> today %1 · last 7 days %2 · all time %3 THC (%4 blocks won)")
+                           .arg(f(today), f(week), f(all)).arg(wins));
+}
+
+void ThcToolsPage::refreshHealth(bool vaultStakingOn, bool regularOn, double inVault, double notVault)
+{
+    if (!healthBar) return;
+    int peers = 0, behind = 0;
+    bool ibd = false;
+    int64_t offset = 0, tipAge = 0;
+    UniValue peerInfo(UniValue::VARR);
+    try {
+        const UniValue ni = rpc("getnetworkinfo", UniValue(UniValue::VARR), false);
+        peers = ni["connections"].isNum() ? ni["connections"].getInt<int>() : 0;
+        offset = ni["timeoffset"].isNum() ? ni["timeoffset"].getInt<int64_t>() : 0;
+        const UniValue bc = rpc("getblockchaininfo", UniValue(UniValue::VARR), false);
+        ibd = bc["initialblockdownload"].isBool() && bc["initialblockdownload"].get_bool();
+        behind = std::max(0, bc["headers"].getInt<int>() - bc["blocks"].getInt<int>());
+        const int64_t tipTime = bc["time"].isNum() ? bc["time"].getInt<int64_t>() : bc["mediantime"].getInt<int64_t>();
+        tipAge = QDateTime::currentSecsSinceEpoch() - tipTime;
+        peerInfo = rpc("getpeerinfo", UniValue(UniValue::VARR), false);
+    } catch (...) {
+        healthBar->setText(tr("Starting up..."));
+        return;
+    }
+    const QString w = walletModel ? walletModel->getWalletName() : QString();
+    const bool backupDue = QSettings().value("thcBackupDue/" + w, false).toBool();
+    const bool hasCoins = inVault + notVault > 0;
+    const bool staking = vaultStakingOn || regularOn;
+    const int64_t off = offset < 0 ? -offset : offset;
+
+    QString level = "good", msg;
+    auto set = [&](const QString& lv, const QString& m) {
+        if (level == "bad" || (level == "warn" && lv != "bad")) return; // keep the most serious problem
+        level = lv;
+        msg = m;
+    };
+    if (peers == 0) set("bad", tr("<b>Not connected.</b> Check your internet connection. The wallet keeps trying by itself."));
+    if (off >= 3) set("bad", tr("<b>Your clock is %1 seconds off.</b> Turn on \"Set time automatically\" in your computer's date and time settings. "
+                                "Staking needs the clock within 3 seconds.").arg(off));
+    if (ibd || behind > 10) set("warn", tr("<b>Catching up</b> with the network: %1 blocks to go. Keep the wallet open.").arg(QLocale(QLocale::English).toString(behind)));
+    else if (peers > 0 && tipAge > 2 * 3600) set("warn", tr("<b>No new block for %1 hours.</b> If this lasts, close and reopen the wallet.").arg(tipAge / 3600));
+    if (off == 2) set("warn", tr("<b>Your clock is 2 seconds off.</b> Turn on \"Set time automatically\" in your date and time settings before it gets worse."));
+    if (backupDue) set("warn", tr("<b>Back up your wallet.</b> Use step 3 below. It takes a minute."));
+    if (hasCoins && inVault > 0 && !staking) set("warn", tr("<b>Staking is off.</b> Turn it on in step 2 to earn rewards."));
+    if (notVault > 0.00000001) set("warn", tr("<b>Some coins are not in your vault yet.</b> Use step 1 to protect them."));
+
+    auto tick = [](bool ok) { return ok ? QString::fromUtf8("\xE2\x9C\x93") : QString("!"); };
+    const QString tip = tr("%1 Synced\n%2 Connected (%3 peers)\n%4 Clock on time\n%5 Backed up\n%6 Staking")
+                            .arg(tick(!ibd && behind <= 10 && tipAge <= 2 * 3600), tick(peers > 0)).arg(peers)
+                            .arg(tick(off < 2), tick(!backupDue), tick(staking || !hasCoins));
+    if (level == "good") {
+        msg = tr("<b>All good.</b> Synced · %1 peers · clock on time%2%3")
+                  .arg(peers)
+                  .arg(hasCoins ? tr(" · backed up") : QString())
+                  .arg(staking ? tr(" · staking") : QString());
+    }
+    const QString dot = level == "good" ? "#4cc95a" : level == "warn" ? "#f5c542" : "#ff6b5e";
+    healthBar->setText(QString("<span style='color:%1;font-size:16px'>&#9679;</span>&nbsp; %2").arg(dot, msg));
+    healthBar->setToolTip(tip);
+
+    // Update notice. Nodes tell each other their build in the user agent, like /HempCoin:30.3.0(b15)/.
+#ifdef HEMPCOIN_BUILD
+    static const QRegularExpression re("[(;]\\s*b(\\d+)\\s*[;)]");
+    int newer = 0, newest = HEMPCOIN_BUILD;
+    for (size_t i = 0; i < peerInfo.size(); ++i) {
+        const UniValue& p = peerInfo[i];
+        if (!p["subver"].isStr()) continue;
+        const auto m = re.match(QString::fromStdString(p["subver"].get_str()));
+        if (!m.hasMatch()) continue;
+        const int b = m.captured(1).toInt();
+        if (b > HEMPCOIN_BUILD) {
+            ++newer;
+            newest = std::max(newest, b);
+        }
+    }
+    const bool show = newer >= 2 && newer * 2 >= (int)peerInfo.size();
+    if (show) updateText->setText(tr("<b>A newer wallet is out (Build %1).</b> Most of the network already runs it. You have Build %2. "
+                                     "Install the new one to keep staking and stay in sync.").arg(newest).arg(HEMPCOIN_BUILD));
+    updateBar->setVisible(show);
+#endif
 }
 
 QString ThcToolsPage::startVaultStaking()

@@ -39,6 +39,11 @@
 #include <QHBoxLayout>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <qt/thcnotify.h>
+#include <qt/bitcoinunits.h>
+#include <qt/transactionrecord.h>
+#include <univalue.h>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <qt/qtumpushbutton.h>
 
@@ -215,6 +220,41 @@ void WalletView::processNewTransaction(const QModelIndex& parent, int start, int
     QModelIndex index = ttm->index(start, 0, parent);
     QString address = ttm->data(index, TransactionTableModel::AddressRole).toString();
     QString label = GUIUtil::HtmlEscape(ttm->data(index, TransactionTableModel::LabelRole).toString());
+
+    // THC: a short message that comes and goes by itself, a little celebration for staking wins and jackpots.
+    const int rec_type = ttm->data(index, TransactionTableModel::TypeRole).toInt();
+    const QString amount_text = BitcoinUnits::formatWithUnit(walletModel->getOptionsModel()->getDisplayUnit(), amount, false, BitcoinUnits::SeparatorStyle::ALWAYS);
+    if (rec_type == TransactionRecord::Generated && amount > 0) {
+        QString kind = "normal";
+        try {
+            QByteArray enc = QUrl::toPercentEncoding(walletModel->getWalletName());
+            const std::string uri = "/wallet/" + std::string(enc.constData(), enc.length());
+            UniValue p(UniValue::VARR);
+            p.push_back(ttm->data(index, TransactionTableModel::TxHashRole).toString().toStdString());
+            const UniValue tx = walletModel->node().executeRpc("gettransaction", p, uri);
+            if (tx["blockheight"].isNum()) {
+                UniValue q(UniValue::VARR);
+                q.push_back(tx["blockheight"].getInt<int>());
+                const UniValue bi = walletModel->node().executeRpc("getthcblockinfo", q, "");
+                if (bi["kind"].isStr()) kind = QString::fromStdString(bi["kind"].get_str());
+            }
+        } catch (...) {
+        }
+        if (kind == "mega") {
+            ThcToast::show(this, tr("MEGA JACKPOT!"), tr("You won a mega block: +%1").arg(amount_text), ThcToast::Kind::Mega, 9000);
+        } else if (kind == "wildcard") {
+            ThcToast::show(this, tr("Wildcard jackpot!"), tr("You won a wildcard block: +%1").arg(amount_text), ThcToast::Kind::Jackpot, 8000);
+        } else if (kind == "lucky") {
+            ThcToast::show(this, tr("Lucky block!"), tr("You won a lucky block: +%1").arg(amount_text), ThcToast::Kind::Jackpot, 7000);
+        } else {
+            ThcToast::show(this, tr("You won a block"), tr("Staking reward: +%1").arg(amount_text), ThcToast::Kind::Win, 5000);
+        }
+        return; // the toast is the notice for rewards
+    }
+    if ((rec_type == TransactionRecord::RecvWithAddress || rec_type == TransactionRecord::RecvFromOther) && amount > 0) {
+        const QString who = ttm->data(index, TransactionTableModel::LabelRole).toString();
+        ThcToast::show(this, tr("Payment received"), who.isEmpty() ? tr("+%1").arg(amount_text) : tr("+%1 from %2").arg(amount_text, who), ThcToast::Kind::Received, 5000);
+    }
 
     Q_EMIT incomingTransaction(date, walletModel->getOptionsModel()->getDisplayUnit(), amount, type, address, label, GUIUtil::HtmlEscape(walletModel->getWalletName()));
 }
