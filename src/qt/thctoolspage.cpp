@@ -208,8 +208,14 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     head->addWidget(h1);
     head->addWidget(h2);
     head->addStretch();
-    auto* tag = new QLabel(QString("Since 2013 · Post quantum vaults · Jackpot staking · ") +
-                           QString::fromStdString(FormatFullVersion()));
+    // HempCoin build number (seedling-build-N on GitHub), so anyone can see at a glance which wallet they run.
+#ifdef HEMPCOIN_BUILD
+    const QString build_text = tr("Build %1").arg(HEMPCOIN_BUILD);
+#else
+    const QString build_text = tr("Local build");
+#endif
+    auto* tag = new QLabel(QString("Since 2013 · Post quantum vaults · Jackpot staking · ") + build_text);
+    tag->setToolTip(tr("HempCoin %1, based on Qtum %2").arg(build_text, QString::fromStdString(FormatFullVersion())));
     tag->setObjectName("thcTagline");
     head->addWidget(tag, 0, Qt::AlignBottom);
     if (IsTestnet()) {
@@ -266,6 +272,22 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     auto* help = new QPushButton(tr("What is a vault?"));
     help->setObjectName("thcLink");
     help->setCursor(Qt::PointingHandCursor);
+    // The way out of a vault is the normal Send button, so show it where people look for it.
+    auto* vaultSend = vaultSendBtn = new QPushButton(tr("Send"));
+    vaultSend->setObjectName("thcAction");
+    vaultSend->setCursor(Qt::PointingHandCursor);
+    vaultSend->setToolTip(tr("Your vault is your balance. Send pays anyone straight from it."));
+    {
+        auto* row = new QHBoxLayout;
+        const int at = vaultBox->indexOf(protectBtn);
+        vaultBox->removeWidget(protectBtn);
+        row->setSpacing(10);
+        row->addWidget(protectBtn);
+        row->addWidget(vaultSend);
+        row->addStretch();
+        vaultBox->insertLayout(at, row);
+    }
+    connect(vaultSend, &QPushButton::clicked, this, [this] { Q_EMIT gotoSend(); });
     vaultBox->addWidget(help, 0, Qt::AlignLeft);
     autoStakeBox = new QCheckBox(tr("Start staking when I open the wallet"));
     autoStakeBox->setChecked(QSettings().value("thcAutoStake", true).toBool());
@@ -299,7 +321,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     auto* g2 = new QGridLayout;
     g2->setSpacing(14);
     addTile(g2, 0, "Old Wallet", "Open My Old Wallet: bring coins in from a Komodo era wallet.dat or pasted keys, straight into your vault.", SLOT(importOldKeys()));
-    addTile(g2, 1, "Quantum Vault", "Claim old coins, create vaults, stake from a vault, check or sweep.", SLOT(quantumVault()));
+    addTile(g2, 1, "Quantum Vault", "Claim old coins, create vaults, stake from a vault, check or empty a vault by seed.", SLOT(quantumVault()));
     addTile(g2, 2, "Network Vote", "See open votes on network settings and cast yours.", SLOT(networkVote()));
     addTile(g2, 3, "Explorer", "Blocks, jackpots, wake ups and your address on the web.", nullptr);
     v->addLayout(g2);
@@ -538,6 +560,7 @@ void ThcToolsPage::refresh()
         stakeSub->setText(tr("Weight %1 THC · next reward %2").arg(fmtThc(w, 0), when));
     }
 
+    if (vaultSendBtn) vaultSendBtn->setText(tr("Send")); // the theme upper cases buttons when first drawn
     if (haveCoins) {
         vaultValue->setText(fmtThc(inVault));
         vaultSub->setText(notVault > 0.00000001 ? tr("%1 THC not in a vault yet").arg(fmtThc(notVault))
@@ -550,7 +573,7 @@ void ThcToolsPage::refresh()
             protectBtn->setText(tr("Move Into My Vault"));
         } else if (inVault > 0) {
             stepVault->setText(tr("<b style='color:%1'>Done.</b> All %2 THC is in your vault, protected by post quantum keys. "
-                                  "New coins sent to your Receive address land in the vault too.").arg(C_G300, fmtThc(inVault)));
+                                  "Your vault is your balance: use Send to pay anyone, nothing to unlock. New coins sent to your Receive address land in the vault too.").arg(C_G300, fmtThc(inVault)));
             protectBtn->setEnabled(false);
             protectBtn->setText(tr("All Protected"));
         } else {
@@ -1276,6 +1299,8 @@ void ThcToolsPage::quantumVault()
     mine->setObjectName("ghost");
     auto* sweepBtn = new QPushButton(tr("Move Everything Out"));
     auto* sstatus = wrapLabel("");
+    sv->addWidget(wrapLabel(tr("For a separate vault you made with its own seed. Coins in this wallet's vault are already your balance: "
+                               "just use Send.")));
     sv->addWidget(sseed);
     sv->addWidget(dest);
     sv->addWidget(mine);
@@ -1314,7 +1339,7 @@ void ThcToolsPage::quantumVault()
             sstatus->setText(rpcError(std::current_exception()));
         }
     });
-    tabs->addTab(sweep, tr("Sweep Out"));
+    tabs->addTab(sweep, tr("Empty a Vault by Seed"));
 
     // Stake from vault
     auto* stake = new QWidget;

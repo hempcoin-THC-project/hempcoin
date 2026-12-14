@@ -161,6 +161,10 @@ target_compile_definitions(bitcoinqt
     QT_NO_KEYWORDS
     QT_USE_QSTRINGBUILDER
 )
+# HempCoin: the release workflow passes its run number (the N in seedling-build-N) so the wallet header shows it.
+if(DEFINED HEMPCOIN_BUILD)
+  target_compile_definitions(bitcoinqt PRIVATE HEMPCOIN_BUILD=${HEMPCOIN_BUILD})
+endif()
 target_include_directories(bitcoinqt
   PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>

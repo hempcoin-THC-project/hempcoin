@@ -21,6 +21,7 @@ Python needs `dilithium-py` (FIPS 204) and `slh-dsa` (FIPS 205), used as indepen
 | test_clock_timing.py | node clock 2, 5, 10, 30 seconds slow with real 4 second stake steps | 10 min |
 | crypto_kat/run.sh | ML-DSA-44 and SLH-DSA-SHA2-128s code against 43 official NIST ACVP vectors; `run.sh x86_64-w64-mingw32-gcc` with `KAT_RUN=wine` for Windows | 1 min |
 | issuance_sim.py | expected issuance per year with the jackpot caps | 1 s |
+| test_wallet_buttons.py | THC Tools buttons run as the page runs them: move into vault in parts, send from vault, combine coins, create and empty vaults by seed, scam shield, sign in, backup and restore, encryption, vault staking, send everything, restart (35 checks) | 3 min |
 
 The tests added on December 13, 2026 read the node binary from HEMPCOIND (default build/bin/qtumd). Some regtest switches they use: -thcjackpottest, -thccheckpointspan, -thcsunsettimefloor, -thcstakeneedspeers.
 

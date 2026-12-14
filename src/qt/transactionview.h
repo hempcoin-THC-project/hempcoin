@@ -122,6 +122,8 @@ Q_SIGNALS:
 public Q_SLOTS:
     void chooseDate(int idx);
     void chooseType(int idx);
+    /** THC: pick the type filter by its meaning, not by its place in the list (Stake records uses Mined). */
+    void chooseTypeFilter(quint32 type_filter);
     void changedAmount();
     void changedSearch();
     void exportClicked();

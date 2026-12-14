@@ -301,6 +301,14 @@ void TransactionView::chooseType(int idx)
         typeWidget->itemData(idx).toInt());
 }
 
+void TransactionView::chooseTypeFilter(quint32 type_filter)
+{
+    const int idx = typeWidget->findData(static_cast<int>(type_filter));
+    if (idx < 0) return;
+    typeWidget->setCurrentIndex(idx);
+    chooseType(idx);
+}
+
 void TransactionView::changedSearch()
 {
     if(!transactionProxyModel)

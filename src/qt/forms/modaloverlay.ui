@@ -404,7 +404,7 @@
                   <enum>Qt::LeftToRight</enum>
                  </property>
                  <property name="text">
-                  <string>Wallet backup prompt</string>
+                  <string>Back up your wallet</string>
                  </property>
                  <property name="alignment">
                   <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
@@ -414,8 +414,7 @@
                <item row="1" column="1">
                 <widget class="QLabel" name="labelMessage">
                  <property name="text">
-                  <string>Please backup your wallet as soon as possible.
-Please make sure to keep an updated antivirus and operating system. We can not recover Your funds if you visit phishing site or lose your backup. Please make sure to keep backups of your private keys or files. We do not store your private keys on this wallet. And you as a user, are entirely responsible for your funds and your own security.</string>
+                  <string>Save a backup of this wallet now, and again after big changes. One backup file holds your normal coins and every vault. Keep a copy off this computer, or write down your 24 words in THC Tools. Nobody, HempCoin included, can recover coins if this wallet and every backup are lost. Never share your backup, your words or your keys, and never type them into a website.</string>
                  </property>
                  <property name="alignment">
                   <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
@@ -544,7 +543,7 @@ Please make sure to keep an updated antivirus and operating system. We can not r
             <item>
              <widget class="QPushButton" name="walletBackupButton">
               <property name="text">
-               <string>Wallet backup</string>
+               <string>Back Up Wallet</string>
               </property>
              </widget>
             </item>

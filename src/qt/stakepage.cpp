@@ -7,6 +7,7 @@
 #include <qt/optionsmodel.h>
 #include <qt/platformstyle.h>
 #include <qt/transactionfilterproxy.h>
+#include <qt/transactionrecord.h>
 #include <qt/transactiontablemodel.h>
 #include <qt/walletmodel.h>
 #include <interfaces/wallet.h>
@@ -68,7 +69,7 @@ void StakePage::setWalletModel(WalletModel *model)
     if(model && model->getOptionsModel())
     {
         transactionView->setModel(model);
-        transactionView->chooseType(TransactionTableModel::ColumnIndex::Amount);
+        transactionView->chooseTypeFilter(TransactionFilterProxy::TYPE(TransactionRecord::Generated)); // stake rewards only
         if(model->wallet().privateKeysDisabled()) {
             ui->checkStake->setEnabled(node::ENABLE_HARDWARE_STAKE);
         }

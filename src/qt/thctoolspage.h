@@ -91,6 +91,7 @@ private:
     QLabel* stepVault{nullptr};
     QLabel* stepStake{nullptr};
     QPushButton* protectBtn{nullptr};
+    QPushButton* vaultSendBtn{nullptr};
     QPushButton* stakeBtn{nullptr};
     QCheckBox* autoStakeBox{nullptr};
     bool autoStakeTried{false};
