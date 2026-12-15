@@ -27,3 +27,5 @@ The tests added on December 13, 2026 read the node binary from HEMPCOIND (defaul
 
 Run one: `python3 test_vault_staking.py`. Each prints PASS or FAIL per check and a total.
 Stress sizes can be raised: `VAULT_BLOCKS=300 TX_FUZZ=10000 BLOCK_FUZZ=2000 python3 test_stress.py`.
+| test_vault_restore.py | restore from the 24 words after 300 sends and a 150 address gap (shows the look ahead gap; 4/6 until fixed) | 4 min |
+| test_switch_supply.py | jackpot switch crossing, block by block supply audit, reorg across the switch, restart, fresh node sync (8 checks) | 6 min |
