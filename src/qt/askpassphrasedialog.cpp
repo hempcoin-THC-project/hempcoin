@@ -16,6 +16,11 @@
 #include <support/allocators/secure.h>
 
 #include <QKeyEvent>
+#include <QGridLayout>
+#include <QFormLayout>
+#include <QBoxLayout>
+#include <QSettings>
+#include <QCheckBox>
 #include <QMessageBox>
 #include <QPushButton>
 
@@ -63,6 +68,33 @@ AskPassphraseDialog::AskPassphraseDialog(Mode _mode, QWidget *parent, SecureStri
             ui->passLabel3->hide();
             ui->passEdit3->hide();
             setWindowTitle(tr("Unlock wallet"));
+            if (mode != UnlockMigration) {
+                // THC: type the password once for several steps; the wallet locks itself after 10 minutes.
+                m_keep_box = new QCheckBox(tr("Keep unlocked for 10 minutes, then lock by itself"), this);
+                m_keep_box->setToolTip(tr("Saves typing the password for every step. The wallet locks again after 10 minutes, "
+                                          "when you close it, or when you press Lock now. Showing your 24 words and raising "
+                                          "your daily limit still ask for the password."));
+                m_keep_box->setChecked(QSettings().value("thcKeepUnlocked", false).toBool());
+                if (ui->formLayout) {
+                    ui->formLayout->addRow(m_keep_box);
+                } else if (auto* box = qobject_cast<QBoxLayout*>(ui->stakingCheckBox->parentWidget()->layout())) {
+                    const int at = box->indexOf(ui->stakingCheckBox);
+                    box->insertWidget(at < 0 ? box->count() : at + 1, m_keep_box);
+                } else if (auto* grid = qobject_cast<QGridLayout*>(ui->stakingCheckBox->parentWidget()->layout())) {
+                    grid->addWidget(m_keep_box, grid->rowCount(), 0, 1, grid->columnCount());
+                }
+                auto sync = [this] { m_keep_box->setEnabled(!ui->stakingCheckBox->isChecked()); };
+                connect(ui->stakingCheckBox, &QCheckBox::toggled, this, sync);
+                sync();
+            }
+            break;
+        case Confirm: // THC: always ask, even if unlocked
+            ui->warningLabel->setText(tr("This step shows or changes something sensitive, so it always asks for your password."));
+            ui->passLabel2->hide();
+            ui->passEdit2->hide();
+            ui->passLabel3->hide();
+            ui->passEdit3->hide();
+            setWindowTitle(tr("Confirm it's you"));
             break;
         case ChangePass: // Ask old passphrase + new passphrase x2
             setWindowTitle(tr("Change passphrase"));
@@ -70,6 +102,7 @@ AskPassphraseDialog::AskPassphraseDialog(Mode _mode, QWidget *parent, SecureStri
             break;
     }
     textChanged();
+    adjustSize();
     connect(ui->toggleShowPasswordButton, &QPushButton::toggled, this, &AskPassphraseDialog::toggleShowPassword);
     connect(ui->passEdit1, &QLineEdit::textChanged, this, &AskPassphraseDialog::textChanged);
     connect(ui->passEdit2, &QLineEdit::textChanged, this, &AskPassphraseDialog::textChanged);
@@ -170,6 +203,7 @@ void AskPassphraseDialog::accept()
     } break;
     case UnlockStaking:
     case Unlock:
+    case Confirm:
         try {
             if (!model->setWalletLocked(false, oldpass)) {
                 // Check if the passphrase has a null character (see #27067 for details)
@@ -190,6 +224,10 @@ void AskPassphraseDialog::accept()
                     m_passphrase_out->assign(oldpass);
                 }
                 model->setWalletUnlockStakingOnly(ui->stakingCheckBox->isChecked());
+                if (m_keep_box) {
+                    QSettings().setValue("thcKeepUnlocked", m_keep_box->isChecked());
+                    if (m_keep_box->isChecked() && !ui->stakingCheckBox->isChecked()) model->keepUnlockedFor(10 * 60);
+                }
                 if(UnlockStaking == mode)
                 {
                     // Start the staking if enabled on the machine
@@ -252,6 +290,7 @@ void AskPassphraseDialog::textChanged()
     case UnlockMigration:
     case UnlockStaking:
     case Unlock: // Old passphrase x1
+    case Confirm:
         acceptable = !ui->passEdit1->text().isEmpty();
         break;
     case ChangePass: // Old passphrase x1, new passphrase x2

@@ -28,6 +28,7 @@ public:
         Unlock,     /**< Ask passphrase and unlock */
         ChangePass, /**< Ask old passphrase + new passphrase twice */
         UnlockMigration, /**< Ask passphrase for unlocking during migration */
+        Confirm,    /**< THC: always ask, even if unlocked, for the most sensitive steps */
     };
 
     explicit AskPassphraseDialog(Mode mode, QWidget *parent, SecureString* passphrase_out = nullptr);
@@ -38,6 +39,7 @@ public:
     void setModel(WalletModel *model);
 
 private:
+    class QCheckBox* m_keep_box{nullptr};
     Ui::AskPassphraseDialog *ui;
     Mode mode;
     WalletModel* model{nullptr};

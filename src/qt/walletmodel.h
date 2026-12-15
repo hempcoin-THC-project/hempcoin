@@ -18,6 +18,7 @@
 #include <atomic> 
 
 #include <QObject>
+#include <QDateTime>
 #include <QStringList>
 #include <QThread>
 
@@ -150,6 +151,15 @@ public:
 
     UnlockContext requestUnlock();
 
+    // THC: type the password once and keep the wallet unlocked for a while; it locks itself when the time is up.
+    void keepUnlockedFor(int seconds);
+    bool keepUnlockedActive() const;
+    int keepUnlockedSecondsLeft() const;
+    void lockNow();
+    /** THC: for the most sensitive steps (showing the 24 words, raising or removing the daily limit).
+     *  Always asks for the password, even while the wallet is kept unlocked. */
+    UnlockContext requestFreshUnlock(QWidget* parent);
+
     bool bumpFee(Txid hash, Txid& new_hash);
     void displayAddress(std::string sAddress) const;
 
@@ -196,6 +206,8 @@ public:
     void join();
 
 private:
+    QTimer* m_keep_timer{nullptr};
+    QDateTime m_keep_until;
     std::unique_ptr<interfaces::Wallet> m_wallet;
     std::unique_ptr<interfaces::Handler> m_handler_unload;
     std::unique_ptr<interfaces::Handler> m_handler_status_changed;
@@ -272,6 +284,8 @@ Q_SIGNALS:
     // It is valid behaviour for listeners to keep the wallet locked after this signal;
     // this means that the unlocking failed or was cancelled.
     void requireUnlock();
+    // THC: the keep unlocked time started, ended or was cut short
+    void keepUnlockedChanged();
 
     // Fired when a message should be reported to the user
     void message(const QString &title, const QString &message, unsigned int style);

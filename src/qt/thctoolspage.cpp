@@ -20,6 +20,7 @@
 #include <qt/qrimagewidget.h>
 #include <qt/sendcoinsrecipient.h>
 #include <qt/walletmodel.h>
+#include <memory>
 #include <qt/transactionrecord.h>
 #include <qt/transactiontablemodel.h>
 #include <univalue.h>
@@ -234,6 +235,10 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     healthBar->setWordWrap(true);
     healthBar->setTextFormat(Qt::RichText);
     healthBar->setStyleSheet("QLabel#thcHealth{background:#0f2414;border:1px solid #23402a;border-radius:10px;padding:9px 14px;color:#d6ecd9;font-size:13px;}");
+    healthBar->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    connect(healthBar, &QLabel::linkActivated, this, [this](const QString& link) {
+        if (link == "lock" && walletModel) walletModel->lockNow();
+    });
     v->addWidget(healthBar);
     // Update notice: shown only when most of the network runs a newer HempCoin build than this one.
     updateBar = new QFrame;
@@ -488,6 +493,7 @@ void ThcToolsPage::addTileSignal(QGridLayout* grid, int index, const QString& ti
 void ThcToolsPage::setWalletModel(WalletModel* model)
 {
     walletModel = model;
+    if (model) connect(model, &WalletModel::keepUnlockedChanged, this, [this] { refresh(); });
     refresh();
 }
 
@@ -772,7 +778,13 @@ void ThcToolsPage::refreshHealth(bool vaultStakingOn, bool regularOn, double inV
                   .arg(staking ? tr(" · staking") : QString());
     }
     const QString dot = level == "good" ? "#4cc95a" : level == "warn" ? "#f5c542" : "#ff6b5e";
-    healthBar->setText(QString("<span style='color:%1;font-size:16px'>&#9679;</span>&nbsp; %2").arg(dot, msg));
+    QString lockLine;
+    if (walletModel && walletModel->keepUnlockedActive()) {
+        const int mins = std::max(1, (walletModel->keepUnlockedSecondsLeft() + 59) / 60);
+        lockLine = tr("<br><span style='color:%1'>&#128275; Unlocked for %2 more min, then it locks by itself.</span> "
+                      "<a href='lock' style='color:%1'>Lock now</a>").arg(C_GOLD2).arg(mins);
+    }
+    healthBar->setText(QString("<span style='color:%1;font-size:16px'>&#9679;</span>&nbsp; %2%3").arg(dot, msg, lockLine));
     healthBar->setToolTip(tip);
 
     // Update notice. Nodes tell each other their build in the user agent, like /HempCoin:30.3.0(b15)/.
@@ -913,7 +925,7 @@ void ThcToolsPage::showBackupPrompt(bool afterMove)
         }
     });
     connect(wordsBtn, &QPushButton::clicked, d, [=, this] {
-        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        WalletModel::UnlockContext ctx(walletModel->requestFreshUnlock(d)); // always asks, even while kept unlocked
         if (!ctx.isValid()) return;
         QString words;
         try {
@@ -1603,6 +1615,8 @@ void ThcToolsPage::quantumVault()
                 tr("Anyone who sees these 24 words can take every vault coin in this wallet. Make sure nobody can see your screen. "
                    "Write them on paper; never type them into a website or a chat. Show them now?"),
                 QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestFreshUnlock(d)); // always asks, even while kept unlocked
+        if (!ctx.isValid()) return;
         try {
             clWords->setText(QString::fromStdString(rpc("getvaultphrase", UniValue(UniValue::VARR)).get_str()));
             clWords->setVisible(true);
@@ -2824,7 +2838,17 @@ void ThcToolsPage::scamShield()
             if (l > 0) lim->setText(QString::number(l, 'f', 0));
         } catch (...) { limInfo->setText(rpcError(std::current_exception())); }
     };
-    connect(save, &QPushButton::clicked, d, [=] {
+    connect(save, &QPushButton::clicked, d, [=, this] {
+        // Lowering or setting a first limit is always fine. Raising it or turning it off makes payments easier,
+        // so it needs the password every time (a thief at an unlocked computer could do it otherwise).
+        const double wanted = lim->text().trimmed().isEmpty() ? 0.0 : lim->text().trimmed().toDouble();
+        double current = 0.0;
+        try { current = rpc("getsendlimit", UniValue(UniValue::VARR))["daily_limit"].get_real(); } catch (...) {}
+        std::unique_ptr<WalletModel::UnlockContext> ctx;
+        if (current > 0 && (wanted <= 0 || wanted > current)) {
+            ctx.reset(new WalletModel::UnlockContext(walletModel->requestFreshUnlock(d)));
+            if (!ctx->isValid()) { limInfo->setText(tr("Not changed. Raising or removing the limit needs your password.")); return; }
+        }
         UniValue p(UniValue::VARR);
         p.push_back(lim->text().trimmed().isEmpty() ? std::string("0") : lim->text().trimmed().toStdString());
         try { rpc("setsendlimit", p); } catch (...) { limInfo->setText(rpcError(std::current_exception())); return; }

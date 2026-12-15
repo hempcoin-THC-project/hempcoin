@@ -40,6 +40,7 @@
 #include <QMessageBox>
 #include <QSet>
 #include <QTimer>
+#include <qt/askpassphrasedialog.h>
 #include <QFile>
 
 using wallet::CCoinControl;
@@ -474,7 +475,12 @@ bool WalletModel::setWalletLocked(bool locked, const SecureString &passPhrase)
 {
     if(locked)
     {
-        // Lock
+        // Lock. Locking by any route ends a keep unlocked period.
+        if (m_keep_until.isValid()) {
+            m_keep_until = QDateTime();
+            if (m_keep_timer) m_keep_timer->stop();
+            Q_EMIT keepUnlockedChanged();
+        }
         return m_wallet->lock();
     }
     else
@@ -625,7 +631,58 @@ WalletModel::UnlockContext WalletModel::requestUnlock()
     // If wallet is still locked, unlock was failed or cancelled, mark context as invalid
     bool valid = getEncryptionStatus() != Locked;
 
-    return UnlockContext(this, valid, was_locked && !getWalletUnlockStakingOnly());
+    return UnlockContext(this, valid, was_locked && !getWalletUnlockStakingOnly() && !keepUnlockedActive());
+}
+
+void WalletModel::keepUnlockedFor(int seconds)
+{
+    if (!m_keep_timer) {
+        m_keep_timer = new QTimer(this);
+        m_keep_timer->setSingleShot(true);
+        connect(m_keep_timer, &QTimer::timeout, this, [this] {
+            if (getEncryptionStatus() == Unlocked && !getWalletUnlockStakingOnly()) setWalletLocked(true);
+            m_keep_until = QDateTime();
+            Q_EMIT keepUnlockedChanged();
+        });
+    }
+    m_keep_until = QDateTime::currentDateTimeUtc().addSecs(seconds);
+    m_keep_timer->start(seconds * 1000);
+    Q_EMIT keepUnlockedChanged();
+}
+
+bool WalletModel::keepUnlockedActive() const
+{
+    return m_keep_until.isValid() && QDateTime::currentDateTimeUtc() < m_keep_until;
+}
+
+int WalletModel::keepUnlockedSecondsLeft() const
+{
+    return keepUnlockedActive() ? int(QDateTime::currentDateTimeUtc().secsTo(m_keep_until)) : 0;
+}
+
+void WalletModel::lockNow()
+{
+    if (getEncryptionStatus() == Unlocked) setWalletLocked(true);
+    m_keep_until = QDateTime();
+    if (m_keep_timer) m_keep_timer->stop();
+    Q_EMIT keepUnlockedChanged();
+}
+
+WalletModel::UnlockContext WalletModel::requestFreshUnlock(QWidget* parent)
+{
+    if (m_wallet->privateKeysDisabled() || getEncryptionStatus() == Unencrypted) {
+        return UnlockContext(this, /*valid=*/true, /*relock=*/false);
+    }
+    bool was_locked = getEncryptionStatus() == Locked;
+    if (!was_locked && getWalletUnlockStakingOnly()) {
+        setWalletLocked(true);
+        was_locked = true;
+    }
+    AskPassphraseDialog dlg(AskPassphraseDialog::Confirm, parent);
+    dlg.setModel(this);
+    const bool ok = dlg.exec() == QDialog::Accepted;
+    const bool valid = ok && getEncryptionStatus() != Locked;
+    return UnlockContext(this, valid, was_locked && !getWalletUnlockStakingOnly() && !keepUnlockedActive());
 }
 
 WalletModel::UnlockContext::UnlockContext(WalletModel *_wallet, bool _valid, bool _relock):
