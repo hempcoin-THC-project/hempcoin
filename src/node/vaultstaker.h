@@ -20,6 +20,10 @@ class CTxMemPool;
 class UniValue;
 
 namespace node {
+/** THC stake splitting: aim for vault coins of about this many THC, and split at most this many pieces per win. */
+static constexpr int64_t DEFAULT_STAKE_SPLIT_TARGET{10000};
+static constexpr int64_t DEFAULT_STAKE_SPLIT_MAX{100};
+
 
 struct VaultStakerStatus {
     bool running{false};

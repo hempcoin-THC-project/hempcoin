@@ -297,6 +297,7 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "importdescriptors", 0, "requests" },
     { "importoldkeys", 0, "privkeys" },
     { "startvaultstaking", 0, "seeds" },
+    { "getvaultstakingseeds", 0, "include_unused" },
     { "createscriptvault", 1, "options" },
     { "exportvaultaddresses", 0, "receive_count" },
     { "exportvaultaddresses", 1, "change_count" },

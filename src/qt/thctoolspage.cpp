@@ -31,6 +31,7 @@
 #include <QSpinBox>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <set>
 #include <QFile>
 #include <QFileDialog>
 #include <QPointer>
@@ -529,6 +530,17 @@ QString ThcToolsPage::rpcError(const std::exception_ptr& e) const
     }
 }
 
+static constexpr int THC_STAKE_MATURITY{500}; // blocks a coin waits before it can stake (and a winning coin before it can be spent)
+
+static QString blocksToTime(int blocks, bool clock = false)
+{
+    const qint64 secs = qint64(std::max(0, blocks)) * 32;
+    if (clock) return QDateTime::currentDateTime().addSecs(secs).toString("h:mm ap");
+    if (secs < 60) return QObject::tr("under a minute");
+    if (secs < 3600) return QObject::tr("about %1 min").arg(secs / 60 + 1);
+    return QObject::tr("about %1 h %2 min").arg(secs / 3600).arg((secs % 3600) / 60);
+}
+
 void ThcToolsPage::refresh()
 {
     if (!isVisible() && walletModel) {
@@ -548,6 +560,7 @@ void ThcToolsPage::refresh()
     // Coins in vaults and coins not in vaults, from the wallet's own coin list.
     double inVault = 0, notVault = 0;
     bool haveCoins = false;
+    std::set<std::string> normalKeys; // coins that can be spent now
     try {
         UniValue lp(UniValue::VARR);
         lp.push_back(0);
@@ -558,9 +571,45 @@ void ThcToolsPage::refresh()
             const double amt = c["amount"].isNum() ? c["amount"].get_real() : 0;
             const std::string a = c["address"].isStr() ? c["address"].get_str() : std::string();
             (IsVaultAddress(a) ? inVault : notVault) += amt;
+            if (c["txid"].isStr() && c["vout"].isNum()) normalKeys.insert(c["txid"].get_str() + ":" + std::to_string(c["vout"].getInt<int>()));
         }
         haveCoins = true;
     } catch (...) {
+    }
+    // THC: vault coins that just won a block are not in the list above (they are resting and can't be spent yet).
+    // Count them, and when each comes back, so the screen always shows the whole vault.
+    double restingAmt = 0, youngAmt = 0;
+    int restSoon = 0, restLate = 0, youngLate = 0;
+    std::set<std::string> vaultAddrs;
+    {
+        const int MATURITY = THC_STAKE_MATURITY;
+        try {
+            UniValue lp(UniValue::VARR);
+            lp.push_back(0); lp.push_back(9999999); lp.push_back(UniValue(UniValue::VARR)); lp.push_back(true);
+            UniValue q(UniValue::VOBJ); q.pushKV("include_immature_coinbase", true);
+            lp.push_back(q);
+            const UniValue u = rpc("listunspent", lp);
+            for (size_t i = 0; i < u.size(); ++i) {
+                const UniValue& c = u[i];
+                const std::string a = c["address"].isStr() ? c["address"].get_str() : std::string();
+                if (!IsVaultAddress(a)) continue;
+                vaultAddrs.insert(a);
+                const double amt = c["amount"].isNum() ? c["amount"].get_real() : 0;
+                const int conf = c["confirmations"].isNum() ? c["confirmations"].getInt<int>() : 0;
+                const std::string key = c["txid"].get_str() + ":" + std::to_string(c["vout"].getInt<int>());
+                const bool resting = !normalKeys.count(key); // only in the list that includes just won coins
+                const int left = std::max(0, MATURITY - conf);
+                if (resting) {
+                    restingAmt += amt;
+                    restSoon = restSoon == 0 ? left : std::min(restSoon, left);
+                    restLate = std::max(restLate, left);
+                } else if (conf < MATURITY) {
+                    youngAmt += amt;
+                    youngLate = std::max(youngLate, left);
+                }
+            }
+        } catch (...) {
+        }
     }
     // Staking: vault coins stake through vault staking, normal coins through regular staking.
     bool regularOn = false;
@@ -585,32 +634,61 @@ void ThcToolsPage::refresh()
         vWeight = st["weight"].isNum() ? st["weight"].get_real() : (st["weight"].isStr() ? QString::fromStdString(st["weight"].get_str()).toDouble() : 0);
     } catch (...) {
     }
+    // THC: staking follows the coins. If some vault coins sit at addresses the staker doesn't know yet (change, a payment,
+    // Move Into My Vault, Combine Coins), add them now when the wallet is open; if it is locked, say so on the health light.
+    uncoveredAmt = 0;
+    if (vaultStakingOn) {
+        try {
+            const UniValue st = rpc("getvaultstakinginfo", UniValue(UniValue::VARR), false);
+            std::set<std::string> staking;
+            if (st["addresses"].isArray()) for (size_t i = 0; i < st["addresses"].size(); ++i) staking.insert(st["addresses"][i].get_str());
+            std::set<std::string> missing;
+            for (const auto& a : vaultAddrs) if (!staking.count(a)) missing.insert(a);
+            if (!missing.empty()) {
+                UniValue lp(UniValue::VARR);
+                lp.push_back(0); lp.push_back(9999999); lp.push_back(UniValue(UniValue::VARR)); lp.push_back(true);
+                UniValue q(UniValue::VOBJ); q.pushKV("include_immature_coinbase", true); lp.push_back(q);
+                const UniValue u = rpc("listunspent", lp);
+                for (size_t i = 0; i < u.size(); ++i)
+                    if (u[i]["address"].isStr() && missing.count(u[i]["address"].get_str())) uncoveredAmt += u[i]["amount"].get_real();
+                if (walletModel && walletModel->getEncryptionStatus() != WalletModel::Locked && startVaultStaking().isEmpty()) {
+                    uncoveredAmt = 0; // added; the staker picks them up at once
+                }
+            }
+        } catch (...) {
+        }
+    }
     const bool on = vaultStakingOn || (regularOn && regularWeight > 0);
     stakeValue->setText(on ? "ON" : "OFF");
     stakeValue->setStyleSheet(QString("color: %1;").arg(on ? C_G300 : "#e0a050"));
     const double w = vWeight + regularWeight;
     QString when = et <= 0 ? (on ? tr("calculating") : tr("not staking yet")) : et < 3600 ? tr("about %1 min").arg(et / 60 + 1) : et < 172800 ? tr("about %1 hours").arg(et / 3600) : tr("about %1 days").arg(et / 86400);
+    const double vaultTotal = inVault + restingAmt;
     if (vaultStakingOn) {
-        stakeSub->setText(vWeight > 0 ? tr("%1 THC staking from your vault · %2 blocks won").arg(fmtThc(vWeight, 0)).arg(vBlocks)
-                                      : tr("Vault coins resting, ready in a few hours · %1 blocks won").arg(vBlocks));
+        QString s = tr("Staking %1 of %2 THC").arg(fmtThc(vWeight, 0), fmtThc(vaultTotal, 0));
+        if (restingAmt > 0) s += tr(" · %1 resting after a win, back in %2").arg(fmtThc(restingAmt, 0), blocksToTime(restSoon));
+        else if (youngAmt > 0) s += tr(" · %1 starts in %2").arg(fmtThc(youngAmt, 0), blocksToTime(youngLate));
+        s += tr(" · %1 blocks won").arg(vBlocks);
+        stakeSub->setText(s);
     } else {
         stakeSub->setText(tr("Weight %1 THC · next reward %2").arg(fmtThc(w, 0), when));
     }
 
     if (vaultSendBtn) vaultSendBtn->setText(tr("Send")); // the theme upper cases buttons when first drawn
     if (haveCoins) {
-        vaultValue->setText(fmtThc(inVault));
+        vaultValue->setText(fmtThc(inVault + restingAmt));
         vaultSub->setText(notVault > 0.00000001 ? tr("%1 THC not in a vault yet").arg(fmtThc(notVault))
-                                                : inVault > 0 ? tr("All your THC is protected") : tr("Post quantum protection"));
+                          : restingAmt > 0 ? tr("All protected · %1 resting after a win (can't be sent for %2)").arg(fmtThc(restingAmt, 0), blocksToTime(restLate))
+                          : inVault > 0 ? tr("All your THC is protected") : tr("Post quantum protection"));
         if (notVault > 0.00000001) {
             stepVault->setText(tr("<b style='color:%1'>%2 THC is not in a vault.</b> Old style addresses (they start with %3) are not safe "
                                   "from future quantum computers, and their coins freeze one day. One click moves them into your vault.")
                                    .arg(C_GOLD2, fmtThc(notVault), IsTestnet() ? "t" : "T"));
             protectBtn->setEnabled(true);
             protectBtn->setText(tr("Move Into My Vault"));
-        } else if (inVault > 0) {
+        } else if (inVault + restingAmt > 0) {
             stepVault->setText(tr("<b style='color:%1'>Done.</b> All %2 THC is in your vault, protected by post quantum keys. "
-                                  "Your vault is your balance: use Send to pay anyone, nothing to unlock. New coins sent to your Receive address land in the vault too.").arg(C_G300, fmtThc(inVault)));
+                                  "Your vault is your balance: use Send to pay anyone, nothing to unlock. New coins sent to your Receive address land in the vault too.").arg(C_G300, fmtThc(inVault + restingAmt)));
             protectBtn->setEnabled(false);
             protectBtn->setText(tr("All Protected"));
         } else {
@@ -621,15 +699,17 @@ void ThcToolsPage::refresh()
         }
     }
     if (vaultStakingOn) {
-        const int resting = std::max(0, vCoins - vMature);
+        QString detail;
+        if (restingAmt > 0)
+            detail += tr("%1 THC just won and is resting until %2 (a winning coin rests 500 blocks before it can stake or be sent again; "
+                         "big coins are paid back in pieces so only a piece rests next time). ").arg(fmtThc(restingAmt, 0), blocksToTime(restLate, true));
+        if (youngAmt > 0)
+            detail += tr("%1 THC arrived recently and starts staking in %2 (new coins wait 500 blocks first). ").arg(fmtThc(youngAmt, 0), blocksToTime(youngLate));
         stepStake->setText(tr("<b style='color:%1'>Staking is ON.</b> Each block you win pays at least 0.9 THC into your vault. %2"
-                              "Keep this wallet open and online.")
-                               .arg(C_G300, resting > 0 ? tr("Coins resting: %1 of %2. A coin can stake once it is 500 blocks old "
-                                                             "(about 4.5 hours), and rests again after it wins. ").arg(resting).arg(vCoins)
-                                                        : QString()));
+                              "Keep this wallet open and online.").arg(C_G300, detail));
         stakeBtn->setText(tr("Stop Staking"));
         stakeBtn->setEnabled(true);
-    } else if (inVault > 0) {
+    } else if (inVault + restingAmt > 0) {
         stepStake->setText(tr("Your vault coins can earn staking rewards: at least 0.9 THC for every block you win, plus jackpot blocks. "
                               "Press Start Staking and keep the wallet open."));
         stakeBtn->setText(tr("Start Staking"));
@@ -640,7 +720,7 @@ void ThcToolsPage::refresh()
         stakeBtn->setEnabled(false);
     }
     // Staking needs the password once per session when the wallet is locked.
-    if (!vaultStakingOn && inVault > 0 && walletModel && walletModel->getEncryptionStatus() == WalletModel::Locked) {
+    if (!vaultStakingOn && inVault + restingAmt > 0 && walletModel && walletModel->getEncryptionStatus() == WalletModel::Locked) {
         stepStake->setText(tr("<b style='color:%1'>Your wallet is locked.</b> Press Start Staking and enter your password once per session. "
                               "Your vault coins can then earn at least 0.9 THC for every block you win.").arg(C_GOLD2));
     }
@@ -674,10 +754,20 @@ void ThcToolsPage::refresh()
         st.setValue("thcBackupDue/" + w, due);
     }
     // Start staking by itself once per session, if the holder wants that and the wallet is not locked.
-    if (!autoStakeTried && !vaultStakingOn && inVault > 0 && walletModel && autoStakeBox && autoStakeBox->isChecked() &&
-        walletModel->getEncryptionStatus() != WalletModel::Locked) {
+    if (!autoStakeTried && !vaultStakingOn && inVault + restingAmt > 0 && walletModel && autoStakeBox && autoStakeBox->isChecked()) {
         autoStakeTried = true;
-        if (startVaultStaking().isEmpty()) QTimer::singleShot(1500, this, &ThcToolsPage::refresh);
+        if (walletModel->getEncryptionStatus() != WalletModel::Locked) {
+            if (startVaultStaking().isEmpty()) QTimer::singleShot(1500, this, &ThcToolsPage::refresh);
+        } else {
+            // Locked: ask once, plainly, instead of silently not staking.
+            QTimer::singleShot(800, this, [this] {
+                if (vaultStakingOn || !walletModel || walletModel->getEncryptionStatus() != WalletModel::Locked) return;
+                if (QMessageBox::question(this, tr("Start staking"),
+                        tr("Your wallet is locked, so staking hasn't started.\n\nEnter your password once to start staking for this session. "
+                           "Staking keeps running after the wallet locks again."),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes) toggleStaking();
+            });
+        }
     }
     try {
         int h = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
@@ -764,7 +854,13 @@ void ThcToolsPage::refreshHealth(bool vaultStakingOn, bool regularOn, double inV
     else if (peers > 0 && tipAge > 2 * 3600) set("warn", tr("<b>No new block for %1 hours.</b> If this lasts, close and reopen the wallet.").arg(tipAge / 3600));
     if (off == 2) set("warn", tr("<b>Your clock is 2 seconds off.</b> Turn on \"Set time automatically\" in your date and time settings before it gets worse."));
     if (backupDue) set("warn", tr("<b>Back up your wallet.</b> Use step 3 below. It takes a minute."));
-    if (hasCoins && inVault > 0 && !staking) set("warn", tr("<b>Staking is off.</b> Turn it on in step 2 to earn rewards."));
+    if (hasCoins && inVault > 0 && !staking) {
+        set("warn", walletModel && walletModel->getEncryptionStatus() == WalletModel::Locked
+                        ? tr("<b>Staking is off.</b> Press Start Staking in step 2 and enter your password once.")
+                        : tr("<b>Staking is off.</b> Turn it on in step 2 to earn rewards."));
+    }
+    if (staking && uncoveredAmt > 0)
+        set("warn", tr("<b>%1 THC isn't staking yet.</b> It arrived at a new vault address. Press Stop Staking, then Start Staking, to add it.").arg(fmtThc(uncoveredAmt, 0)));
     if (notVault > 0.00000001) set("warn", tr("<b>Some coins are not in your vault yet.</b> Use step 1 to protect them."));
 
     auto tick = [](bool ok) { return ok ? QString::fromUtf8("\xE2\x9C\x93") : QString("!"); };
@@ -812,7 +908,9 @@ void ThcToolsPage::refreshHealth(bool vaultStakingOn, bool regularOn, double inV
 QString ThcToolsPage::startVaultStaking()
 {
     try {
-        UniValue seeds = rpc("getvaultstakingseeds", UniValue(UniValue::VARR));
+        UniValue sp(UniValue::VARR);
+        sp.push_back(true); // also the next receive and change addresses, so new coins stake without a restart
+        UniValue seeds = rpc("getvaultstakingseeds", sp);
         if (seeds.empty()) return tr("No coins in this wallet's vaults yet.");
         UniValue p(UniValue::VARR);
         p.push_back(seeds);

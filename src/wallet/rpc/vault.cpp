@@ -125,7 +125,10 @@ RPCHelpMan getvaultstakingseeds()
         "Key seeds of this wallet's vault addresses that hold coins, for startvaultstaking. They can spend those coins:\n"
         "pass them straight to startvaultstaking and never store or share them.\n"
         "Example: hempcoin-cli startvaultstaking \"$(hempcoin-cli getvaultstakingseeds)\"\n",
-        {},
+        {
+            {"include_unused", RPCArg::Type::BOOL, RPCArg::Default{false}, "Also include this wallet's vault addresses that hold nothing yet "
+                "(the next receive and change addresses), so coins that arrive later start staking without a restart"},
+        },
         RPCResult{RPCResult::Type::ARR, "", "Hex seeds", {{RPCResult::Type::STR_HEX, "seed", ""}}},
         RPCExamples{HelpExampleCli("getvaultstakingseeds", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
@@ -136,6 +139,9 @@ RPCHelpMan getvaultstakingseeds()
     EnsureWalletIsUnlocked(*pwallet);
     const VaultScriptPubKeyMan& vault = EnsureVault(*pwallet);
     std::set<CScript> held;
+    if (!request.params[0].isNull() && request.params[0].get_bool()) {
+        for (const CScript& spk : vault.GetScriptPubKeys()) held.insert(spk);
+    }
     for (const auto& [txid, wtx] : pwallet->mapWallet) {
         for (unsigned int i = 0; i < wtx.tx->vout.size(); ++i) {
             const CScript& spk = wtx.tx->vout[i].scriptPubKey;

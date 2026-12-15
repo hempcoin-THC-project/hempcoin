@@ -29,3 +29,4 @@ Run one: `python3 test_vault_staking.py`. Each prints PASS or FAIL per check and
 Stress sizes can be raised: `VAULT_BLOCKS=300 TX_FUZZ=10000 BLOCK_FUZZ=2000 python3 test_stress.py`.
 | test_vault_restore.py | restore from the 24 words after 300 sends and a 150 address gap (shows the look ahead gap; 4/6 until fixed) | 4 min |
 | test_switch_supply.py | jackpot switch crossing, block by block supply audit, reorg across the switch, restart, fresh node sync (8 checks) | 6 min |
+| test_stake_split.py | stake splitting: pieces, exact totals, a non splitting node agrees, pieces win on their own, the cap (7 checks) | 5 min |

@@ -3,6 +3,8 @@
 
 #include <node/vaultstaker.h>
 
+#include <algorithm>
+
 #include <addresstype.h>
 #include <chain.h>
 #include <chainparams.h>
@@ -57,6 +59,8 @@ std::vector<std::unique_ptr<StakeVault>> g_vaults GUARDED_BY(g_mutex);
 VaultStakerStatus g_status GUARDED_BY(g_mutex);
 std::thread g_thread;
 std::atomic<bool> g_stop{false};
+//! Set when vaults are added to a running staker, so it looks for their coins at once.
+std::atomic<bool> g_rescan{false};
 std::atomic<bool> g_running{false};
 ChainstateManager* g_chainman{nullptr};
 std::function<size_t()> g_peer_counter;
@@ -172,6 +176,22 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
     cs.vout[1].scriptPubKey = vault_script;
     cs.vout[1].nValue = sc.coin.out.nValue + reward;
 
+    // Stake splitting. After a win the whole coin rests for the maturity period (500 blocks), so one huge coin
+    // stakes only a few times a day and can't be spent for hours. Pay the coin back as several pieces of
+    // about -stakesplittarget THC each (at most -stakesplitmax pieces per win), all to the same vault, so a win
+    // only benches one piece. The chain sees the same total, the same vault and the same reward.
+    {
+        const CAmount target = gArgs.GetIntArg("-stakesplittarget", DEFAULT_STAKE_SPLIT_TARGET) * COIN;
+        const int64_t max_pieces = std::clamp<int64_t>(gArgs.GetIntArg("-stakesplitmax", DEFAULT_STAKE_SPLIT_MAX), 1, 500);
+        const CAmount total = cs.vout[1].nValue;
+        if (target > 0 && total >= 2 * target) {
+            const int64_t pieces = std::min<int64_t>(total / target, max_pieces);
+            const CAmount each = total / pieces;
+            cs.vout[1].nValue = total - each * (pieces - 1);
+            for (int64_t i = 1; i < pieces; ++i) cs.vout.emplace_back(each, vault_script);
+        }
+    }
+
     const uint256 sighash = SignatureHash(vault_script, cs, 0, SIGHASH_ALL, sc.coin.out.nValue, SigVersion::WITNESS_V0);
     std::vector<unsigned char> txsig;
     if (!mldsa44::Sign(seckey, sighash, txsig)) {
@@ -244,6 +264,7 @@ void ThreadVaultStaker()
         const int nHeight = tip->nHeight + 1;
         const Consensus::Params& consensus = chainman.GetConsensus();
 
+        if (g_rescan.exchange(false)) force_scan = true;
         if (force_scan || nHeight - last_scan_height >= 20) {
             coins = ScanVaultCoins(chainman);
             last_scan_height = nHeight;
@@ -332,6 +353,7 @@ bool StartVaultStaking(ChainstateManager& chainman, const CTxMemPool* mempool, c
         g_status.vaults = g_vaults.size();
         g_status.running = true;
     }
+    g_rescan = true;
     if (!g_running.exchange(true)) {
         g_chainman = &chainman;
         g_mempool = mempool;

@@ -704,6 +704,8 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-thcsnapshottotal=<sats>", "THC snapshot total in satoshis for the cap (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcrescueheight=<n>", "THC stall rescue start height, 0 = off (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thclastpowblock=<n>", "Last proof of work block (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-stakesplittarget=<n>", strprintf("Vault staking: when a vault coin wins, pay it back as pieces of about <n> THC so a win only rests one piece (0 = never split, default: %d)", node::DEFAULT_STAKE_SPLIT_TARGET), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
+    argsman.AddArg("-stakesplitmax=<n>", strprintf("Vault staking: split a winning coin into at most <n> pieces per win (default: %d)", node::DEFAULT_STAKE_SPLIT_MAX), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-thcstakeneedspeers", "Apply the no staking without peers rule on regtest too (regtest-only test switch)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcsunsettimefloor=<unix time>", "THC backstop calendar floor (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thccheckpointspan=<n>", "Deepest chain switch a node accepts, in blocks (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
