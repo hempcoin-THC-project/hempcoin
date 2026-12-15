@@ -174,7 +174,7 @@ RPCHelpMan setsendlimit()
     return RPCHelpMan{"setsendlimit",
         "Scam shield daily limit. Sends that take the last 24 hours over it get a strong warning and a longer wait\n"
         "before the Send button works. 0 turns it off. This is a speed bump, not a lock: for coins a thief must not\n"
-        "move, use a guarded vault.\n",
+        "move, use a guarded vault. On an encrypted wallet, raising the limit or turning it off needs the wallet unlocked.\n",
         {{"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "THC per 24 hours, or 0"}},
         RPCResult{RPCResult::Type::OBJ, "", "", {
             {RPCResult::Type::STR_AMOUNT, "daily_limit", "The limit now (0 = off)"},
@@ -187,6 +187,17 @@ RPCHelpMan setsendlimit()
     if (!pwallet) return UniValue::VNULL;
     const CAmount limit = AmountFromValue(request.params[0], /*decimals=*/8);
     if (limit < 0) throw JSONRPCError(RPC_INVALID_PARAMETER, "Limit can not be negative");
+    {
+        // Raising the limit or turning it off makes payments easier, so on an encrypted wallet it needs the wallet
+        // unlocked (the wallet screen always asks for the password for this). Lowering it never needs a password.
+        LOCK(pwallet->cs_wallet);
+        const CAmount current = LoadLimit(*pwallet);
+        if (current > 0 && (limit == 0 || limit > current) && pwallet->IsCrypted()) {
+            if (pwallet->IsLocked()) {
+                throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Raising or removing the daily limit needs the wallet password: unlock the wallet first");
+            }
+        }
+    }
     UniValue v(UniValue::VOBJ);
     v.pushKV("daily_limit", limit);
     {

@@ -829,6 +829,8 @@ static RPCHelpMan getvaultstakinginfo()
             {RPCResult::Type::STR, "last_block", "Last staked block hash"},
             {RPCResult::Type::STR, "last_error", "Last problem, if any"},
             {RPCResult::Type::ARR, "addresses", "Vault addresses", {{RPCResult::Type::STR, "", ""}}},
+            {RPCResult::Type::NUM, "maturity", "Blocks a coin waits before it can stake (and a winning coin before it can be spent)"},
+            {RPCResult::Type::NUM, "target_spacing", "Seconds per block the chain aims for"},
         }},
         RPCExamples{HelpExampleCli("getvaultstakinginfo", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
@@ -846,6 +848,12 @@ static RPCHelpMan getvaultstakinginfo()
     UniValue a(UniValue::VARR);
     for (const auto& addr : st.addresses) a.push_back(addr);
     r.pushKV("addresses", a);
+    {
+        ChainstateManager& chainman = EnsureAnyChainman(request.context);
+        const int next = WITH_LOCK(cs_main, return chainman.ActiveChain().Height()) + 1;
+        r.pushKV("maturity", chainman.GetConsensus().CoinbaseMaturity(next));
+        r.pushKV("target_spacing", (int64_t)chainman.GetConsensus().TargetSpacing(next));
+    }
     return r;
 },
     };

@@ -404,7 +404,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     addTileSignal(g3, 1, "Encrypt Wallet", "Lock your wallet with a password.", &ThcToolsPage::encryptWallet);
     addTileSignal(g3, 2, "Sign Message", "Prove you own an address.", &ThcToolsPage::signMessage);
     addTileSignal(g3, 3, "Verify Message", "Check someone else's signed message.", &ThcToolsPage::verifyMessage);
-    addTile(g3, 4, "Combine Coins", "Join many small vault coins into a few big ones when a payment needs too many.", SLOT(combineVaultCoins()));
+    addTile(g3, 4, "Combine Coins", "Join many small vault coins (under 1,000 THC each) into a few, when a payment needs too many.", SLOT(combineVaultCoins()));
     v->addLayout(g3);
 
     auto* sec4 = new QLabel("COMMUNITY");
@@ -532,9 +532,11 @@ QString ThcToolsPage::rpcError(const std::exception_ptr& e) const
 
 static constexpr int THC_STAKE_MATURITY{500}; // blocks a coin waits before it can stake (and a winning coin before it can be spent)
 
+static int g_thc_spacing{32}; // seconds per block, read from the node
+
 static QString blocksToTime(int blocks, bool clock = false)
 {
-    const qint64 secs = qint64(std::max(0, blocks)) * 32;
+    const qint64 secs = qint64(std::max(0, blocks)) * g_thc_spacing;
     if (clock) return QDateTime::currentDateTime().addSecs(secs).toString("h:mm ap");
     if (secs < 60) return QObject::tr("under a minute");
     if (secs < 3600) return QObject::tr("about %1 min").arg(secs / 60 + 1);
@@ -582,7 +584,14 @@ void ThcToolsPage::refresh()
     int restSoon = 0, restLate = 0, youngLate = 0;
     std::set<std::string> vaultAddrs;
     {
-        const int MATURITY = THC_STAKE_MATURITY;
+        int MATURITY = THC_STAKE_MATURITY;
+        try {
+            const UniValue si = rpc("getvaultstakinginfo", UniValue(UniValue::VARR), false);
+            if (si["maturity"].isNum()) MATURITY = si["maturity"].getInt<int>();
+            if (si["target_spacing"].isNum()) g_thc_spacing = std::max(1, si["target_spacing"].getInt<int>());
+        } catch (...) {
+        }
+        thcMaturity = MATURITY;
         try {
             UniValue lp(UniValue::VARR);
             lp.push_back(0); lp.push_back(9999999); lp.push_back(UniValue(UniValue::VARR)); lp.push_back(true);
@@ -701,10 +710,10 @@ void ThcToolsPage::refresh()
     if (vaultStakingOn) {
         QString detail;
         if (restingAmt > 0)
-            detail += tr("%1 THC just won and is resting until %2 (a winning coin rests 500 blocks before it can stake or be sent again; "
-                         "big coins are paid back in pieces so only a piece rests next time). ").arg(fmtThc(restingAmt, 0), blocksToTime(restLate, true));
+            detail += tr("%1 THC just won and is resting until %2 (a winning coin rests %3 blocks before it can stake or be sent again; "
+                         "big coins are paid back in pieces so only a piece rests next time). ").arg(fmtThc(restingAmt, 0), blocksToTime(restLate, true)).arg(thcMaturity);
         if (youngAmt > 0)
-            detail += tr("%1 THC arrived recently and starts staking in %2 (new coins wait 500 blocks first). ").arg(fmtThc(youngAmt, 0), blocksToTime(youngLate));
+            detail += tr("%1 THC arrived recently and starts staking in %2 (new coins wait %3 blocks first). ").arg(fmtThc(youngAmt, 0), blocksToTime(youngLate)).arg(thcMaturity);
         stepStake->setText(tr("<b style='color:%1'>Staking is ON.</b> Each block you win pays at least 0.9 THC into your vault. %2"
                               "Keep this wallet open and online.").arg(C_G300, detail));
         stakeBtn->setText(tr("Stop Staking"));
@@ -772,11 +781,33 @@ void ThcToolsPage::refresh()
     try {
         int h = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
         heightValue->setText(QLocale(QLocale::English).toString(h));
-        if (h < RewardStart()) {
-            heightSub->setText(tr("Staking rewards start at block %1").arg(RewardStart()));
+        // Reward start, halving interval and supply come from the chain itself, so they always match the real rules.
+        int start = RewardStart(), halving = HALVING;
+        double supply = -1, maxSupply = 300000000;
+        try {
+            UniValue bp(UniValue::VARR);
+            bp.push_back(h);
+            const UniValue bi = rpc("getthcblockinfo", bp, false);
+            if (bi["reward_start"].isNum()) start = bi["reward_start"].getInt<int>();
+            if (bi["halving_interval"].isNum() && bi["halving_interval"].getInt<int>() > 0) halving = bi["halving_interval"].getInt<int>();
+            if (bi["supply"].isNum()) supply = bi["supply"].get_real();
+            if (bi["max_supply"].isNum() && bi["max_supply"].get_real() > 0) maxSupply = bi["max_supply"].get_real();
+        } catch (...) {
+        }
+        const QString supplyLine = supply >= 0 ? tr("<br>Supply %1M of %2M max").arg(QLocale(QLocale::English).toString(supply / 1e6, 'f', 1),
+                                                                                    QLocale(QLocale::English).toString(maxSupply / 1e6, 'f', 0))
+                                               : QString();
+        if (h < start) {
+            heightSub->setText(tr("Staking rewards start at block %1").arg(start) + supplyLine);
         } else {
-            int left = HALVING - ((h - RewardStart()) % HALVING);
-            heightSub->setText(tr("Block height · next halving in %1 blocks").arg(QLocale(QLocale::English).toString(left)));
+            const int left = halving - ((h - start) % halving);
+            const QDateTime when = QDateTime::currentDateTime().addSecs(qint64(left) * g_thc_spacing);
+            const double years = double(left) * g_thc_spacing / (365.25 * 86400);
+            heightSub->setText(tr("Block height · next halving in %1 blocks, about %2 (%3)")
+                                   .arg(QLocale(QLocale::English).toString(left),
+                                        years >= 1.5 ? tr("%1 years").arg(QLocale(QLocale::English).toString(years, 'f', 1))
+                                                     : tr("%1 days").arg(int(years * 365.25 + 0.5)),
+                                        QLocale(QLocale::English).toString(when.date(), "MMM yyyy")) + supplyLine);
         }
     } catch (...) {
         heightValue->setText("--");
@@ -1174,17 +1205,21 @@ void ThcToolsPage::combineVaultCoins()
             if (c["spendable"].isBool() && !c["spendable"].get_bool()) continue;
             const std::string a = c["address"].isStr() ? c["address"].get_str() : std::string();
             if (!IsVaultAddress(a)) continue;
+            // Leave staking pieces alone: combining them back into one big coin would undo stake splitting.
+            if (c["amount"].isNum() && c["amount"].get_real() >= 1000) continue;
             UniValue in(UniValue::VOBJ);
             in.pushKV("txid", c["txid"].get_str());
             in.pushKV("vout", c["vout"].getInt<int>());
             inputs.push_back(in);
         }
         if (inputs.size() < 2) {
-            QMessageBox::information(this, tr("Combine coins"), tr("Your vault has nothing to combine."));
+            QMessageBox::information(this, tr("Combine coins"), tr("Your vault has nothing to combine. Coins of 1,000 THC or more are left as they are, "
+                                                                 "because big coins stake better as separate pieces."));
             return;
         }
         if (QMessageBox::question(this, tr("Combine coins"),
                 tr("Combine %1 small vault coins into a few big ones?\n\nUse this when a payment fails because it needs too many coins at once. "
+                   "Coins of 1,000 THC or more are left as they are, so staking keeps working well. "
                    "Combined coins rest about 4.4 hours before they can stake again. A small network fee applies.").arg(inputs.size())) != QMessageBox::Yes) return;
         UniValue lab(UniValue::VARR);
         lab.push_back("vault");
@@ -2258,6 +2293,7 @@ void ThcToolsPage::paymentLink()
     auto newAddr = [=] {
         UniValue p(UniValue::VARR);
         p.push_back("Payment link");
+        p.push_back(true); // reuse the newest address if nothing was paid to it yet
         try { addr->setText(QString::fromStdString(rpc("getnewvaultaddress", p).get_str())); } catch (...) { status->setText(rpcError(std::current_exception())); }
     };
     connect(fresh, &QPushButton::clicked, d, newAddr);

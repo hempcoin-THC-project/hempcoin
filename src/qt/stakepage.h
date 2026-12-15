@@ -56,6 +56,7 @@ private:
 
 private Q_SLOTS:
     void updateDisplayUnit();
+    void syncStakeSwitch(); // THC: one switch; it shows and controls vault staking and regular staking together
     void on_checkStake_clicked(bool checked);
 
 private:

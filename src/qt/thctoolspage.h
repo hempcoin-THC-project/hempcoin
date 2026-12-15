@@ -111,6 +111,7 @@ private:
     QWidget* updateBar{nullptr};
     QLabel* updateText{nullptr};
     QLabel* earnLabel{nullptr};
+    int thcMaturity{500};
     double uncoveredAmt{0}; // vault coins the running staker doesn't know about yet
     void refreshHealth(bool vaultStakingOn, bool regularOn, double inVault, double notVault);
     void refreshEarnings();

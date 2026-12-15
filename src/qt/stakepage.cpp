@@ -22,6 +22,8 @@
 
 #include <QSortFilterProxyModel>
 #include <QTimer>
+#include <QUrl>
+#include <univalue.h>
 
 Q_DECLARE_METATYPE(interfaces::WalletBalances)
 
@@ -37,7 +39,7 @@ StakePage::StakePage(const PlatformStyle *_platformStyle, QWidget *parent) :
     m_expectedAnnualROI(0)
 {
     ui->setupUi(this);
-    ui->checkStake->setEnabled(node::CanStake());
+    ui->checkStake->setEnabled(true); // THC: vault staking works even when the old staker is turned off (-staking=0)
     transactionView = new TransactionView(platformStyle, this, true);
     ui->frameStakeRecords->layout()->addWidget(transactionView);
 }
@@ -82,6 +84,11 @@ void StakePage::setWalletModel(WalletModel *model)
         interfaces::WalletBalances balances = wallet.getBalances();
         setBalance(balances);
         connect(model, &WalletModel::balanceChanged, this, &StakePage::setBalance);
+        auto* sync = new QTimer(this);
+        connect(sync, &QTimer::timeout, this, &StakePage::syncStakeSwitch);
+        sync->start(3000);
+        ui->labelStakeText->setToolTip(tr("Coins that just won a block. They rest for the maturity period before they can stake or be sent again."));
+        QTimer::singleShot(500, this, &StakePage::syncStakeSwitch);
 
         connect(model->getOptionsModel(), &OptionsModel::displayUnitChanged, this, &StakePage::updateDisplayUnit);
     }
@@ -100,10 +107,55 @@ void StakePage::setBalance(const interfaces::WalletBalances& balances)
     ui->labelStake->setText(BitcoinUnits::formatWithUnit(unit, stake, false, BitcoinUnits::SeparatorStyle::ALWAYS));
 }
 
+// THC: vault coins stake through the vault staker. This switch and THC Tools' Start/Stop Staking are the same switch.
+static UniValue StakeRpc(WalletModel* m, const std::string& method, const UniValue& params, bool wallet = true)
+{
+    std::string uri;
+    if (wallet) {
+        QByteArray enc = QUrl::toPercentEncoding(m->getWalletName());
+        uri = "/wallet/" + std::string(enc.constData(), enc.length());
+    }
+    return m->node().executeRpc(method, params, uri);
+}
+
+void StakePage::syncStakeSwitch()
+{
+    if (!walletModel || !ui->checkStake->isEnabled()) return;
+    bool vault = false;
+    try { vault = StakeRpc(walletModel, "getvaultstakinginfo", UniValue(UniValue::VARR), false)["running"].get_bool(); } catch (...) {}
+    const bool on = vault || walletModel->wallet().getEnabledStaking();
+    if (ui->checkStake->isChecked() != on) ui->checkStake->setChecked(on);
+    ui->checkStake->setToolTip(vault ? tr("Staking your vault coins") : on ? tr("Staking ordinary coins") : tr("Staking is off"));
+}
+
 void StakePage::on_checkStake_clicked(bool checked)
 {
     if(!walletModel)
         return;
+
+    if (!walletModel->wallet().privateKeysDisabled()) {
+        if (checked) {
+            WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+            if (ctx.isValid()) {
+                try {
+                    UniValue sp(UniValue::VARR);
+                    sp.push_back(true);
+                    const UniValue seeds = StakeRpc(walletModel, "getvaultstakingseeds", sp);
+                    if (!seeds.empty()) {
+                        UniValue p(UniValue::VARR);
+                        p.push_back(seeds);
+                        StakeRpc(walletModel, "startvaultstaking", p, false);
+                    }
+                } catch (...) {
+                }
+            }
+        } else {
+            try { StakeRpc(walletModel, "stopvaultstaking", UniValue(UniValue::VARR), false); } catch (...) {}
+        }
+        walletModel->wallet().setEnabledStaking(checked);
+        QTimer::singleShot(300, this, &StakePage::syncStakeSwitch);
+        return;
+    }
 
     bool privateKeysDisabled = walletModel->wallet().privateKeysDisabled();
     if(!privateKeysDisabled)
@@ -171,6 +223,10 @@ void StakePage::updateEncryptionStatus()
 {
     if(!walletModel)
         return;
+    // THC: vault staking keeps running after the wallet locks, so the switch stays on.
+    try {
+        if (StakeRpc(walletModel, "getvaultstakinginfo", UniValue(UniValue::VARR), false)["running"].get_bool()) { syncStakeSwitch(); return; }
+    } catch (...) {}
 
     int status = walletModel->getEncryptionStatus();
     switch(status)

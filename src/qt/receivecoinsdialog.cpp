@@ -167,6 +167,7 @@ void ReceiveCoinsDialog::on_receiveButton_clicked()
         try {
             UniValue params(UniValue::VARR);
             params.push_back(label.toStdString());
+            params.push_back(true); // THC: reuse the newest vault address if nothing was paid to it yet
             QByteArray enc = QUrl::toPercentEncoding(model->getWalletName());
             const UniValue r = model->node().executeRpc("getnewvaultaddress", params, "/wallet/" + std::string(enc.constData(), enc.length()));
             address = QString::fromStdString(r.get_str());

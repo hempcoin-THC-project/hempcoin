@@ -114,6 +114,7 @@ bool ReceiveRequestDialog::refreshAddress()
     try {
         UniValue params(UniValue::VARR);
         params.push_back(info.label.toStdString());
+        params.push_back(true); // THC: reuse the newest vault address if nothing was paid to it yet
         QByteArray enc = QUrl::toPercentEncoding(model->getWalletName());
         info.address = QString::fromStdString(model->node().executeRpc("getnewvaultaddress", params, "/wallet/" + std::string(enc.constData(), enc.length())).get_str());
     } catch (...) {

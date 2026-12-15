@@ -8,6 +8,7 @@
 #include <wallet/scriptpubkeyman.h>
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -81,6 +82,8 @@ public:
 
     //! Next unused vault address. Tops up the pool when the seed is readable.
     util::Result<CTxDestination> GetNewVaultDestination(bool internal);
+    /** THC: the receiving vault address handed out most recently, if any. */
+    std::optional<CScript> GetLastExternalScript() const;
     //! Addresses with index < count (derives them if needed and possible).
     util::Result<std::vector<VaultAddress>> ExportAddresses(bool internal, uint32_t count);
     //! Watch only import.
@@ -144,7 +147,7 @@ private:
     bool GetSeed(std::vector<unsigned char>& out) const EXCLUSIVE_LOCKS_REQUIRED(cs_vault);
     bool WriteMeta(WalletBatch& batch) const EXCLUSIVE_LOCKS_REQUIRED(cs_vault);
     void AddKnown(const VaultAddress& addr) EXCLUSIVE_LOCKS_REQUIRED(cs_vault);
-    bool TopUpLocked(std::set<CScript>& new_spks) EXCLUSIVE_LOCKS_REQUIRED(cs_vault);
+    bool TopUpLocked(std::set<CScript>& new_spks, uint32_t lookahead = 0) EXCLUSIVE_LOCKS_REQUIRED(cs_vault);
     bool SignInput(CMutableTransaction& tx, unsigned int n, const CTxOut& prev, std::vector<std::vector<unsigned char>>& witness, std::string& error) const;
 };
 

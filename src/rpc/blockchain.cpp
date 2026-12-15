@@ -407,6 +407,10 @@ static RPCHelpMan getthcblockinfo()
                 {RPCResult::Type::STR, "kind", "normal, lucky, wildcard or mega"},
                 {RPCResult::Type::STR_AMOUNT, "reward", "Block reward before fees"},
                 {RPCResult::Type::STR, "phase", "snapshot, bootstrap or staking"},
+                {RPCResult::Type::STR_AMOUNT, "supply", /*optional=*/true, "All coins created up to and including this block (snapshot plus rewards); only for blocks that exist"},
+                {RPCResult::Type::STR_AMOUNT, "max_supply", "The supply can never pass this"},
+                {RPCResult::Type::NUM, "reward_start", "First block that pays staking rewards"},
+                {RPCResult::Type::NUM, "halving_interval", "Blocks between reward halvings"},
             }},
         RPCExamples{HelpExampleCli("getthcblockinfo", "500000")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
@@ -424,6 +428,10 @@ static RPCHelpMan getthcblockinfo()
     ret.pushKV("kind", kind == ThcBlockKind::MEGA ? "mega" : kind == ThcBlockKind::WILD ? "wildcard" : kind == ThcBlockKind::LUCKY ? "lucky" : "normal");
     ret.pushKV("reward", ValueFromAmount(GetBlockSubsidy(prev, p)));
     ret.pushKV("phase", height <= p.nThcSnapshotLastBlock ? "snapshot" : height < p.nThcRewardStart ? "bootstrap" : "staking");
+    if (height <= chain.Height()) ret.pushKV("supply", ValueFromAmount(chain[height]->nThcMinted));
+    ret.pushKV("max_supply", ValueFromAmount(p.nThcMaxSupply));
+    ret.pushKV("reward_start", p.nThcRewardStart);
+    ret.pushKV("halving_interval", p.nThcHalvingInterval);
     return ret;
 },
     };

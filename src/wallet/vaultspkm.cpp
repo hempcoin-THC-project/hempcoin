@@ -4,6 +4,8 @@
 
 #include <wallet/vaultspkm.h>
 
+#include <algorithm>
+
 #include <addresstype.h>
 #include <crypto/mldsa.h>
 #include <crypto/mlkem.h>
@@ -243,11 +245,12 @@ void VaultScriptPubKeyMan::FinishLoad()
     m_storage.TopUpCallback(spks, this);
 }
 
-bool VaultScriptPubKeyMan::TopUpLocked(std::set<CScript>& new_spks)
+bool VaultScriptPubKeyMan::TopUpLocked(std::set<CScript>& new_spks, uint32_t lookahead)
 {
     AssertLockHeld(cs_vault);
     if (m_meta.watch_only) return true;
-    const uint32_t target[2] = {m_meta.next_external + m_lookahead, m_meta.next_internal + m_lookahead};
+    const uint32_t ahead = std::max(m_lookahead, lookahead);
+    const uint32_t target[2] = {m_meta.next_external + ahead, m_meta.next_internal + ahead};
     if (m_derived[0] >= target[0] && m_derived[1] >= target[1]) return true;
     std::vector<unsigned char> seed;
     if (!GetSeed(seed)) return false;
@@ -276,7 +279,7 @@ bool VaultScriptPubKeyMan::TopUp(unsigned int size)
     bool ok;
     {
         LOCK(cs_vault);
-        ok = TopUpLocked(new_spks);
+        ok = TopUpLocked(new_spks, size); // size > 0 looks further ahead once, for example right after a restore
     }
     if (!new_spks.empty()) m_storage.TopUpCallback(new_spks, this);
     return ok;
@@ -372,6 +375,17 @@ VaultMeta VaultScriptPubKeyMan::GetMeta() const
     VaultMeta m = m_meta;
     m.secret.clear();
     return m;
+}
+
+std::optional<CScript> VaultScriptPubKeyMan::GetLastExternalScript() const
+{
+    LOCK(cs_vault);
+    if (m_meta.next_external == 0) return std::nullopt;
+    const uint32_t want = m_meta.next_external - 1;
+    for (const auto& [script, addr] : m_scripts) {
+        if (!addr.internal && addr.index == want) return script;
+    }
+    return std::nullopt;
 }
 
 size_t VaultScriptPubKeyMan::PoolSize(bool internal) const

@@ -39,6 +39,9 @@ RPCHelpMan getnewvaultaddress()
         "spent with normal sends. A locked wallet hands out addresses made in advance.\n",
         {
             {"label", RPCArg::Type::STR, RPCArg::Default{""}, "Label for the address"},
+            {"reuse_unused", RPCArg::Type::BOOL, RPCArg::Default{false}, "Give back the most recent receiving vault address again if nothing was "
+                "ever paid to it, instead of a new one. Keeps the wallet from handing out long runs of unused addresses, which a restore "
+                "from the 24 words might not look far enough ahead to find"},
         },
         RPCResult{RPCResult::Type::STR, "address", "The new vault address"},
         RPCExamples{HelpExampleCli("getnewvaultaddress", "") + HelpExampleCli("getnewvaultaddress", "\"deposit 1042\"")},
@@ -49,6 +52,20 @@ RPCHelpMan getnewvaultaddress()
     LOCK(pwallet->cs_wallet);
     const std::string label{LabelFromValue(request.params[0])};
     VaultScriptPubKeyMan& vault = EnsureVault(*pwallet);
+    if (!request.params[1].isNull() && request.params[1].get_bool()) {
+        if (const auto last = vault.GetLastExternalScript()) {
+            bool used = false;
+            for (const auto& [txid, wtx] : pwallet->mapWallet) {
+                for (const CTxOut& out : wtx.tx->vout) if (out.scriptPubKey == *last) { used = true; break; }
+                if (used) break;
+            }
+            CTxDestination d;
+            if (!used && ExtractDestination(*last, d)) {
+                if (!label.empty()) pwallet->SetAddressBook(d, label, AddressPurpose::RECEIVE);
+                return EncodeDestination(d);
+            }
+        }
+    }
     auto dest = vault.GetNewVaultDestination(/*internal=*/false);
     if (!dest) throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT, util::ErrorString(dest).original);
     pwallet->SetAddressBook(*dest, label, AddressPurpose::RECEIVE);
@@ -157,11 +174,14 @@ RPCHelpMan getvaultstakingseeds()
     };
 }
 
+static constexpr unsigned int RESTORE_LOOKAHEAD{2000};
+
 RPCHelpMan restorevaultphrase()
 {
     return RPCHelpMan{"restorevaultphrase",
         "Set up this wallet's vaults from a 24 word vault phrase (for a wallet that has no vaults yet, for example a new\n"
-        "wallet restoring vault coins only). Then run rescanblockchain to find the coins.\n",
+        "wallet restoring vault coins only). Then run rescanblockchain to find the coins. A restore looks 2,000 addresses ahead\n"
+        "on each chain, so coins paid after long runs of unused addresses are found too.\n",
         {
             {"phrase", RPCArg::Type::STR, RPCArg::Optional::NO, "The 24 words"},
         },
@@ -179,6 +199,9 @@ RPCHelpMan restorevaultphrase()
     auto res = pwallet->SetupVaultSPKM(*seed, /*watch_only=*/false);
     memory_cleanse(seed->data(), seed->size());
     if (!res) throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(res).original);
+    // THC: look much further ahead than usual, so the rescan finds coins paid to addresses handed out after long
+    // runs of unused ones (Receive or Payment Link clicked many times).
+    (*res)->TopUp(RESTORE_LOOKAHEAD);
     auto first = (*res)->ExportAddresses(false, 1);
     if (!first || first->empty()) throw JSONRPCError(RPC_WALLET_ERROR, "Could not derive vault addresses");
     return VaultAddressString(first->front());
