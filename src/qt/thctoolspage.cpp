@@ -976,36 +976,85 @@ void ThcToolsPage::protectCoins()
         UniValue lp(UniValue::VARR);
         lp.push_back(1);
         const UniValue u = rpc("listunspent", lp);
-        UniValue inputs(UniValue::VARR);
-        double amt = 0;
+        // One to one (Tim, Dec 16): each old address keeps its own balance on its own new vault address.
+        struct Coin { std::string txid; int vout; CAmount amount; };
+        std::map<std::string, std::vector<Coin>> by_addr;
+        std::vector<std::string> order;
+        CAmount total = 0;
         for (size_t i = 0; i < u.size(); ++i) {
             const UniValue& c = u[i];
             if (c["spendable"].isBool() && !c["spendable"].get_bool()) continue;
             const std::string a = c["address"].isStr() ? c["address"].get_str() : std::string();
-            if (IsVaultAddress(a)) continue;
-            UniValue in(UniValue::VOBJ);
-            in.pushKV("txid", c["txid"].get_str());
-            in.pushKV("vout", c["vout"].getInt<int>());
-            inputs.push_back(in);
-            amt += c["amount"].get_real();
+            if (a.empty() || IsVaultAddress(a)) continue;
+            if (by_addr.find(a) == by_addr.end()) order.push_back(a);
+            const CAmount v = AmountFromValue(c["amount"]);
+            by_addr[a].push_back(Coin{c["txid"].get_str(), c["vout"].getInt<int>(), v});
+            total += v;
         }
-        if (inputs.empty()) {
+        if (order.empty()) {
             QMessageBox::information(this, tr("Protect your coins"),
                 tr("Every confirmed coin in this wallet is already in your vault. Coins that just arrived can be moved after one confirmation."));
             return;
         }
-        UniValue lab(UniValue::VARR);
-        lab.push_back("vault");
-        const std::string addr = rpc("getnewvaultaddress", lab).get_str();
         if (QMessageBox::question(this, tr("Protect your coins"),
-                tr("Move %1 THC into your vault?\n\nThe coins stay in this wallet. A small network fee comes out of the amount. "
-                   "Your vault address is %2.").arg(fmtThc(amt, 8), QString::fromStdString(addr))) != QMessageBox::Yes) return;
-        // A standard transaction holds about 675 old style coins, so big wallets move in several parts.
+                tr("Move %1 THC from %2 address(es) into your vault?\n\nEach address gets its own vault address and keeps its own balance; "
+                   "nothing is combined. The coins stay in this wallet. A small network fee comes out of each address.")
+                    .arg(fmtThc(total / 1e8, 8)).arg((int)order.size())) != QMessageBox::Yes) return;
+        // Parts of up to 500 coins; each address pays its own fee share (450 sat per vbyte, 180 bytes a coin, 50 an output).
+        std::map<std::string, std::string> vault_for;
         QStringList txids;
-        const QString err = sendAllInBatches(inputs, 500, addr, tr("Moving your coins into your vault"), txids);
+        QString err;
+        int left = 0;
+        std::vector<std::pair<std::string, std::vector<Coin>>> slices;
+        for (const std::string& a : order) {
+            const auto& list = by_addr[a];
+            for (size_t at = 0; at < list.size(); at += 500)
+                slices.emplace_back(a, std::vector<Coin>(list.begin() + at, list.begin() + std::min(list.size(), at + 500)));
+        }
+        size_t si = 0;
+        while (si < slices.size() && err.isEmpty()) {
+            UniValue ins(UniValue::VARR), outs(UniValue::VOBJ);
+            size_t count = 0;
+            for (; si < slices.size() && count + slices[si].second.size() <= 500; ++si) {
+                const auto& [a, list] = slices[si];
+                CAmount sum = 0;
+                for (const Coin& c : list) sum += c.amount;
+                const CAmount fee = 450 * (180 * (CAmount)list.size() + 50) + (outs.empty() ? 450 * 12 : 0);
+                if (sum <= fee + 1000) { ++left; continue; }
+                std::string& vaddr = vault_for[a];
+                if (vaddr.empty()) {
+                    UniValue lab(UniValue::VARR);
+                    lab.push_back("vault");
+                    vaddr = rpc("getnewvaultaddress", lab).get_str();
+                }
+                for (const Coin& c : list) {
+                    UniValue in(UniValue::VOBJ);
+                    in.pushKV("txid", c.txid); in.pushKV("vout", c.vout);
+                    ins.push_back(in);
+                }
+                outs.pushKV(vaddr, ValueFromAmount(sum - fee));
+                count += list.size();
+            }
+            if (outs.empty()) continue;
+            try {
+                UniValue cp(UniValue::VARR);
+                cp.push_back(ins); cp.push_back(outs);
+                const std::string raw = rpc("createrawtransaction", cp, false).get_str();
+                UniValue sp(UniValue::VARR);
+                sp.push_back(raw);
+                const UniValue signedtx = rpc("signrawtransactionwithwallet", sp);
+                if (!signedtx["complete"].get_bool()) throw std::runtime_error("a coin could not be signed");
+                UniValue snd(UniValue::VARR);
+                snd.push_back(signedtx["hex"].get_str());
+                txids << QString::fromStdString(rpc("sendrawtransaction", snd, false).get_str());
+            } catch (...) {
+                err = rpcError(std::current_exception());
+            }
+        }
         if (!err.isEmpty() && txids.isEmpty()) throw std::runtime_error(err.toStdString());
-        QString msg = tr("Done. Your coins are moving into your vault and will show there after the next block.");
+        QString msg = tr("Done. %1 address(es) are moving into their own vault addresses and will show after the next block.").arg((int)vault_for.size());
         if (txids.size() > 1) msg += tr("\n\nThis wallet had many coins, so they moved in %1 transactions.").arg(txids.size());
+        if (left > 0) msg += tr("\n\n%1 address(es) hold less than their own network fee and were left where they are.").arg(left);
         if (!err.isEmpty()) msg += tr("\n\nSome coins did not move yet: %1\nPress the button again to move the rest.").arg(err);
         QMessageBox::information(this, tr("Protect your coins"), msg);
         showBackupPrompt();
@@ -1199,7 +1248,10 @@ void ThcToolsPage::combineVaultCoins()
         UniValue lp(UniValue::VARR);
         lp.push_back(1);
         const UniValue u = rpc("listunspent", lp);
-        UniValue inputs(UniValue::VARR);
+        // One to one (Tim, Dec 16): coins are only combined with coins at the SAME vault address, and go back to that
+        // address, so every address keeps its own balance.
+        std::map<std::string, UniValue> by_addr;
+        int small = 0;
         for (size_t i = 0; i < u.size(); ++i) {
             const UniValue& c = u[i];
             if (c["spendable"].isBool() && !c["spendable"].get_bool()) continue;
@@ -1210,23 +1262,30 @@ void ThcToolsPage::combineVaultCoins()
             UniValue in(UniValue::VOBJ);
             in.pushKV("txid", c["txid"].get_str());
             in.pushKV("vout", c["vout"].getInt<int>());
-            inputs.push_back(in);
+            auto it = by_addr.find(a);
+            if (it == by_addr.end()) it = by_addr.emplace(a, UniValue(UniValue::VARR)).first;
+            it->second.push_back(in);
+            ++small;
         }
-        if (inputs.size() < 2) {
-            QMessageBox::information(this, tr("Combine coins"), tr("Your vault has nothing to combine. Coins of 1,000 THC or more are left as they are, "
-                                                                 "because big coins stake better as separate pieces."));
+        int addrs = 0;
+        for (const auto& [a, ins] : by_addr) if (ins.size() >= 2) ++addrs;
+        if (addrs == 0) {
+            QMessageBox::information(this, tr("Combine coins"), tr("Your vault has nothing to combine. Only small coins at the same address are combined, "
+                                                                 "and coins of 1,000 THC or more are left as they are, because big coins stake better as separate pieces."));
             return;
         }
         if (QMessageBox::question(this, tr("Combine coins"),
-                tr("Combine %1 small vault coins into a few big ones?\n\nUse this when a payment fails because it needs too many coins at once. "
-                   "Coins of 1,000 THC or more are left as they are, so staking keeps working well. "
-                   "Combined coins rest about 4.4 hours before they can stake again. A small network fee applies.").arg(inputs.size())) != QMessageBox::Yes) return;
-        UniValue lab(UniValue::VARR);
-        lab.push_back("vault");
-        const std::string addr = rpc("getnewvaultaddress", lab).get_str();
+                tr("Combine small coins at %1 vault address(es)?\n\nEach address only combines its own coins and keeps them; nothing moves between addresses. "
+                   "Use this when a payment fails because it needs too many coins at once. Coins of 1,000 THC or more are left as they are. "
+                   "Combined coins rest about 4.4 hours before they can stake again. A small network fee applies.").arg(addrs)) != QMessageBox::Yes) return;
         QStringList txids;
+        QString err;
         // A vault coin weighs 3,903 units, so about 90 fit in one standard transaction.
-        const QString err = sendAllInBatches(inputs, 90, addr, tr("Combining your vault coins"), txids);
+        for (const auto& [a, ins] : by_addr) {
+            if (ins.size() < 2) continue;
+            err = sendAllInBatches(ins, 90, a, tr("Combining your vault coins"), txids);
+            if (!err.isEmpty()) break;
+        }
         if (!err.isEmpty() && txids.isEmpty()) throw std::runtime_error(err.toStdString());
         QMessageBox::information(this, tr("Combine coins"),
             err.isEmpty() ? tr("Done. Your coins are combined in %1 transaction(s) and show after the next block.").arg(txids.size())
@@ -1388,55 +1447,77 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
         status->setText(tr("Checked %1 keys. None of them has coins on the new chain.").arg(descs.size()));
         return;
     }
+    // One to one (Tim, Dec 16): every old address keeps its own balance on its own new vault address. Nothing is
+    // merged across old addresses, so the ledger keeps the address spread of the old chain.
+    std::map<std::string, std::vector<size_t>> by_addr;      // old address script -> its coins
+    std::vector<std::string> addr_order;
+    for (size_t i = 0; i < coins.size(); ++i) {
+        if (by_addr.find(coins[i].spk) == by_addr.end()) addr_order.push_back(coins[i].spk);
+        by_addr[coins[i].spk].push_back(i);
+    }
     if (QMessageBox::question(this, tr("Move your coins"),
-            tr("Found %1 THC on %2 coins.\n\nMove it all into a new vault in this wallet? A small network fee applies.")
-                .arg(fmtThc(total / 1e8, 8)).arg(coins.size())) != QMessageBox::Yes) {
+            tr("Found %1 THC on %2 coins at %3 old addresses.\n\nMove each old address into its own new vault address in this wallet? "
+               "Every address keeps its own balance; nothing is combined. A small network fee applies to each address.")
+                .arg(fmtThc(total / 1e8, 8)).arg(coins.size()).arg(addr_order.size())) != QMessageBox::Yes) {
         status->setText(tr("Found %1 THC. Nothing was moved.").arg(fmtThc(total / 1e8, 8)));
         return;
     }
-    // 3. Sweep in parts of up to 500 coins, signed in memory with the old keys, all paid to one new vault address.
-    std::string addr;
-    try {
-        UniValue lab(UniValue::VARR);
-        lab.push_back("vault");
-        addr = rpc("getnewvaultaddress", lab).get_str();
-    } catch (...) {
-        status->setText(rpcError(std::current_exception()));
-        return;
+    // 3. Plan parts of up to 500 coins. Each old address pays its own fee share out of its own coins:
+    //    450 sat per vbyte, 180 bytes per old coin (uncompressed keys) plus 50 bytes for its vault output.
+    //    An address too small to pay its share stays where it is (never merged into another).
+    struct Slice { std::string spk; std::vector<size_t> idx; };
+    std::vector<std::vector<Slice>> plan(1);
+    size_t in_part = 0;
+    for (const std::string& spk : addr_order) {
+        const std::vector<size_t>& list = by_addr[spk];
+        for (size_t at = 0; at < list.size();) {
+            if (in_part >= 500) { plan.emplace_back(); in_part = 0; }
+            const size_t take = std::min(list.size() - at, (size_t)500 - in_part);
+            plan.back().push_back(Slice{spk, std::vector<size_t>(list.begin() + at, list.begin() + at + take)});
+            at += take; in_part += take;
+        }
     }
-    const size_t part = 500;
-    const int parts = (int)((coins.size() + part - 1) / part);
+    std::map<std::string, std::string> vault_for;               // old address script -> its own new vault address
+    const int parts = (int)plan.size();
     QProgressDialog prog2(tr("Moving your coins into your vault"), QString(), 0, parts, this);
     prog2.setWindowModality(Qt::WindowModal);
     prog2.setMinimumDuration(0);
-    int sent = 0;
+    int sent = 0, left = 0;
     CAmount moved = 0;
     QString err;
-    for (int n = 0; n < parts; ++n) {
+    for (int n = 0; n < parts && err.isEmpty(); ++n) {
         prog2.setValue(n);
         prog2.setLabelText(tr("Moving your coins into your vault\nPart %1 of %2").arg(n + 1).arg(parts));
         QCoreApplication::processEvents();
-        UniValue ins(UniValue::VARR), prev(UniValue::VARR), keyset(UniValue::VARR);
+        UniValue ins(UniValue::VARR), prev(UniValue::VARR), keyset(UniValue::VARR), outs(UniValue::VOBJ);
         std::set<std::string> used;
-        CAmount sum = 0;
-        size_t count = 0;
-        for (size_t i = n * part; i < std::min(coins.size(), (n + 1) * part); ++i, ++count) {
-            const Found& f = coins[i];
-            UniValue in(UniValue::VOBJ);
-            in.pushKV("txid", f.txid); in.pushKV("vout", f.vout);
-            ins.push_back(in);
-            UniValue pv(UniValue::VOBJ);
-            pv.pushKV("txid", f.txid); pv.pushKV("vout", f.vout); pv.pushKV("scriptPubKey", f.spk); pv.pushKV("amount", ValueFromAmount(f.amount));
-            prev.push_back(pv);
-            if (used.insert(f.spk).second) keyset.push_back(wif_for_script[f.spk]);
-            sum += f.amount;
-        }
-        // 450 sat per vbyte, sized for uncompressed old keys (180 bytes an input) so the fee is always enough.
-        const CAmount fee = 450 * (12 + 180 * (CAmount)count + 50);
-        if (sum <= fee) continue;
+        CAmount part_moved = 0;
         try {
-            UniValue outs(UniValue::VOBJ);
-            outs.pushKV(addr, ValueFromAmount(sum - fee));
+            for (const Slice& sl : plan[n]) {
+                CAmount sum = 0;
+                for (size_t i : sl.idx) sum += coins[i].amount;
+                const CAmount fee = 450 * (180 * (CAmount)sl.idx.size() + 50) + (outs.empty() ? 450 * 12 : 0);
+                if (sum <= fee + 1000) { ++left; continue; }      // too small to move on its own: stays put
+                std::string& vaddr = vault_for[sl.spk];
+                if (vaddr.empty()) {
+                    UniValue lab(UniValue::VARR);
+                    lab.push_back("vault");
+                    vaddr = rpc("getnewvaultaddress", lab).get_str();
+                }
+                for (size_t i : sl.idx) {
+                    const Found& f = coins[i];
+                    UniValue in(UniValue::VOBJ);
+                    in.pushKV("txid", f.txid); in.pushKV("vout", f.vout);
+                    ins.push_back(in);
+                    UniValue pv(UniValue::VOBJ);
+                    pv.pushKV("txid", f.txid); pv.pushKV("vout", f.vout); pv.pushKV("scriptPubKey", f.spk); pv.pushKV("amount", ValueFromAmount(f.amount));
+                    prev.push_back(pv);
+                }
+                if (used.insert(sl.spk).second) keyset.push_back(wif_for_script[sl.spk]);
+                outs.pushKV(vaddr, ValueFromAmount(sum - fee));
+                part_moved += sum - fee;
+            }
+            if (outs.empty()) continue;
             UniValue cp(UniValue::VARR);
             cp.push_back(ins); cp.push_back(outs);
             const std::string raw = rpc("createrawtransaction", cp, false).get_str();
@@ -1448,10 +1529,9 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
             snd.push_back(signedtx["hex"].get_str());
             rpc("sendrawtransaction", snd, false);
             ++sent;
-            moved += sum - fee;
+            moved += part_moved;
         } catch (...) {
             err = rpcError(std::current_exception());
-            break;
         }
     }
     prog2.setValue(parts);
@@ -1460,8 +1540,9 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
         status->setText(tr("<b style='color:#e88080'>The move did not go through: %1</b>").arg(err));
         return;
     }
-    QString msg = tr("<b style='color:%1'>Moved %2 THC into your vault</b> in %3 transaction(s). It shows after the next block.")
-                      .arg(C_G300, fmtThc(moved / 1e8, 8)).arg(sent);
+    QString msg = tr("<b style='color:%1'>Moved %2 THC into your vault</b>: %3 old addresses, each to its own vault address, in %4 transaction(s). It shows after the next block.")
+                      .arg(C_G300, fmtThc(moved / 1e8, 8)).arg((int)vault_for.size()).arg(sent);
+    if (left > 0) msg += tr("<br>%1 old address(es) hold less than their own network fee and were left where they are.").arg(left);
     if (!err.isEmpty()) msg += tr("<br>Some coins did not move yet (%1). Wait one block and run it again to move the rest.").arg(err);
     status->setText(msg);
     showBackupPrompt(true);
