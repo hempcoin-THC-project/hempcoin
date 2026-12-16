@@ -1,0 +1,83 @@
+# Audit: the published wallet build gives the same chain and the same coins on Windows, macOS and Linux.
+# Each job downloads the release files, syncs the live Seedling testnet to a fixed block, and prints the
+# block hash, supply and the coin set fingerprint (muhash). The compare job fails if any of them differ.
+name: Audit cross platform consensus
+
+on:
+  workflow_dispatch:
+    inputs:
+      height: { description: 'Block to compare at', default: '10000' }
+      tag: { description: 'Release tag', default: 'seedling-build-17' }
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-cross-platform.yml']
+
+permissions:
+  contents: read
+
+env:
+  HEIGHT: ${{ inputs.height || '10000' }}
+  TAG: ${{ inputs.tag || 'seedling-build-17' }}
+
+jobs:
+  sync:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, asset: HempCoin-linux64.tar.gz, dir: HempCoin-linux64, exe: '' }
+          - { os: macos-15, asset: HempCoin-macos.tar.gz, dir: HempCoin-macos, exe: '' }
+          - { os: windows-2022, asset: HempCoin-win64.zip, dir: HempCoin-win64, exe: '.exe' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults: { run: { shell: bash } }
+    steps:
+      - name: Download the published build
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download "$TAG" -R "${{ github.repository }}" -p '${{ matrix.asset }}' -p SHA256SUMS.txt
+          grep '${{ matrix.asset }}' SHA256SUMS.txt > want.txt
+          if command -v sha256sum >/dev/null; then sha256sum -c want.txt; else shasum -a 256 -c want.txt; fi
+          case '${{ matrix.asset }}' in *.zip) unzip -q '${{ matrix.asset }}';; *) tar xzf '${{ matrix.asset }}';; esac
+      - name: Sync the testnet to the block
+        run: |
+          D="$RUNNER_TEMP/thc"; mkdir -p "$D"
+          N='${{ matrix.dir }}/hempcoind${{ matrix.exe }}'; C='${{ matrix.dir }}/hempcoin-cli${{ matrix.exe }}'
+          A="-testnet -datadir=$D -rpcuser=u -rpcpassword=p -rpcport=19555"
+          "$N" $A -stopatheight=$HEIGHT -printtoconsole=0 &
+          for i in $(seq 1 6000); do
+            h=$("$C" $A getblockcount 2>/dev/null || true)
+            [ -n "$h" ] && [ $((i % 30)) -eq 0 ] && echo "height $h"
+            if ! kill -0 $! 2>/dev/null; then break; fi
+            sleep 1
+          done
+          wait $! || true
+          # Restart offline and read the state at the stop block.
+          "$N" $A -connect=0 -listen=0 -printtoconsole=0 &
+          for i in $(seq 1 300); do "$C" $A getblockcount >/dev/null 2>&1 && break; sleep 1; done
+          tip=$("$C" $A getblockcount)
+          echo "tip $tip"
+          test "$tip" -eq "$HEIGHT"
+          {
+            echo "os=${{ matrix.os }}"
+            echo "height=$tip"
+            echo "blockhash=$("$C" $A getblockhash $HEIGHT)"
+            "$C" $A gettxoutsetinfo muhash | grep -E '"(muhash|txouts|total_amount)"'
+            "$C" $A getthcblockinfo $HEIGHT | grep -E '"(supply|kind)"'
+          } | tr -d ' ,"' | tee result-${{ matrix.os }}.txt
+          "$C" $A stop || true
+      - uses: actions/upload-artifact@v4
+        with: { name: 'result-${{ matrix.os }}', path: 'result-${{ matrix.os }}.txt' }
+
+  compare:
+    needs: sync
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: r, merge-multiple: true }
+      - name: All three must match
+        run: |
+          for f in r/*.txt; do echo "== $f"; cat "$f"; done
+          n=$(for f in r/*.txt; do grep -v '^os=' "$f" | sha256sum; done | sort -u | wc -l)
+          echo "distinct results: $n (files: $(ls r | wc -l))"
+          test "$(ls r | wc -l)" -eq 3 && test "$n" -eq 1 && echo "MATCH on Windows, macOS and Linux"

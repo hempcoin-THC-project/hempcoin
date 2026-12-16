@@ -78,16 +78,16 @@ def test_new_draw():
     a, = t.fresh(['A'])
     start(a, 0)                           # new draw from block 0
     try:
-        addr = t.base_chain(a, 600)
+        addr = t.base_chain(a, 2300)   # regtest coins wait 2,000 blocks; blocks pay 0.9 THC in this mode
         ks = kinds(a, 1, a.height())
         t.check('J2 new draw: proof of work seeds never pay a jackpot', all(k == 'normal' for k in ks.values()),
                 f'{sum(1 for k in ks.values() if k != "normal")} jackpots in {len(ks)} proof of work seeded blocks')
         # many vault coins so staking can run for a long stretch
         v = a.rpc('createquantumvault')
         for _ in range(250):
-            a.rpc('sendtoaddress', v['address'], 50, wallet='w')
+            a.rpc('sendtoaddress', v['address'], 1, wallet='w')
             if a.rpc('getmempoolinfo')['size'] >= 60: a.rpc('generatetoaddress', 1, addr, 10_000_000)
-        a.rpc('generatetoaddress', 505, addr, 10_000_000)
+        a.rpc("generatetoaddress", 2005, addr, 10_000_000)
         start_h = a.height()
         ok, n = t.stake_blocks(a, v['seed'], 230, timeout=2400)
         end_h = a.height()
