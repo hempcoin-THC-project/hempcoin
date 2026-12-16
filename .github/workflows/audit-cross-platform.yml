@@ -39,11 +39,17 @@ jobs:
           grep '${{ matrix.asset }}' SHA256SUMS.txt > want.txt
           if command -v sha256sum >/dev/null; then sha256sum -c want.txt; else shasum -a 256 -c want.txt; fi
           case '${{ matrix.asset }}' in *.zip) 7z x -y '${{ matrix.asset }}' >/dev/null;; *) tar xzf '${{ matrix.asset }}';; esac
+      - name: Libraries the Linux build needs (the release is not self contained, see audit finding)
+        if: runner.os == 'Linux'
+        run: |
+          ldd HempCoin-linux64/hempcoind | grep "not found" || true
+          sudo apt-get update -q && sudo apt-get install -y -q libevent-2.1-7t64 libevent-extra-2.1-7t64 libevent-pthreads-2.1-7t64
+          ldd HempCoin-linux64/hempcoind | grep "not found" || echo "all libraries found"
       - name: Sync the testnet to the block
         run: |
           D="$RUNNER_TEMP/thc"; mkdir -p "$D"
           N='${{ matrix.dir }}/hempcoind${{ matrix.exe }}'; C='${{ matrix.dir }}/hempcoin-cli${{ matrix.exe }}'
-          A="-testnet -datadir=$D -rpcuser=u -rpcpassword=p -rpcport=19555 -coinstatsindex=1"
+          A="-testnet -datadir=$D -rpcuser=u -rpcpassword=p -rpcport=19555"
           "$N" $A -stopatheight=$HEIGHT -printtoconsole=0 &
           for i in $(seq 1 6000); do
             h=$("$C" $A getblockcount 2>/dev/null || true)
@@ -58,13 +64,14 @@ jobs:
           tip=$("$C" $A getblockcount)
           echo "tip $tip"
           test "$tip" -ge "$HEIGHT"
-          # wait for the coin stats index to reach the block
-          for i in $(seq 1 600); do "$C" $A getindexinfo coinstatsindex | grep -q '"synced": true' && break; sleep 1; done
+          # The node stops a few blocks past the target; roll back to exactly the target (offline, nothing relays).
+          if [ "$tip" -gt "$HEIGHT" ]; then "$C" $A invalidateblock "$("$C" $A getblockhash $((HEIGHT + 1)))"; fi
+          test "$("$C" $A getblockcount)" -eq "$HEIGHT"
           {
             echo "os=${{ matrix.os }}"
             echo "height=$HEIGHT"
             echo "blockhash=$("$C" $A getblockhash $HEIGHT)"
-            "$C" $A gettxoutsetinfo muhash $HEIGHT | grep -E '"(muhash|txouts|total_amount)"'
+            "$C" $A gettxoutsetinfo muhash | grep -E '"(muhash|txouts|total_amount)"'
             "$C" $A getthcblockinfo $HEIGHT | grep -E '"(supply|kind)"'
           } | tr -d ' ,"' | tee result-${{ matrix.os }}.txt
           "$C" $A stop || true
