@@ -1,0 +1,67 @@
+# Audit: build the work branch for Linux and Windows with the new packaging (OpenSSL 3.5.10, Linux from depends)
+# without publishing anything.
+name: Audit packaging build
+
+on:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-packaging.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/next-build
+          submodules: recursive
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config bison python3 curl patch
+      # Every library comes from depends (as on Windows and macOS), so the download runs without installing
+      # libevent, Boost, OpenSSL and the rest first (audit finding A-2).
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: depends/x86_64-pc-linux-gnu
+          key: depends-linux-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      - name: Build dependencies
+        run: make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"
+      - name: Build HempCoin
+        run: |
+          cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ github.run_number }} -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+      - name: Check the node needs only standard system libraries
+        run: |
+          ldd build/bin/qtumd
+          if ldd build/bin/qtumd | grep -vE "linux-vdso|ld-linux|libc\.so|libm\.so|libpthread|libdl|librt" | grep -q "=>"; then echo "unexpected shared library"; exit 1; fi
+      - name: Node starts on a clean system
+        run: build/bin/qtumd -version
+  windows:
+    name: Windows x64 (cross compiled)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/next-build
+          submodules: recursive
+      - name: Install cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix nsis cmake pkg-config bison python3 curl zip
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: depends/x86_64-w64-mingw32
+          key: depends-win-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      - name: Build dependencies
+        run: make -C depends HOST=x86_64-w64-mingw32 NO_IPC=1 -j"$(nproc)"
+      - name: Build HempCoin
+        run: |
+          cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ github.run_number }}
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
