@@ -1,4 +1,4 @@
-# Audit: a node built from the work branch (with the coin stats index fix) syncs the live Seedling testnet with
+# Audit (rerun 2): a node built from the work branch (with the coin stats index fix) syncs the live Seedling testnet with
 # -coinstatsindex=1 and must not crash; the index's coin set fingerprint at block 10,000 must equal the one the
 # three released builds agreed on (b059e1a5...c73c).
 name: Audit coin stats index on the live testnet
