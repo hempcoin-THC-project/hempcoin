@@ -58,6 +58,16 @@ def test_fast_clock():
         a.rpc('stopvaultstaking')
         for _ in range(10):
             mock += 4; b.rpc('setmocktime', mock); a.rpc('setmocktime', mock + 10); time.sleep(1)
+        # A node never re-fetches blocks it refused as "too new" on its own; the next block on the network makes it
+        # ask again. So: the staker's clock is fixed and it makes one more block, as any other staker would.
+        a.rpc('startvaultstaking', [v['seed']])
+        h1 = a.height(); t1 = time.time()
+        while time.time() - t1 < 180 and a.height() < h1 + 1:
+            mock += 4; t.set_mock([a, b], mock); time.sleep(1)
+        a.rpc('stopvaultstaking')
+        t1 = time.time()
+        while time.time() - t1 < 60 and b.rpc('getbestblockhash') != a.rpc('getbestblockhash'):
+            t.set_mock([a, b], mock); time.sleep(1)
         t.check('F1 fast clock staker: an honest node ends on the same chain once time catches up',
                 b.rpc('getbestblockhash') == a.rpc('getbestblockhash'), f'A {a.height()} B {b.height()} time-too-new {b.log_count("time-too-new")}')
         t.check('F2 fast clock staker made blocks (they are not lost for good)', a.height() > h0, f'{a.height() - h0} blocks')
