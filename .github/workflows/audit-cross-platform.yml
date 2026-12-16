@@ -38,7 +38,7 @@ jobs:
           gh release download "$TAG" -R "${{ github.repository }}" -p '${{ matrix.asset }}' -p SHA256SUMS.txt
           grep '${{ matrix.asset }}' SHA256SUMS.txt > want.txt
           if command -v sha256sum >/dev/null; then sha256sum -c want.txt; else shasum -a 256 -c want.txt; fi
-          case '${{ matrix.asset }}' in *.zip) unzip -q '${{ matrix.asset }}';; *) tar xzf '${{ matrix.asset }}';; esac
+          case '${{ matrix.asset }}' in *.zip) 7z x -y '${{ matrix.asset }}' >/dev/null;; *) tar xzf '${{ matrix.asset }}';; esac
       - name: Sync the testnet to the block
         run: |
           D="$RUNNER_TEMP/thc"; mkdir -p "$D"
