@@ -147,6 +147,10 @@ enum : uint32_t {
 
     // Support sender address in contract output
     //
+    // HempCoin (audit I-4): a vault program (witness version 2 to 5, 32 bytes) wrapped in P2SH is refused instead
+    // of falling through to "unknown witness version", which anyone could spend.
+    SCRIPT_VERIFY_THC_NO_P2SH_VAULT = (1U << 21),
+
     SCRIPT_OUTPUT_SENDER = (1U << 29),
 
     // Performs the compiled byte code

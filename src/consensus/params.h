@@ -235,6 +235,8 @@ struct Params {
      *  was made by proof of work, and at most nThcMegaCap megas per nThcMegaCapPeriod blocks and nThcWildCap
      *  wildcards per nThcWildCapPeriod blocks and nThcLuckyCap lucky blocks per nThcLuckyCapPeriod (later hits pay the base reward; the caps sit well above fair odds and only bound the worst case). Before it, the old block hash seed. */
     int nThcJackpotV2Height{0};
+    //! Height from which a vault coin may fund a contract call; its EVM sender is the first 20 bytes of the vault program (audit M-3).
+    int nThcVaultSenderHeight{0};
     int nThcMegaCap{3};
     int nThcMegaCapPeriod{27000};
     int nThcWildCap{3};

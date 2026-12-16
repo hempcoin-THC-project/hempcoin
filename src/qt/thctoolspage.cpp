@@ -2935,7 +2935,9 @@ void ThcToolsPage::scamShield()
     d->setMinimumWidth(760);
     v->addWidget(wrapLabel(tr("Every send is checked before you confirm it. You get a warning for an address that looks like one you "
                               "used before but isn't (the most common trick), a first payment to someone new, and a send of more than half "
-                              "your balance. Above your daily limit the Send button waits 10 seconds so you can think twice.")));
+                              "your balance. Above your daily limit the Send button waits 10 seconds so you can think twice. "
+                              "The shield guards the Send screen of this wallet. It is a safety prompt, not a lock: commands typed in the "
+                              "console, and anyone with your password or 24 words, can still send.")));
     auto* limRow = new QHBoxLayout;
     auto* lim = new QLineEdit;
     lim->setPlaceholderText(tr("Daily limit in THC (0 = off)"));

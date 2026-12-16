@@ -247,6 +247,12 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         const int spent_at = ThcCanarySpentHeight();
         if (spent_at >= 0 && nSpendHeight > spent_at) sunset_active = true;
     }
+    // THC (audit M-2): OP_SENDER proves a contract identity with an elliptic curve signature. Once the freeze is on,
+    // such signatures can no longer be trusted, so no transaction may carry one.
+    if (sunset_active && tx.HasOpSender()) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-sender-after-freeze",
+            strprintf("%s: old style signatures have ended, OP_SENDER can no longer be used", __func__));
+    }
     bool spends_migrated_coin = false;
     bool spends_canary = false;
     bool spends_canary_bounty = false;

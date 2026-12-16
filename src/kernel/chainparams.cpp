@@ -326,6 +326,7 @@ public:
         consensus.nThcSnapshotTotal = 6020000000000000; // 60,200,000 practice THC
         consensus.nThcRescueHeight = 20000; // turned on later on the running testnet so it does not split
         consensus.nThcJackpotV2Height = 20000; // new jackpot draw and caps, same switch height so the testnet does not split
+        consensus.nThcVaultSenderHeight = 20000; // vault coins get their own contract identity from the same switch
     }
 };
 /**

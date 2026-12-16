@@ -2222,6 +2222,10 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
             }
             return set_success(serror);
         }
+    } else if (is_p2sh && (flags & SCRIPT_VERIFY_THC_NO_P2SH_VAULT) &&
+               (CScript::IsPayToQuantumVault(witversion, program) || CScript::IsPayToScriptVault(witversion, program) ||
+                CScript::IsPayToColdStakeVault(witversion, program) || CScript::IsPayToHashVault(witversion, program))) {
+        return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
     } else if (!is_p2sh && CScript::IsPayToQuantumVault(witversion, program)) {
         // THC quantum vault. Witness: <ML-DSA-44 signature> <ML-DSA-44 public key>.
         // Always enforced from genesis, so there is no flag and no anyone can spend window.

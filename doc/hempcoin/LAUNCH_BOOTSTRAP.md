@@ -1,0 +1,34 @@
+# Mainnet launch: how the bootstrap blocks are made fairly
+
+Blocks 1 to 229 carry the snapshot of the old chain. Blocks 230 to 729 are bootstrap blocks: proof of work at the
+easiest target, with no reward, so that claims of old coins can confirm before staking starts at block 730. A coin
+can stake 500 blocks after it confirms, so the claims in the earliest bootstrap blocks are the first that can stake.
+
+The independent review (finding L-5) pointed out that whoever makes the bootstrap blocks could choose whose claims go
+in first, and could re-mine the last bootstrap block to pick the first stake modifier. HempCoin removes that
+advantage with this procedure.
+
+## Before launch
+1. Publish the launch date and time at least 14 days ahead on hempcoin.org and in the release notes.
+2. Publish the wallet build that will be used, with its SHA256 checksums.
+3. Publish which machines will make the bootstrap blocks (the public seed nodes) and that they run the published build
+   with no changes.
+4. Open claiming 24 hours before block 230 so claims wait in every node's memory pool, not with one block maker.
+
+## During the bootstrap
+1. Bootstrap blocks are made by the public seed nodes at a fixed pace of one block every 32 seconds, never faster.
+2. Every block includes every valid claim in the memory pool, in fee rate order, up to the block size. No claim is
+   held back or reordered by hand.
+3. The block maker's own claims, if any, wait for the same treatment as everyone else's.
+4. Anyone can watch the memory pool and the blocks on the explorer and check that rule 2 was kept.
+
+## After the bootstrap
+1. Publish, for blocks 230 to 729, each block's claims, the claims that were in the memory pool when it was made,
+   and the time it was made. Any claim seen but left out is explained.
+2. The first stake modifier comes from block 729. The jackpot draw cannot use a seed from a proof of work block, or
+   from the 10 blocks after one, so the bootstrap can not set up a jackpot (audit fix for L-1).
+
+## What the code already guarantees
+* Bootstrap blocks pay no reward (the 300M cap proof covers them).
+* Jackpots can not be seeded from the bootstrap or from rescue blocks.
+* The snapshot itself is fixed in the code and can be checked with tools/verify-genesis.

@@ -2,6 +2,7 @@
 #define QTUMTRANSACTION_H
 
 #include <libethereum/Transaction.h>
+#include <script/script.h>
 
 struct VersionVM{
     //this should be portable, see https://stackoverflow.com/questions/31726191/is-there-a-portable-alternative-to-c-bitfields
@@ -72,6 +73,9 @@ public:
     void setRefundSender(const dev::Address _refundSender) { refundSender = _refundSender; hasRefundSender = true;}
 
     dev::Address getRefundSender() const { return hasRefundSender ? refundSender : sender();}
+    //! HempCoin (audit M-3): when a vault coin paid for the call, unused gas goes back into that vault.
+    void setRefundScript(const CScript& script) { refundScript = script; }
+    const CScript& getRefundScript() const { return refundScript; }
 
 private:
 
@@ -79,5 +83,6 @@ private:
     VersionVM version;
     dev::Address refundSender;
     bool hasRefundSender;
+    CScript refundScript;
 };
 #endif

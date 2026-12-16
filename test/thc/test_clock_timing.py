@@ -27,6 +27,10 @@ now = int(time.time()); a.start(mock=now); b.start(mock=now)
 try:
     addr = t.base_chain(a, 2100)
     v = t.fund_vault(a, addr)
+    for _ in range(3):                      # this scenario stakes over 20 blocks; a winning coin rests 2,000 blocks on regtest
+        a.rpc('sendtoaddress', v['address'], 5000, wallet='w')
+        for _ in range(7): a.rpc('sendtoaddress', v['address'], 5000, wallet='w')
+    a.rpc('generatetoaddress', 1, addr, 10_000_000)
     a.rpc('generatetoaddress', 2005, addr, 10_000_000)       # maturity is 2000 on regtest with 32 second timing
     t.set_mock([a, b], a.tip_time() + 10); b.connect(a)
     t.walk([a, b], lambda: b.height() == a.height(), timeout=300)
@@ -37,8 +41,14 @@ try:
             mock = max(mock + 4, a.tip_time() + 4)
             a.rpc('setmocktime', mock); b.rpc('setmocktime', mock - slow); time.sleep(0.5)
         time.sleep(4)
-        t.check(f'S5 real timing, node clock {slow} s slow: keeps up', b.height() == a.height(),
-                f'A {a.height()} B {b.height()} time-too-new {b.log_count("time-too-new")}')
+        # Design: a staked block may be at most 3 seconds ahead of a node's clock. Up to that, a slow node keeps up;
+        # beyond it, it refuses new blocks until its clock is right (run nodes with NTP time sync).
+        if slow <= 3:
+            t.check(f'S5 real timing, node clock {slow} s slow: keeps up', b.height() == a.height(),
+                    f'A {a.height()} B {b.height()} time-too-new {b.log_count("time-too-new")}')
+        else:
+            t.check(f'S5 real timing, node clock {slow} s slow: refuses blocks more than 3 s ahead (by design)', b.height() < a.height() and b.log_count('time-too-new') > 0,
+                    f'A {a.height()} B {b.height()} time-too-new {b.log_count("time-too-new")}')
         if b.height() != a.height():
             # clock fixed, one more block arrives: does it catch up then
             start_a = a.height(); t0 = time.time()

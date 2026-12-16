@@ -973,7 +973,7 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     }
     if(tx.HasCreateOrCall()){
 
-        if(!CheckSenderScript(m_view, tx)){
+        if(!CheckSenderScript(m_view, tx, m_active_chainstate.m_chain.Height() + 1)){
             return state.Invalid(TxValidationResult::TX_INVALID_SENDER_SCRIPT, "bad-txns-invalid-sender-script");
         }
 
@@ -2166,7 +2166,15 @@ ThcBlockKind GetThcBlockKind(const CBlockIndex* pindexPrev, const Consensus::Par
         return ThcKindFromSeed(hw.GetSHA256(), p);
     }
 
-    // New draw. A proof of work (rescue) block can be re-mined at will, so it never seeds a jackpot.
+    // New draw. A proof of work (rescue) block can be re-mined at will, so it never seeds a jackpot, and since every
+    // later stake modifier is chained from it, neither do the next blocks after one (audit L-1): no jackpot when a
+    // rescue block is among the 10 blocks ending at the seed block.
+    {
+        const CBlockIndex* w = pseed;
+        for (int i = 0; i < 10 && w != nullptr && w->nHeight > p.nLastPOWBlock; ++i, w = w->pprev) {
+            if (!w->IsProofOfStake()) return ThcBlockKind::NORMAL;
+        }
+    }
     if (!pseed->IsProofOfStake()) return ThcBlockKind::NORMAL;
     // The stake modifier depends only on which coin staked that block (chosen 500+ blocks earlier) and the
     // modifier before it. Re-signing or reshuffling the block cannot change it.
@@ -2229,7 +2237,10 @@ void SetThcMinted(CBlockIndex* pindex, const Consensus::Params& consensusParams)
     if (pindex->pprev == nullptr) { pindex->nThcMinted = 0; pindex->nThcMegaCount = 0; pindex->nThcWildCount = 0; pindex->nThcLuckyCount = 0; return; }
     {
         // Jackpot cap counters for this block's period (the parent's counters must already be set).
-        const ThcBlockKind kind = GetThcBlockKind(pindex->pprev, consensusParams);
+        ThcBlockKind kind = GetThcBlockKind(pindex->pprev, consensusParams);
+        // A rescue block pays no reward, so from the v2 draw on it does not use up a jackpot slot either (audit L-1).
+        if (pindex->nHeight >= consensusParams.nThcJackpotV2Height && !pindex->IsProofOfStake() && pindex->nHeight > consensusParams.nLastPOWBlock)
+            kind = ThcBlockKind::NORMAL;
         const int h = pindex->nHeight;
         const bool mega_new = consensusParams.nThcMegaCapPeriod <= 0 || h % consensusParams.nThcMegaCapPeriod == 0;
         const bool wild_new = consensusParams.nThcWildCapPeriod <= 0 || h % consensusParams.nThcWildCapPeriod == 0;
@@ -2825,6 +2836,11 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags |= SCRIPT_OUTPUT_SENDER;
     }
 
+    // HempCoin (audit I-4): no anyone can spend P2SH wrapped vault programs, from the same switch as the v2 rules.
+    if ((consensusparams.fThcRules || consensusparams.fThcJackpotTest) && block_index.nHeight >= consensusparams.nThcJackpotV2Height) {
+        flags |= SCRIPT_VERIFY_THC_NO_P2SH_VAULT;
+    }
+
     return flags;
 }
 
@@ -2947,10 +2963,13 @@ bool CheckOpSender(const CTransaction& tx, const CChainParams& chainparams, int 
     return true;
 }
 
-bool CheckSenderScript(const CCoinsViewCache& view, const CTransaction& tx){
+bool CheckSenderScript(const CCoinsViewCache& view, const CTransaction& tx, int nHeight){
     // Check for the sender that pays the coins
     CScript script = view.AccessCoin(tx.vin[0].prevout).out.scriptPubKey;
-    if(!script.IsPayToPubkeyHash() && !script.IsPayToPubkey()){
+    // THC (audit M-3): after the vault sender switch a quantum vault coin may pay for a contract call, so contracts
+    // stay usable once old style coins are frozen.
+    const bool vault_sender = script.IsThcVault() && nHeight >= 0 && nHeight >= ::Params().GetConsensus().nThcVaultSenderHeight;
+    if(!script.IsPayToPubkeyHash() && !script.IsPayToPubkey() && !vault_sender){
         return false;
     }
 
@@ -3178,7 +3197,7 @@ bool CheckReward(const CBlock& block, BlockValidationState& state, int nHeight, 
     return true;
 }
 
-valtype GetSenderAddress(const CTransaction& tx, const CCoinsViewCache* coinsView, const std::vector<CTransactionRef>* blockTxs, Chainstate& chainstate, const CTxMemPool* mempool, int nOut = -1){
+valtype GetSenderAddress(const CTransaction& tx, const CCoinsViewCache* coinsView, const std::vector<CTransactionRef>* blockTxs, Chainstate& chainstate, const CTxMemPool* mempool, int nOut = -1, CScript* script_out = nullptr){
     CScript script;
     bool scriptFilled=false; //can't use script.empty() because an empty script is technically valid
 
@@ -3216,6 +3235,15 @@ valtype GetSenderAddress(const CTransaction& tx, const CCoinsViewCache* coinsVie
             LogPrintf("Error fetching transaction details of tx %s. This will probably cause more errors", tx.vin[0].prevout.hash.ToString());
             return valtype();
         }
+    }
+
+    if (script_out) *script_out = script;
+    // THC (audit M-3): a vault coin's contract identity is the first 20 bytes of its vault program, so each vault user
+    // has their own msg.sender instead of all sharing the zero address.
+    if (script.IsThcVault() && chainstate.m_chain.Height() + 1 >= ::Params().GetConsensus().nThcVaultSenderHeight) {
+        int version{0};
+        std::vector<unsigned char> program;
+        if (script.IsWitnessProgram(version, program) && program.size() >= 20) return valtype(program.begin(), program.begin() + 20);
     }
 
 	CTxDestination addressBit;
@@ -3395,7 +3423,9 @@ bool ByteCodeExec::processingResults(ByteCodeExecResult& resultBCE){
         	}
         	if(amount > 0){
         		// Refund the rest of the amount to the sender that provide the coins for the contract
-				CScript script(CScript() << OP_DUP << OP_HASH160 << txs[i].getRefundSender().asBytes() << OP_EQUALVERIFY << OP_CHECKSIG);
+				CScript script = txs[i].getRefundScript().empty()
+				    ? CScript(CScript() << OP_DUP << OP_HASH160 << txs[i].getRefundSender().asBytes() << OP_EQUALVERIFY << OP_CHECKSIG)
+				    : txs[i].getRefundScript();
 				resultBCE.refundOutputs.push_back(CTxOut(amount, script));
 				resultBCE.refundSender += amount;
         	}
@@ -3448,7 +3478,13 @@ dev::Address ByteCodeExec::EthAddrFromScript(const CScript& script){
 
 bool QtumTxConverter::extractionQtumTransactions(ExtractQtumTX& qtumtx){
     // Get the address of the sender that pay the coins for the contract transactions
-    refundSender = dev::Address(GetSenderAddress(txBit, view, blockTransactions, chainstate, mempool));
+    CScript first;
+    refundSender = dev::Address(GetSenderAddress(txBit, view, blockTransactions, chainstate, mempool, -1, &first));
+    // HempCoin (audit M-3): a vault funded call gets its unused gas back in the same vault, not in a P2PKH of the
+    // vault's contract address that nobody holds a key for. The paying coin is found the same way as the sender,
+    // so the block maker and every validator build the same refund.
+    refundScript.clear();
+    if (first.IsThcVault() && chainstate.m_chain.Height() + 1 >= ::Params().GetConsensus().nThcVaultSenderHeight) refundScript = first;
 
     // Extract contract transactions
     std::vector<QtumTransaction> resultTX;
@@ -3554,6 +3590,7 @@ QtumTransaction QtumTxConverter::createEthTX(const EthTransactionParams& etp, ui
     txEth.setNVout(nOut);
     txEth.setVersion(etp.version);
     txEth.setRefundSender(refundSender);
+    if (!refundScript.empty()) txEth.setRefundScript(refundScript);
 
     return txEth;
 }
@@ -4013,7 +4050,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         }
         if(tx.HasCreateOrCall() && !hasOpSpend){
 
-            if(!CheckSenderScript(view, tx)){
+            if(!CheckSenderScript(view, tx, pindex->nHeight)){
                 state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-txns-invalid-sender-script");
                 break;
             }

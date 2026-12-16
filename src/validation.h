@@ -566,7 +566,7 @@ std::vector<ResultExecute> CallContract(const dev::Address& addrContract, std::v
 
 bool CheckOpSender(const CTransaction& tx, const CChainParams& chainparams, int nHeight);
 
-bool CheckSenderScript(const CCoinsViewCache& view, const CTransaction& tx);
+bool CheckSenderScript(const CCoinsViewCache& view, const CTransaction& tx, int nHeight = -1);
 
 bool CheckMinGasPrice(std::vector<EthTransactionParams>& etps, const uint64_t& minGasPrice);
 
@@ -622,6 +622,7 @@ private:
     const std::vector<CTransactionRef> *blockTransactions;
     bool sender;
     dev::Address refundSender;
+    CScript refundScript;   //!< set when a vault coin pays for the call (audit M-3)
     unsigned int nFlags;
     Chainstate& chainstate;
     const CTxMemPool* mempool;

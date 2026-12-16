@@ -79,7 +79,9 @@ uint256 BlockWitnessMerkleRoot(const CBlock& block, bool* mutated, bool* pfProof
     std::vector<uint256> leaves;
     leaves.resize(block.vtx.size());
     leaves[0].SetNull(); // The witness hash of the coinbase is 0.
-    if(fProofOfStake)
+    // Audit fix: a block whose header names a stake coin but that carries only a coinbase must not write leaves[1]
+    // (heap overflow reachable from any peer through IsBlockMutated before the block is validated).
+    if(fProofOfStake && block.vtx.size() > 1)
     {
         // The witness hash of a coinstake without witness data is 0. THC vault staking puts the
         // ML-DSA signature in the coinstake witness, so then it is committed like any other witness.
