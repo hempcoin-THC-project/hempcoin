@@ -1,5 +1,5 @@
 # Audit: build the work branch for Linux and Windows with the new packaging (OpenSSL 3.5.10, Linux from depends)
-# without publishing anything. (rerun 2: OpenSSL no-winstore)
+# without publishing anything. (rerun 3: OpenSSL no-winstore no-capieng)
 name: Audit packaging build
 
 on:
