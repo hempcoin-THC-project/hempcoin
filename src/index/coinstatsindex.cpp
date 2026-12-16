@@ -132,7 +132,20 @@ CoinStatsIndex::CoinStatsIndex(std::unique_ptr<interfaces::Chain> chain, size_t 
 
 bool CoinStatsIndex::CustomAppend(const interfaces::BlockInfo& block)
 {
-    const CAmount block_subsidy{GetBlockSubsidy(block.height, Params().GetConsensus())};
+    CAmount block_subsidy{GetBlockSubsidy(block.height, Params().GetConsensus())};
+    // HempCoin: use what this block really created. The height only subsidy knows nothing of the migrated
+    // snapshot balances (blocks 1 to nThcSnapshotLastBlock), jackpots, the 300M clamp or rescue blocks, and a
+    // block paying more than it made the index's unclaimed reward negative and tripped the assert below.
+    {
+        const Consensus::Params& cp{Params().GetConsensus()};
+        if ((cp.fThcRules || cp.fThcJackpotTest) && block.height > 0) {
+            const CBlockIndex* pindex{WITH_LOCK(::cs_main, return m_chainstate->m_blockman.LookupBlockIndex(block.hash))};
+            if (pindex && pindex->pprev) block_subsidy = pindex->nThcMinted - pindex->pprev->nThcMinted;
+            if (cp.fThcRules && block.height <= cp.nThcSnapshotLastBlock && block.data && !block.data->vtx.empty()) {
+                block_subsidy = block.data->vtx[0]->GetValueOut(); // migrated balances, counted in the snapshot total
+            }
+        }
+    }
     m_total_subsidy += block_subsidy;
 
     // Ignore genesis block

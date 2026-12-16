@@ -93,12 +93,15 @@ def main():
         addr = t.base_chain(a, 600)
         bal = a.rpc('getbalance', wallet='w')
         t.log('spendable after 600 blocks', bal)
-        while a.rpc('getbalance', wallet='w') < 13000 and a.height() < 1000:
+        # Random jackpots under the old draw make the balance vary per run; never fund past the point where staking
+        # would start after the switch (start must stay below SWITCH - 20).
+        while a.rpc('getbalance', wallet='w') < 13000 and a.height() < SWITCH - 20 - 505 - 20 - 50:
             a.rpc('generatetoaddress', 50, addr, 10_000_000)
         t.log('spendable now', a.rpc('getbalance', wallet='w'), 'height', a.height())
         v = a.rpc('createquantumvault')
+        each = min(50, int(a.rpc('getbalance', wallet='w') / 260))
         for i in range(250):
-            a.rpc('sendtoaddress', v['address'], 50, wallet='w')
+            a.rpc('sendtoaddress', v['address'], each, wallet='w')
             if i % 20 == 19: a.rpc('generatetoaddress', 1, addr, 10_000_000)
         a.rpc('generatetoaddress', 505, addr, 10_000_000)
         start_h = a.height()
