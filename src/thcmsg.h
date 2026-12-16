@@ -150,10 +150,12 @@ private:
         size_t size;
         std::optional<Tag> tag;
         std::optional<uint256> key_program;
+        double score{0};   //!< proof of work per byte per day of lifetime; lowest is evicted first when full
     };
     mutable Mutex m_mutex;
     std::map<uint256, Entry> m_entries GUARDED_BY(m_mutex);
     std::multimap<int64_t, uint256> m_by_expiry GUARDED_BY(m_mutex);
+    std::multimap<double, uint256> m_by_score GUARDED_BY(m_mutex);
     std::map<Tag, std::set<uint256>> m_by_tag GUARDED_BY(m_mutex);
     std::map<uint256, uint256> m_keys GUARDED_BY(m_mutex);   //!< program -> envelope hash
     size_t m_bytes GUARDED_BY(m_mutex){0};

@@ -5,6 +5,7 @@
 #include <thcmsg.h>
 
 #include <arith_uint256.h>
+#include <cmath>
 #include <chainparams.h>
 #include <crypto/chacha20poly1305.h>
 #include <crypto/common.h>
@@ -322,6 +323,9 @@ void Pool::RemoveLocked(const uint256& hash)
     for (auto e = range.first; e != range.second; ++e) {
         if (e->second == hash) { m_by_expiry.erase(e); break; }
     }
+    for (auto [b, e] = m_by_score.equal_range(it->second.score); b != e; ++b) {
+        if (b->second == hash) { m_by_score.erase(b); break; }
+    }
     m_bytes -= it->second.size;
     m_entries.erase(it);
 }
@@ -356,11 +360,6 @@ AcceptResult Pool::Accept(const Envelope& env, int64_t now, std::string& reason)
             reason = "not enough proof of work";
             return AcceptResult::INVALID;
         }
-        if (m_bytes + size > MAX_POOL_BYTES) { reason = "pool full"; return AcceptResult::REJECTED; }
-        if (entry.tag) {
-            auto t = m_by_tag.find(*entry.tag);
-            if (t != m_by_tag.end() && t->second.size() >= MAX_PER_RECIPIENT) { reason = "recipient inbox full"; return AcceptResult::REJECTED; }
-        }
     }
     if (env.kind == KEY_ANNOUNCE) {
         // Signature check outside the lock: it is the expensive part.
@@ -369,9 +368,42 @@ AcceptResult Pool::Accept(const Envelope& env, int64_t now, std::string& reason)
         if (ka->created > now + CLOCK_SLACK) { reason = "key from the future"; return AcceptResult::REJECTED; }
         entry.key_program = ka->Program();
     }
+    // Score: work actually done per byte per day of lifetime. When the pool or one inbox is full, entries that
+    // scored lower are evicted to make room; an envelope that can not beat them is refused. A flood therefore has
+    // to keep outbidding real senders instead of filling the pool once and blocking it until expiry.
+    {
+        const arith_uint256 achieved = (~arith_uint256(0)) / (UintToArith256(hash) + 1);
+        const double days = std::max<double>(1.0, std::ceil(static_cast<double>(env.expiry - now) / 86400.0));
+        entry.score = achieved.getdouble() / (static_cast<double>(size) + 500.0) / days;
+    }
     {
         LOCK(m_mutex);
         if (m_entries.count(hash)) return AcceptResult::DUPLICATE;
+        if (m_bytes + size > MAX_POOL_BYTES) {
+            std::vector<uint256> victims;
+            size_t freed{0};
+            for (auto it = m_by_score.begin(); it != m_by_score.end() && m_bytes - freed + size > MAX_POOL_BYTES; ++it) {
+                if (it->first >= entry.score) break;
+                victims.push_back(it->second);
+                freed += m_entries.at(it->second).size;
+            }
+            if (m_bytes - freed + size > MAX_POOL_BYTES) { reason = "pool full"; return AcceptResult::REJECTED; }
+            for (const auto& v : victims) RemoveLocked(v);
+        }
+        if (entry.tag) {
+            auto t = m_by_tag.find(*entry.tag);
+            if (t != m_by_tag.end() && t->second.size() >= MAX_PER_RECIPIENT) {
+                const uint256* lowest{nullptr};
+                double lowest_score{0};
+                for (const auto& h : t->second) {
+                    const double sc = m_entries.at(h).score;
+                    if (!lowest || sc < lowest_score) { lowest = &h; lowest_score = sc; }
+                }
+                if (!lowest || lowest_score >= entry.score) { reason = "recipient inbox full"; return AcceptResult::REJECTED; }
+                const uint256 victim = *lowest;
+                RemoveLocked(victim);
+            }
+        }
         if (entry.key_program) {
             auto k = m_keys.find(*entry.key_program);
             if (k != m_keys.end()) {
@@ -383,6 +415,7 @@ AcceptResult Pool::Accept(const Envelope& env, int64_t now, std::string& reason)
         }
         if (entry.tag) m_by_tag[*entry.tag].insert(hash);
         m_by_expiry.emplace(env.expiry, hash);
+        m_by_score.emplace(entry.score, hash);
         m_bytes += size;
         m_entries.emplace(hash, std::move(entry));
         relay = m_relay;
