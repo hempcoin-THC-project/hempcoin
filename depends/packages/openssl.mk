@@ -28,6 +28,7 @@ $(package)_config_opts+=no-apps
 $(package)_config_opts+=no-docs
 $(package)_config_opts+=no-module
 $(package)_config_opts+=no-legacy
+$(package)_config_opts+=no-winstore
 $(package)_config_opts+=no-weak-ssl-ciphers
 $(package)_config_opts+=no-whirlpool
 $(package)_config_opts+=no-zlib
