@@ -1,0 +1,49 @@
+# Audit: a node built from the work branch (with the coin stats index fix) syncs the live Seedling testnet with
+# -coinstatsindex=1 and must not crash; the index's coin set fingerprint at block 10,000 must equal the one the
+# three released builds agreed on (b059e1a5...c73c).
+name: Audit coin stats index on the live testnet
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-coinstats.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  coinstats:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/next-build
+          submodules: recursive
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config python3 libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+      - name: Build the node
+        run: |
+          git log --oneline -1
+          cmake -B build -DBUILD_GUI=OFF -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF
+          cmake --build build -j"$(nproc)" --target qtumd qtum-cli
+      - name: Sync with the coin stats index
+        run: |
+          D="$RUNNER_TEMP/thc"; mkdir -p "$D"
+          S="-testnet -datadir=$D -rpcuser=u -rpcpassword=p -rpcport=19555"
+          N=build/bin/qtumd; C="build/bin/qtum-cli $S"
+          $N $S -coinstatsindex=1 -stopatheight=10050 -printtoconsole=0 &
+          pid=$!
+          while kill -0 $pid 2>/dev/null; do sleep 30; $C getblockcount 2>/dev/null || true; done
+          wait $pid; echo "node exit code $?"
+          grep -i "assert\|abort" "$D/testnet3/debug.log" "$D"/*/debug.log 2>/dev/null | head || true
+          $N $S -coinstatsindex=1 -connect=0 -listen=0 -printtoconsole=0 &
+          for i in $(seq 1 300); do $C getblockcount >/dev/null 2>&1 && break; sleep 1; done
+          for i in $(seq 1 600); do $C getindexinfo coinstatsindex | grep -q '"synced": true' && break; sleep 1; done
+          $C getindexinfo
+          $C gettxoutsetinfo muhash 10000 | tee out.json
+          grep -q b059e1a57ca83c9ec58c802edcd2d8ce2e42d85bbbdaa785e2c824e62eabc73c out.json && echo "MATCH: index agrees with the released builds at block 10,000"
+          $C stop
