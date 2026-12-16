@@ -5911,7 +5911,11 @@ static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& st
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
 
     // Check proof of stake matches claimed amount
-    if (fCheckPOS && !chainstate.m_chainman.IsInitialBlockDownload() && !ThcTipIsStale(chainstate) && block.IsProofOfStake() && !ThcHeaderBeyondStakeReach(block, consensusParams, chainstate) && !CheckHeaderPoS(block, consensusParams, chainstate))
+    // THC (audit M-4): the kernel check may only be put off when the staked coin is unknown to us (made after our
+    // tip). If the coin is in our coin set we can and do check the header, even during sync or with an old tip,
+    // so a staked header that names a coin we know costs real stake to fake.
+    const bool defer_pos = chainstate.m_chainman.IsInitialBlockDownload() || ThcTipIsStale(chainstate) || ThcHeaderBeyondStakeReach(block, consensusParams, chainstate);
+    if (fCheckPOS && block.IsProofOfStake() && (!defer_pos || chainstate.CoinsTip().HaveCoin(block.prevoutStake)) && !CheckHeaderPoS(block, consensusParams, chainstate))
         // May occur if behind on block chain sync
        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-cb-header", "proof of stake failed");
 
@@ -6487,6 +6491,20 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
         if (block.IsProofOfWork() && nHeight > GetConsensus().nLastPOWBlock) {
             if (!IsThcRescueBlock(block, pindexPrev, GetConsensus()))
                 return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "reject-pow", strprintf("reject proof-of-work at height %d", nHeight));
+            // THC (audit M-1): a rescue header is cheap (easy proof of work), so do not store ones that can only be
+            // spam. A real stall rescues the tip, so refuse rescue headers hanging off a block more than 6 blocks
+            // deep in our active chain, and keep at most 3 rescue headers per parent.
+            {
+                static std::map<uint256, int> rescue_children GUARDED_BY(::cs_main);
+                const CChain& active = ActiveChain();
+                if (active.Contains(pindexPrev) && pindexPrev->nHeight + 6 < active.Height())
+                    return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "rescue-too-deep", "rescue block on a parent more than 6 blocks deep");
+                int& kids = rescue_children[pindexPrev->GetBlockHash()];
+                if (kids >= 3)
+                    return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "rescue-too-many-siblings", "more than 3 rescue blocks on one parent");
+                ++kids;
+                if (rescue_children.size() > 10000) rescue_children.clear();
+            }
             // A rescue block gets the same tight future limit as a staked block, never the 2 hour proof of work limit.
             const int64_t now = TicksSinceEpoch<std::chrono::seconds>(NodeClock::now());
             if ((int64_t)block.GetBlockTime() > FutureDrift(now, nHeight, GetConsensus()))
