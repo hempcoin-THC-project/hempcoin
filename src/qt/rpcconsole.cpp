@@ -82,7 +82,20 @@ const QStringList historyFilter = QStringList()
     << "signrawsendertransactionwithkey"
     << "walletpassphrase"
     << "walletpassphrasechange"
-    << "encryptwallet";
+    << "encryptwallet"
+    // HempCoin commands that take or return vault seeds, phrases or old keys
+    << "createquantumvault"
+    << "createhashvault"
+    << "getvaultphrase"
+    << "restorevaultphrase"
+    << "getvaultstakingseeds"
+    << "startvaultstaking"
+    << "signquantumtransaction"
+    << "signscriptvault"
+    << "sweepquantumvault"
+    << "sweephashvault"
+    << "importoldkey"
+    << "importoldkeys";
 
 }
 

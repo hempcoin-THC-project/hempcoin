@@ -334,7 +334,7 @@ AcceptResult Pool::Accept(const Envelope& env, int64_t now, std::string& reason)
     if (env.kind != MESSAGE && env.kind != KEY_ANNOUNCE) { reason = "unknown kind"; return AcceptResult::INVALID; }
     if (env.expiry <= now) { reason = "expired"; return AcceptResult::REJECTED; }
     const int64_t max_ttl = env.kind == MESSAGE ? MAX_MESSAGE_TTL : MAX_KEY_TTL;
-    if (env.expiry > now + max_ttl + CLOCK_SLACK) { reason = "expiry too far ahead"; return AcceptResult::INVALID; }
+    if (env.expiry > now + max_ttl + CLOCK_SLACK) { reason = "expiry too far ahead"; return AcceptResult::REJECTED; } // time failures: a slow clock is not the relaying peer's fault
 
     const uint256 hash = env.GetHash();
     Entry entry{env, size, std::nullopt, std::nullopt};
@@ -366,7 +366,7 @@ AcceptResult Pool::Accept(const Envelope& env, int64_t now, std::string& reason)
         // Signature check outside the lock: it is the expensive part.
         ka = ParseKeyEnvelope(env);
         if (!ka) { reason = "bad key announcement"; return AcceptResult::INVALID; }
-        if (ka->created > now + CLOCK_SLACK) { reason = "key from the future"; return AcceptResult::INVALID; }
+        if (ka->created > now + CLOCK_SLACK) { reason = "key from the future"; return AcceptResult::REJECTED; }
         entry.key_program = ka->Program();
     }
     {

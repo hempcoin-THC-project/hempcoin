@@ -600,4 +600,5 @@ endif()
 # THC: the release build number (seedling-build-N) goes into the user agent, like /HempCoin:30.3.0(b15)/.
 if(DEFINED HEMPCOIN_BUILD)
   set_property(SOURCE init.cpp APPEND PROPERTY COMPILE_DEFINITIONS HEMPCOIN_BUILD=${HEMPCOIN_BUILD})
+  set_property(SOURCE clientversion.cpp APPEND PROPERTY COMPILE_DEFINITIONS HEMPCOIN_BUILD=${HEMPCOIN_BUILD})
 endif()

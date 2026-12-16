@@ -20,7 +20,7 @@ using util::Join;
  * for both bitcoind and bitcoin-qt, to make it harder for attackers to
  * target servers or GUI users specifically.
  */
-const std::string UA_NAME("Satoshi");
+const std::string UA_NAME("HempCoin");
 
 
 #include <bitcoin-build-info.h>
@@ -53,9 +53,19 @@ static std::string FormatVersion(int nVersion)
     return strprintf("%d.%d.%d", nVersion / 10000, (nVersion / 100) % 100, nVersion % 100);
 }
 
+#define THC_STR2(x) #x
+#define THC_STR(x) THC_STR2(x)
+#ifdef HEMPCOIN_BUILD
+#define HEMPCOIN_RELEASE "build " THC_STR(HEMPCOIN_BUILD)
+#else
+#define HEMPCOIN_RELEASE "dev build"
+#endif
+
 std::string FormatFullVersion()
 {
-    static const std::string CLIENT_BUILD(BUILD_DESC BUILD_SUFFIX);
+    // HempCoin: name the HempCoin release next to the Qtum based version number, so exchanges and users can tell
+    // exactly which wallet build a node runs (the release workflow sets -DHEMPCOIN_BUILD).
+    static const std::string CLIENT_BUILD(BUILD_DESC BUILD_SUFFIX " (HempCoin " HEMPCOIN_RELEASE ")");
     return CLIENT_BUILD;
 }
 
