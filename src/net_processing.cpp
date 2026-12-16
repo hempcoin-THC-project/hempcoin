@@ -4992,8 +4992,18 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
             Misbehaving(*peer, "oversized thcget");
             return;
         }
+        // Answer each envelope at most once per request, never more than 1 MB per request, and stop while the
+        // peer is not reading (send buffer full), so a small request can not make us queue a huge reply.
+        std::set<uint256> seen;
+        size_t sent_bytes{0};
+        static constexpr size_t MAX_THCGET_REPLY_BYTES{1'000'000};
         for (const auto& h : hashes) {
-            if (auto env = thcmsg::GetPool().Get(h)) MakeAndPushMessage(pfrom, NetMsgType::THCMSG, *env);
+            if (pfrom.fPauseSend || sent_bytes >= MAX_THCGET_REPLY_BYTES) break;
+            if (!seen.insert(h).second) continue;
+            if (auto env = thcmsg::GetPool().Get(h)) {
+                sent_bytes += GetSerializeSize(*env);
+                MakeAndPushMessage(pfrom, NetMsgType::THCMSG, *env);
+            }
         }
         return;
     }

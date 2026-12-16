@@ -184,7 +184,8 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
         const CAmount target = gArgs.GetIntArg("-stakesplittarget", DEFAULT_STAKE_SPLIT_TARGET) * COIN;
         const int64_t max_pieces = std::clamp<int64_t>(gArgs.GetIntArg("-stakesplitmax", DEFAULT_STAKE_SPLIT_MAX), 1, 500);
         const CAmount total = cs.vout[1].nValue;
-        if (target > 0 && total >= 2 * target) {
+        // Never split a cold staking vault coin: its consensus rule needs vout[1] to hold at least the whole coin.
+        if (!cold && target > 0 && total >= 2 * target) {
             const int64_t pieces = std::min<int64_t>(total / target, max_pieces);
             const CAmount each = total / pieces;
             cs.vout[1].nValue = total - each * (pieces - 1);
@@ -228,6 +229,16 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
     if (!chainman.ProcessNewBlock(shared, /*force_processing=*/true, /*min_pow_checked=*/true, &new_block) || !new_block) {
         SetError("block was not accepted");
         return false;
+    }
+    {
+        // Stored is not the same as accepted: a block that fails the full checks while connecting is still
+        // "processed". Count it only if it became our tip.
+        LOCK(cs_main);
+        const CBlockIndex* tip = chainman.ActiveChain().Tip();
+        if (!tip || tip->GetBlockHash() != shared->GetHash()) {
+            SetError("the network rules refused the block this vault made");
+            return false;
+        }
     }
     {
         LOCK(g_mutex);
