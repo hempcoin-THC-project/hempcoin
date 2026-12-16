@@ -43,7 +43,7 @@ jobs:
         run: |
           D="$RUNNER_TEMP/thc"; mkdir -p "$D"
           N='${{ matrix.dir }}/hempcoind${{ matrix.exe }}'; C='${{ matrix.dir }}/hempcoin-cli${{ matrix.exe }}'
-          A="-testnet -datadir=$D -rpcuser=u -rpcpassword=p -rpcport=19555"
+          A="-testnet -datadir=$D -rpcuser=u -rpcpassword=p -rpcport=19555 -coinstatsindex=1"
           "$N" $A -stopatheight=$HEIGHT -printtoconsole=0 &
           for i in $(seq 1 6000); do
             h=$("$C" $A getblockcount 2>/dev/null || true)
@@ -57,12 +57,14 @@ jobs:
           for i in $(seq 1 300); do "$C" $A getblockcount >/dev/null 2>&1 && break; sleep 1; done
           tip=$("$C" $A getblockcount)
           echo "tip $tip"
-          test "$tip" -eq "$HEIGHT"
+          test "$tip" -ge "$HEIGHT"
+          # wait for the coin stats index to reach the block
+          for i in $(seq 1 600); do "$C" $A getindexinfo coinstatsindex | grep -q '"synced": true' && break; sleep 1; done
           {
             echo "os=${{ matrix.os }}"
-            echo "height=$tip"
+            echo "height=$HEIGHT"
             echo "blockhash=$("$C" $A getblockhash $HEIGHT)"
-            "$C" $A gettxoutsetinfo muhash | grep -E '"(muhash|txouts|total_amount)"'
+            "$C" $A gettxoutsetinfo muhash $HEIGHT | grep -E '"(muhash|txouts|total_amount)"'
             "$C" $A getthcblockinfo $HEIGHT | grep -E '"(supply|kind)"'
           } | tr -d ' ,"' | tee result-${{ matrix.os }}.txt
           "$C" $A stop || true
