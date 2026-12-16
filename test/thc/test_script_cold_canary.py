@@ -460,6 +460,17 @@ def main():
         hexb, _, _ = rebuild_cold_block(tip, evil, ssk, spk, sp_hash, cold_script)
         r = rpc('submitblock', hexb)
         check('attack: cold stake key paying itself the reward is rejected', r == 'bad-cs-cold-reward' and rpc('getbestblockhash') == prev, f"{r}, reward {reward}")
+        # Audit: a block maker may never pay itself more than the reward (planted bug M6 survived before this check)
+        over = outs[:1] + [(V + 100_000_000, cold_script)] + outs[2:]
+        hexb, _, _ = rebuild_cold_block(tip, over, ssk, spk, sp_hash, cold_script)
+        r = rpc('submitblock', hexb)
+        check('attack: block paying 1 THC more than the reward is rejected', r is not None and rpc('getbestblockhash') == prev, str(r))
+        # Audit: the cold coin itself must come back whole in vout[1], even if the rest also goes to the cold vault
+        # (planted bug M7 survived before this check)
+        short = outs[:1] + [(prev_amount - 100_000_000, cold_script), (reward + 100_000_000, cold_script)] + outs[2:]
+        hexb, _, _ = rebuild_cold_block(tip, short, ssk, spk, sp_hash, cold_script)
+        r = rpc('submitblock', hexb)
+        check('attack: cold coinstake returning less than the whole coin in vout[1] is rejected', r is not None and rpc('getbestblockhash') == prev, str(r))
         ok_split = outs[:1] + [(prev_amount, cold_script), (reward, cold_script)] + outs[2:]
         hexb, _, _ = rebuild_cold_block(tip, ok_split, ssk, spk, sp_hash, cold_script)
         r = rpc('submitblock', hexb)

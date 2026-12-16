@@ -40,13 +40,18 @@ def sync_to(a, b, timeout=60):
     return False
 
 
-def split_and_race(a, b, depth_a, depth_b):
+def split_and_race(a, b, depth_a, depth_b, attacker_after_checkpoint=False):
     mine(a, 200)
     b.connect(a)
     assert sync_to(a, b), 'base did not sync'
     a.disconnect_all(); b.disconnect_all(); time.sleep(2)
     fork = a.height()
-    mine(a, depth_a); mine(b, depth_b)
+    mine(a, depth_a)
+    if attacker_after_checkpoint:
+        # Stamp every attacker block after the honest checkpoint block, so the time rule ("older-than-checkpoint")
+        # can not refuse it and only the height rule is left.
+        t.set_mock([b], a.tip_time() + 120)
+    mine(b, depth_b)
     honest_tip = a.rpc('getbestblockhash'); attack_tip = b.rpc('getbestblockhash')
     # Quickly mined blocks carry timestamps ahead of the real clock. Move both clocks past every block so the
     # only rule that can refuse the other chain is the rewrite limit itself (not "time too new").
@@ -82,6 +87,14 @@ def main():
         c.connect(b)
         t.check('L4 a brand new node syncs (not stuck) when shown a chain', sync_to(c, b, 90), f'C height {c.height()}')
         c.stop()
+    finally:
+        a.stop(); b.stop()
+
+    a, b = nodes()
+    try:
+        fork, honest, attack = split_and_race(a, b, 80, 150, attacker_after_checkpoint=True)
+        t.check('L5 attack stamped after the checkpoint (only the height rule applies) is still refused',
+                a.rpc('getbestblockhash') == honest, f'fork at {fork}, attacker chain {b.height()} blocks')
     finally:
         a.stop(); b.stop()
     bad = [r for r in t.RESULTS if not r[1]]

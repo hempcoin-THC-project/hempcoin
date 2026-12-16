@@ -3176,7 +3176,7 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     // Check that the received PoS headers are continuous
     if(!CheckPoSHeadersAreContinuous(headers, chain_start_header))
     {
-        Misbehaving(peer, "invalid header received");
+        Misbehaving(peer, "invalid header received (proof of work past the last PoW block, or staked header times out of order)");
         return;
     }
 
@@ -3225,7 +3225,7 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
                                                            state, &pindexLast)};
     if (!processed) {
         if (state.IsInvalid()) {
-            MaybePunishNodeForBlock(pfrom.GetId(), state, via_compact_block, "invalid header received");
+            MaybePunishNodeForBlock(pfrom.GetId(), state, via_compact_block, "invalid header received: " + state.ToString());
             return;
         }
     }
