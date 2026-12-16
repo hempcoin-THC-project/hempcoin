@@ -8,7 +8,7 @@ Uses mocktime, so nothing waits 5 real minutes.
 """
 import json, os, shutil, subprocess, sys, time, urllib.request, base64
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 RESULTS = []
 
 

@@ -10,7 +10,7 @@ import base64, hashlib, json, os, random, shutil, struct, subprocess, sys, time,
 
 from dilithium_py.ml_dsa import ML_DSA_44
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 BASE = '/tmp/thc_stress'
 PORTS = [18971, 18972]
 P2P = [18961, 18962]

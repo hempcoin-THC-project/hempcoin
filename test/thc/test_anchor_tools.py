@@ -5,7 +5,7 @@ import os, shutil, subprocess, sys, time
 sys.path.insert(0, '/home/claude/thc/anchor')
 from anchor import rpc
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 results = []
 def check(n, ok, d=''):
     results.append(ok); print(('PASS ' if ok else 'FAIL ') + n + (f'  ({d})' if d else ''), flush=True)

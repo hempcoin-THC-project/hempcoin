@@ -14,7 +14,7 @@ import base64, hashlib, json, os, shutil, struct, subprocess, sys, time, urllib.
 
 from dilithium_py.ml_dsa import ML_DSA_44
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 DD = '/tmp/thc_vs_test'
 PORT = 18997
 AUTH = base64.b64encode(b'u:p').decode()

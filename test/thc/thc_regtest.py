@@ -18,7 +18,7 @@ S5  node clock 10 and 60 seconds slow while blocks are staked -> does it follow 
 import base64, json, os, shutil, subprocess, sys, time, urllib.request, urllib.error
 
 BIN = os.environ.get('HEMPCOIND', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'build', 'bin', 'qtumd'))
-ROOT = '/tmp/thcT'
+ROOT = os.environ.get('THC_ROOT', '/tmp/thcT')
 RESULTS = []
 
 
@@ -33,7 +33,7 @@ def check(name, ok, detail=''):
 
 class Node:
     def __init__(self, name, idx, extra=()):
-        self.name, self.rpcport, self.p2p = name, 19100 + idx, 19200 + idx
+        base = int(os.environ.get('THC_PORT_BASE', '19100')); self.name, self.rpcport, self.p2p = name, base + idx, base + 100 + idx
         self.dd = f'{ROOT}/{name}'
         self.extra = list(extra)
         self.proc = None

@@ -9,7 +9,7 @@ from dilithium_py.ml_dsa import ML_DSA_44
 import slhdsa  # pip slh-dsa, independent FIPS 205
 import struct
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 DD = '/tmp/thc_hv_test'
 PORT = 18995
 AUTH = base64.b64encode(b'u:p').decode()

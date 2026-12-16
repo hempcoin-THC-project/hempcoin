@@ -4,7 +4,7 @@ import base64, json, os, shutil, subprocess, sys, time, urllib.request
 sys.path.insert(0, '/home/claude/thc/badges')
 import badge_tree as bt
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 DD = '/tmp/thc_badge_test'
 PORT = 18998
 AUTH = base64.b64encode(b'u:p').decode()

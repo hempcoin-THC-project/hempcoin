@@ -48,6 +48,9 @@ def split_and_race(a, b, depth_a, depth_b):
     fork = a.height()
     mine(a, depth_a); mine(b, depth_b)
     honest_tip = a.rpc('getbestblockhash'); attack_tip = b.rpc('getbestblockhash')
+    # Quickly mined blocks carry timestamps ahead of the real clock. Move both clocks past every block so the
+    # only rule that can refuse the other chain is the rewrite limit itself (not "time too new").
+    t.set_mock([a, b], max(a.tip_time(), b.tip_time()) + 60)
     b.connect(a)
     time.sleep(15)
     return fork, honest_tip, attack_tip

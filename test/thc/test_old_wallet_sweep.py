@@ -8,7 +8,7 @@ can only go into vaults, so this also proves the sweep satisfies the claim rule.
 """
 import base64, json, os, shutil, subprocess, sys, time, urllib.request
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 W = '/home/claude/thc/keyfinder/test_wallets/'
 EXP = json.load(open(W + 'expected.json'))
 PORT = 19910

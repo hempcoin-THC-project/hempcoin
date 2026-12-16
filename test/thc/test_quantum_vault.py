@@ -8,7 +8,7 @@ implementation (dilithium-py).
 """
 import base64, hashlib, json, os, shutil, subprocess, sys, time, urllib.request
 
-QTUMD = '/home/claude/qtum/build/bin/qtumd'
+QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
 DD = '/tmp/thc_qv_test'
 PORT = 18999
 AUTH = base64.b64encode(b'u:p').decode()
