@@ -4246,9 +4246,14 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
 
         const auto current_time{GetTime<std::chrono::microseconds>()};
         uint256* best_block{nullptr};
+        // THC: handle each announced transaction once per message (Bitcoin Core advisory CVE-2026-117348, fixed in
+        // Core 30.5). Repeating an orphan's wtxid 50,000 times made the node re-check its missing parents for every
+        // copy while holding cs_main, stalling it for seconds per message.
+        std::set<uint256> seen_tx_invs;
 
         for (CInv& inv : vInv) {
             if (interruptMsgProc) return;
+            if (inv.IsGenTxMsg() && !seen_tx_invs.insert(inv.hash).second) continue;
 
             // Ignore INVs that don't match wtxidrelay setting.
             // Note that orphan parent fetching always uses MSG_TX GETDATAs regardless of the wtxidrelay setting.

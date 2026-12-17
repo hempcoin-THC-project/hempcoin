@@ -2159,7 +2159,11 @@ void CConnman::SocketHandlerConnected(const std::vector<CNode*>& nodes,
             }
         }
 
-        if (recvSet || errorSet)
+        // THC: an exceptional event alone must not force a read while reads are paused (Bitcoin Core advisory
+        // CVE-2026-117350, fixed in Core 30.4). On Windows and macOS select() reports TCP urgent data as an exceptional
+        // condition, so a peer could make the node read and queue data without limit while its receive queue was full.
+        // A paused peer is read again once its queue drains; a closed socket is noticed then.
+        if (recvSet || (errorSet && !pnode->fPauseRecv))
         {
             // typical socket buffer is 8K-64K
             uint8_t pchBuf[0x10000];
