@@ -1,0 +1,26 @@
+# Audit round 2: open TCP ports on our own five servers, seen from the internet. The node's RPC ports
+# (36778 mainnet, 36878 testnet) must be closed; P2P (36877 testnet) open. Never publishes anything.
+name: Audit open ports on our servers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-ports.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  ports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - run: sudo apt-get update -q && sudo apt-get install -y -q nmap
+      - name: Scan
+        run: |
+          for host in seed1:138.197.114.188 seed2:134.209.82.74 seed3:167.71.194.168 explorer:104.236.11.248 play:157.245.112.172; do
+            echo "== ${host%%:*} ${host#*:}"
+            sudo nmap -Pn -sS -T4 --open -p 1-10000,36777,36778,36877,36878 "${host#*:}" | grep -E '^[0-9]+/' || echo "  (no open ports found)"
+            for p in 36778 36878; do echo "  rpc $p: $(sudo nmap -Pn -sS -p $p "${host#*:}" | grep -E "^$p/" | awk '{print $2}')"; done
+          done
