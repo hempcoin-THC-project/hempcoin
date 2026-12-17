@@ -298,7 +298,8 @@ cost:
 * **Written notice before mainnet** to the Bittrex Inc. plan administrator (through the Delaware case), Bittrex Global
   GmbH in liquidation (Liechtenstein) and the joint liquidators of Bittrex Global (Bermuda). The notice gives the
   address, the balance, what the snapshot will do, the mainnet date, and a date by which to reply. Keep every reply,
-  or proof that no reply came. A draft is in the project files.
+  or proof that no reply came. **Status: sent December 17, 2026, with replies requested by January 8, 2027. The
+  notice commits the project not to start mainnet before January 9, 2027.**
 * **Full public disclosure:** the address, the balance and the reason, on the Numbers page and in this audit.
 * **Accurate words:** say "untouched since Bittrex wound down" and "spread to every carried over address in
   proportion to its balance". Do not say the coins were abandoned or that Bittrex is "gone": its estates still exist.
