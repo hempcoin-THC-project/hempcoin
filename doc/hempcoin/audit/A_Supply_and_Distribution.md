@@ -29,7 +29,7 @@ above 300M. Details and proofs: sections 1, 2 and 10 of the audit report.
 ## A.2 How old balances became new balances
 
 1. Every balance on the old chain at its final block, 3,296,715 (January 2, 2026), was carried over to the same key.
-2. Some old addresses were not ordinary holders: an old exchange wallet, project rewards and reserve wallets, and
+2. Some old addresses did not belong to ordinary users: an old exchange wallet, project rewards and reserve wallets, and
    old contracts. Their balances form the returned pool and are shared across every other address in proportion to
    what it held. Nobody, including the project, keeps them.
 3. Seven locked deposits in old rewards contracts (3,700,010 THC) went back to the addresses that made them.

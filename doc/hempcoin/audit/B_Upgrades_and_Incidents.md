@@ -21,10 +21,8 @@ A change to the consensus rules needs every node operator to run new software. N
 2. It runs first on the Seedling test network, switched on at a fixed future block height so the test network never
    splits.
 3. A release is published with checksums. Each rule change switches on at a block height written into that release.
-4. Notice before the switch height:
-   * test network: at least 48 hours (PROPOSED);
-   * main network: at least 30 days, sent to exchanges, pools and node operators by email and posted on the website
-     and social channels (PROPOSED).
+4. Notice before the switch height: at least 48 hours on the test network, and at least 30 days on the main network,
+   sent to exchanges, pools and node operators by email and posted on the website and social channels (PROPOSED).
 5. The release notes say plainly whether a node that does not upgrade will stop following the chain at that height.
 
 Changes that touch only the wallet or how a node talks to its peers (not consensus) can ship in any release.

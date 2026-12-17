@@ -16,8 +16,10 @@ THC runs a Bitcoin Core style node with the standard JSON RPC, so a Bitcoin inte
 | Node programs | hempcoind and hempcoin-cli at release (Bitcoin Core RPC, plus vault commands) |
 | Ports | P2P 36777, RPC 36778 |
 | SLIP44 coin type | 113 |
-| Suggested deposit confirmations | 120 blocks, about 64 minutes. For large deposits, 500 blocks (about 4.5 hours). Past 500 blocks nodes refuse any reorganization, so the deposit is final |
+| Suggested deposit confirmations | 60 blocks, about 32 minutes (see the risk table in section 5 of the audit report). For very large deposits, 200 blocks (about 1.8 hours). No node ever accepts a reorganization deeper than 2,000 blocks (about 17.8 hours), so past that a deposit is final |
 | Default deposit address | thc1z vault (post quantum, NIST FIPS 204) |
+| Clock | Run NTP. Staked blocks may be at most 3 seconds ahead of a node's clock; a node whose clock is several seconds off sees new blocks late |
+| Replay protection | Every coin lives in new snapshot outputs with new transaction ids, and the chain has its own network magic, ports and address prefixes, so no transaction from the old Komodo chain or from Qtum is valid here, and the reverse |
 
 ## Address types
 
@@ -95,6 +97,8 @@ The official wallet already handles this for holders: it never uses carried over
 - Vault inputs sign with SIGHASH\_ALL only.
 - Signing hardware: no mainstream HSM signs FIPS 204 for THC yet. The offline signer above takes its place: run it on an air gapped machine.
 - Signing is deterministic today. Hedged (randomized) signing for always online machines is planned.
-- The code has not yet had an outside audit. The report will be published when it is done.
+- An in house chain audit (supply cap proof, jackpot fairness, consensus attacks, fuzzing, an independent code review, cross platform results and 11 of 11 exchange RPC checks) is published with this guide. An outside audit firm reviews the code before mainnet; its report will be published when it is done.
+- `-coinstatsindex=1` works on HempCoin chains (fixed in build 18), so `gettxoutsetinfo` can report supply at any height.
+- Smart contracts can be called from vault coins: each vault has its own msg.sender and unused gas returns to the vault (from the start on mainnet).
 
 Contacts for integration questions: tim@hempcoin.org.
