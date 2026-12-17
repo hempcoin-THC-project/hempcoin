@@ -56,10 +56,10 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | M-2 | Medium | After the quantum freeze, OP_SENDER still accepts elliptic curve signatures | FIXED: no transaction may carry OP_SENDER once old style signatures are frozen |
 | M-3 | Medium | After Phase A and the backstop, standard transactions can not call contracts | FIXED and tested (4 of 4): vault coins pay for contract calls, each vault has its own msg.sender, unused gas returns to the vault |
 | M-4 | Medium | The header proof of stake check is skipped whenever the tip is over 2 hours old | FIXED: the check runs whenever the staked coin is known; only headers whose coin is not yet known are deferred, so sync after time away still works |
-| L-1 | Low | Jackpot draw can be steered a little during rescue stalls and by choosing between coins | FIXED for rescue stalls: no jackpot seeded within 10 blocks after a rescue block, and rescue blocks do not use jackpot slots. Choosing between coins remains, bounded (section 2) |
+| L-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins | ACCEPTED by the owner on December 17, 2026, to avoid a 20% address of unknown control. Mitigation OPEN: written notice to the three estates before mainnet, full disclosure, accurate wording (appendix J.10) |
 | L-2 | Low | A full message pool refused everything for a week | FIXED and tested: lowest scoring messages are evicted |
 | L-3 | Low | Peers with slow clocks were disconnected for relaying valid messages | FIXED: time failures no longer punish the peer |
-| L-4 | Low | Vault seed commands stayed in the console history | FIXED: kept out of history |
+| L-4 | Medium | The Base bridge operator may need money transmitter review | DECIDED: the 0.05 THC redemption fee only pays the network fee, the operator keeps nothing, savings above a working amount are burned; bridge closed to the public until review. Code change for the burn OPEN (appendix J.5) |
 | L-5 | Low | Whoever mines the launch bootstrap blocks picks whose claims stake first | ADDRESSED by the published launch procedure (doc/hempcoin/LAUNCH_BOOTSTRAP.md) |
 | I-4 | Info | A vault program wrapped in P2SH could be spent by anyone | FIXED: refused from the v2 switch |
 | I-7 | Info | The scam shield is advice only | FIXED: the wallet says so |
@@ -671,7 +671,7 @@ Every legal source is a public document listed in J.13. Where we are unsure, we 
 | Is the project a money transmitter? | No, as long as it never holds or moves other people's coins. | Fairly confident | Running the Base bridge or any custodial service itself |
 | Can THC be listed in the EU? | Yes, with a MiCA white paper notified by a legal person or by the exchange. | Confident about the rule; the filer is open | Project has no legal entity today |
 | Does the website's cannabis payment pitch create risk? | Yes. Marijuana sales are still federally illegal outside state medical programs, so offering payments to cannabis sellers invites money laundering questions. | Confident | Removing the pitch, or limiting it to lawful hemp and medical licensees with a lawyer's review |
-| Biggest open legal risk | The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. | High risk until decided | Leaving those coins where they were (section J.10) |
+| Biggest open legal risk | The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. The owner has decided to keep the spread (J.10). | Moderate to high, lowered by written notice to Bittrex's estates | A claim from a Bittrex estate or its former customers |
 
 The rest of this appendix explains each answer and shows the work.
 
@@ -853,13 +853,15 @@ money transmitter, and that this is judged by activity, not labels. Under it:
 * **Staking with one's own coins** is use for one's own account, not transmission.
 * **The faucet** hands out testnet coins with no value.
 
-*Open item, the Base bridge.* Wrapped THC on Base is run by a relayer and a cosigner (bridge/base threat model), and
-each redemption pays the operator a fee of up to 0.05 THC. The bridge page does not name the operator. A bridge
-operator that accepts THC from users, sends wrapped tokens back and charges a fee may be a money transmitter, and
-state money transmission laws may apply too. The fee is also income tied to THC, which works against the "no one
-earns from the project's work" point in J.3.4, so it should go to stakers or be dropped if the project runs the
-bridge. The wrapped token itself is a redeemable receipt for THC, which the SEC's 2026 release treats as outside the
-securities laws when the underlying asset is not a security. Before the bridge carries mainnet coins, a lawyer should review who operates it and
+*Open item, the Base bridge.* Wrapped THC on Base is run by a relayer and a cosigner (bridge/base threat model). Each
+redemption costs the user 0.05 THC. In the code (bridge/base/relayer/bridge.js) that amount pays the HempCoin network
+fee for the release, which goes to stakers; any unused part stays in the bridge vault as savings for larger fees
+later. The operator is never paid from it. The bridge page does not name the operator. A bridge operator that accepts
+THC from users and sends wrapped tokens back may be a money transmitter, and state money transmission laws may apply
+too, even with no fee. The owner's decision (December 17, 2026): the operator keeps nothing, and savings above a small
+working amount are burned, so no one earns from the bridge; the bridge stays closed to the public until its operator
+and registration question is reviewed. The wrapped token itself is a redeemable receipt for THC, which the SEC's 2026
+release treats as outside the securities laws when the underlying asset is not a security. Before the bridge carries mainnet coins, a lawyer should review who operates it and
 whether registration is needed. Until then the project should not operate it for the public.
 
 ## J.6 Lottery and gambling
@@ -923,24 +925,32 @@ today.
 ## J.10 Open legal risks, most serious first
 
 **1. The old Bittrex exchange wallet (55,816,211.39 THC, 20.4% of the new supply). Serious.**
-An exchange wallet normally holds its customers' coins. Bittrex's U.S. company went through bankruptcy in 2023; its
-customer claim deadline passed on August 31, 2023, and the plan was to use unclaimed customer funds to pay other
-claims and regulatory fines. Bittrex Global began winding down in November 2023, and its liquidators may set their own
-deadlines. Either estate, its liquidators or former customers could say those coins belonged to them and that spreading
-them to everyone else took their property. That is a property and civil claim, not a securities question, but an
-exchange's lawyers will likely stop on it, and it could reach the project and the exchanges that list THC.
+An exchange wallet normally holds its customers' coins. Bittrex's U.S. company went through bankruptcy in 2023
+(District of Delaware, case 23-10598); its customer claim deadline passed on August 31, 2023, and unclaimed customer
+funds were to pay other claims and regulatory fines. Bittrex Global wound down from December 2023. Its Liechtenstein
+company is still processing withdrawals and charging monthly fees on unclaimed accounts in 2026, and it converted
+smaller coins into ETH claims for its customers from January 2024. Its Bermuda company is in a separate court run
+liquidation. So the Bittrex companies have wound down, but their estates still exist and still act for former
+customers. Any of them, or former customers, could say the coins in that wallet were theirs.
 
-Options, best first:
+**Owner's decision (December 17, 2026): keep the spread.** The owner's reasons: Bittrex has wound down and the wallet
+has not moved since then; and leaving one address with about 20% of all THC, held by a party no one can identify or
+reach, would cast a shadow over the project, because buyers and exchanges would always ask who controls it and whether
+it could be sold all at once. That second point is a real listing concern too: exchanges look at how concentrated a
+coin is, and a dormant 20% address with no known owner is hard to explain.
 
-* **(a) Leave those coins at their own address, spendable by their own keys, like any other address.** This needs a
-  new genesis, which is free before mainnet and very hard after. Every other address's multiplier falls from about 1.357
-  to about 1.081. This removes the risk entirely.
-* **(b) Hold them aside in a vault no one controls, with a public claim process.** Complex, and still invites dispute
-  about who decides claims.
-* **(c) Keep the spread and write to the U.S. bankruptcy estate and the Bittrex Global liquidators first, giving
-  notice and asking whether they claim the coins.** Lowers the risk only if they answer and decline.
+The remaining risk is a civil claim to the coins, not a securities issue. Steps that lower it, all at little or no
+cost:
 
-Our recommendation is (a). It is the owner's decision.
+* **Written notice before mainnet** to the Bittrex Inc. plan administrator (through the Delaware case), Bittrex Global
+  GmbH in liquidation (Liechtenstein) and the joint liquidators of Bittrex Global (Bermuda). The notice gives the
+  address, the balance, what the snapshot will do, the mainnet date, and a date by which to reply. Keep every reply,
+  or proof that no reply came. A draft is in the project files.
+* **Full public disclosure:** the address, the balance and the reason, on the Numbers page and in this audit.
+* **Accurate words:** say "untouched since Bittrex wound down" and "spread to every carried over address in
+  proportion to its balance". Do not say the coins were abandoned or that Bittrex is "gone": its estates still exist.
+* **If a Bittrex estate objects before mainnet,** reconsider. Leaving the coins at their own address is free only
+  before genesis.
 
 **2. The cannabis payment pitch on the website. High for listings.** See J.8. Easy to fix: it is website text.
 
@@ -979,7 +989,7 @@ depends on each country's rules. The project should not give tax advice and shou
 | Can anyone raise the supply? | No. No vote, key or person can ever raise the 300M cap. |
 | Admin key, freeze, blacklist, upgrade key? | None. The only freeze is the published rule for unmoved old style coins. |
 | Does holding THC pay anything? | No. Rewards are earned only by staking. |
-| Does the project earn fees or revenue from THC? | No. Network fees go to stakers. The planned Base bridge charges up to 0.05 THC per redemption; who receives it must be settled before it opens (J.5). |
+| Does the project earn fees or revenue from THC? | No. Network fees go to stakers. The planned Base bridge charges 0.05 THC per redemption to pay the network fee; the operator keeps nothing and excess savings are burned (J.5). |
 | Does the project promise price, returns or listings? | No. Public copy has no price or returns talk; the roadmap wording is being cleaned up. |
 | Who runs the network? | Anyone with THC can stake. Testnet is concentrated on the project's servers; mainnet launches with outside stakers. |
 | Is the code open and audited? | Open source, GPLv3. In house audit published (this report); outside audit planned. |
@@ -989,7 +999,7 @@ depends on each country's rules. The project should not give tax advice and shou
 
 ## J.12 Actions before mainnet, in order
 
-1. Decide the old exchange wallet question (J.10 item 1). Option (a) is free only before genesis.
+1. Send the written notices about the old exchange wallet to the three Bittrex estates and keep the replies (J.10 item 1).
 2. Confirm in writing that no one holds a claim to the rewards pool, reserve wallet or contract balances.
 3. Remove the commodity claims and change the roadmap and pool wording (J.3.4 items 2 to 5). On the website: the
    "Pool Coins Go Back to Holders" heading, "returned" in the FAQ, "exchange listings" in the roadmap and the "Where
@@ -1118,9 +1128,8 @@ The largest 10 addresses hold 25.37% and the largest 100 hold 58.02%. 8,897 addr
 not moved since 2019. One address is not one person: many small addresses can belong to one owner, and one exchange
 address can hold coins for many people. Details: Appendix A.
 
-**Open decision affecting these numbers.** If the old exchange wallet's coins stay at their own address (Appendix J.10
-item 1), the largest single address will hold about 20.4% of supply, and that address belongs to a wound down
-exchange.
+**The old exchange wallet.** The 55.8M THC in the old Bittrex exchange wallet is spread to every other carried over
+address in proportion to its balance, so no single unknown address holds about 20% of supply (Appendix J.10).
 
 ## K.4 Deposits and withdrawals
 
@@ -1155,5 +1164,5 @@ exchange.
 | Legal entity | None today |
 | EU (MiCA) white paper | Not yet drafted |
 | Terms of use and privacy policy | Not yet published |
-| Listing fees or market maker agreements | The project has no budget for listing fees and no market maker agreement. Owner to confirm before sending |
+| Listing fees or market maker agreements | None. The project has no budget for listing fees and no market maker agreement |
 | Known legal risks | Appendix J.10 |

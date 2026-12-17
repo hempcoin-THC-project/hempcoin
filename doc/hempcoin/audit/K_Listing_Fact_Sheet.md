@@ -73,9 +73,8 @@ The largest 10 addresses hold 25.37% and the largest 100 hold 58.02%. 8,897 addr
 not moved since 2019. One address is not one person: many small addresses can belong to one owner, and one exchange
 address can hold coins for many people. Details: Appendix A.
 
-**Open decision affecting these numbers.** If the old exchange wallet's coins stay at their own address (Appendix J.10
-item 1), the largest single address will hold about 20.4% of supply, and that address belongs to a wound down
-exchange.
+**The old exchange wallet.** The 55.8M THC in the old Bittrex exchange wallet is spread to every other carried over
+address in proportion to its balance, so no single unknown address holds about 20% of supply (Appendix J.10).
 
 ## K.4 Deposits and withdrawals
 
@@ -110,5 +109,5 @@ exchange.
 | Legal entity | None today |
 | EU (MiCA) white paper | Not yet drafted |
 | Terms of use and privacy policy | Not yet published |
-| Listing fees or market maker agreements | The project has no budget for listing fees and no market maker agreement. Owner to confirm before sending |
+| Listing fees or market maker agreements | None. The project has no budget for listing fees and no market maker agreement |
 | Known legal risks | Appendix J.10 |
