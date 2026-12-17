@@ -1,0 +1,292 @@
+{
+ "chain": "main",
+ "node": "HempCoin Core daemon version v30.3.0 (HempCoin build 19) qtumd",
+ "vectors": [
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "thc1ztvehjre5eeamvlm4p29kclamwarapwyh45w260jfu6567sydu0esv8v0au",
+   "case": "valid as made by the node",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "52205b33790f34ce7bb67f750a8b6c7fbb7747d0b897ad1cad3e49e6a9af408de3f3",
+   "witness_version": 2
+  },
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "thc1ztvehjre5eeamvlm4p29kclamwarapwyh45w260jfu6567sydu0esv8v0aa",
+   "case": "last checksum character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32m checksum"
+  },
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "thc1ztvehjye5eeamvlm4p29kclamwarapwyh45w260jfu6567sydu0esv8v0au",
+   "case": "one data character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32m checksum"
+  },
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "tthc1ztvehjre5eeamvlm4p29kclamwarapwyh45w260jfu6567sydu0esv8v0au",
+   "case": "testnet prefix (tthc) on a mainnet address",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  },
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "thc1ztvehjre5eeamvlm4p29kclamwarapwyh45w260jfu6567sydu0sv8v0au",
+   "case": "one character missing",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum"
+  },
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "THC1ZTVEHJRE5EEAMVLM4P29KCLAMWARAPWYH45W260JFU6567SYDU0ESV8V0AU",
+   "case": "all upper case (allowed by bech32m)",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "52205b33790f34ce7bb67f750a8b6c7fbb7747d0b897ad1cad3e49e6a9af408de3f3",
+   "witness_version": 2
+  },
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "thc1ztVEHJRE5EEAMVLM4P29KCLAMWARAPWYH45W260JFU6567SYDU0ESV8V0AU",
+   "case": "mixed case",
+   "node_says_valid": false,
+   "node_error": "Invalid character or mixed case"
+  },
+  {
+   "type": "vault (thc1z, ML-DSA-44)",
+   "address": "bc1ztvehjre5eeamvlm4p29kclamwarapwyh45w260jfu6567sydu0esv8v0au",
+   "case": "Bitcoin prefix",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "thc1rf54eldzrvcvy2r9y0vkt5nlp4kj4xcq8jvaj5ajc9ens8ld059xsvfwy4w",
+   "case": "valid as made by the node",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "53204d2b9fb4436618450ca47b2cba4fe1ada5536007933b2a76582e6703fdafa14d",
+   "witness_version": 3
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "thc1rf54eldzrvcvy2r9y0vkt5nlp4kj4xcq8jvaj5ajc9ens8ld059xsvfwy40",
+   "case": "last checksum character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32m checksum"
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "thc1rf54elwzrvcvy2r9y0vkt5nlp4kj4xcq8jvaj5ajc9ens8ld059xsvfwy4w",
+   "case": "one data character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32m checksum"
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "tthc1rf54eldzrvcvy2r9y0vkt5nlp4kj4xcq8jvaj5ajc9ens8ld059xsvfwy4w",
+   "case": "testnet prefix (tthc) on a mainnet address",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "thc1rf54eldzrvcvy2r9y0vkt5nlp4kj4xcq8jvaj5ajc9ens8ld059svfwy4w",
+   "case": "one character missing",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum"
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "THC1RF54ELDZRVCVY2R9Y0VKT5NLP4KJ4XCQ8JVAJ5AJC9ENS8LD059XSVFWY4W",
+   "case": "all upper case (allowed by bech32m)",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "53204d2b9fb4436618450ca47b2cba4fe1ada5536007933b2a76582e6703fdafa14d",
+   "witness_version": 3
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "thc1rf54ELDZRVCVY2R9Y0VKT5NLP4KJ4XCQ8JVAJ5AJC9ENS8LD059XSVFWY4W",
+   "case": "mixed case",
+   "node_says_valid": false,
+   "node_error": "Invalid character or mixed case"
+  },
+  {
+   "type": "hash vault (thc1r, SLH-DSA)",
+   "address": "bc1rf54eldzrvcvy2r9y0vkt5nlp4kj4xcq8jvaj5ajc9ens8ld059xsvfwy4w",
+   "case": "Bitcoin prefix",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "thc19wjc4he7k6xpnqe8mg394mlndytl78f2mgkjsfsd7tct0jr7h7ndqkrp75n",
+   "case": "valid as made by the node",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "552074b15be7d6d1833064fb444b5dfe6d22ffe3a55b45a504c1be5e16f90fd7f4da",
+   "witness_version": 5
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "thc19wjc4he7k6xpnqe8mg394mlndytl78f2mgkjsfsd7tct0jr7h7ndqkrp755",
+   "case": "last checksum character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32m checksum"
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "thc19wjc4h67k6xpnqe8mg394mlndytl78f2mgkjsfsd7tct0jr7h7ndqkrp75n",
+   "case": "one data character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32m checksum"
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "tthc19wjc4he7k6xpnqe8mg394mlndytl78f2mgkjsfsd7tct0jr7h7ndqkrp75n",
+   "case": "testnet prefix (tthc) on a mainnet address",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "thc19wjc4he7k6xpnqe8mg394mlndytl78f2mgkjsfsd7tct0jr7h7nqkrp75n",
+   "case": "one character missing",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum"
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "THC19WJC4HE7K6XPNQE8MG394MLNDYTL78F2MGKJSFSD7TCT0JR7H7NDQKRP75N",
+   "case": "all upper case (allowed by bech32m)",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "552074b15be7d6d1833064fb444b5dfe6d22ffe3a55b45a504c1be5e16f90fd7f4da",
+   "witness_version": 5
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "thc19wJC4HE7K6XPNQE8MG394MLNDYTL78F2MGKJSFSD7TCT0JR7H7NDQKRP75N",
+   "case": "mixed case",
+   "node_says_valid": false,
+   "node_error": "Invalid character or mixed case"
+  },
+  {
+   "type": "cold staking vault (thc19)",
+   "address": "bc19wjc4he7k6xpnqe8mg394mlndytl78f2mgkjsfsd7tct0jr7h7ndqkrp75n",
+   "case": "Bitcoin prefix",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  },
+  {
+   "type": "legacy P2PKH (T...)",
+   "address": "TRSpVVwqbNuhN7ciZaYqesF9YKJTKLvWAN",
+   "case": "valid as made by the node",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "76a914a9c2be5b9ecd3be02d651e406ffd86d0fba7571b88ac",
+   "witness_version": null
+  },
+  {
+   "type": "legacy P2PKH (T...)",
+   "address": "TRSpVVwqbNuhN7ciZaYqesF9YKJTKLvWAP",
+   "case": "last character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum or length of Base58 address (P2PKH or P2SH)"
+  },
+  {
+   "type": "legacy P2PKH (T...)",
+   "address": "TRSpVVwqbNuhN7ciZaYqesF9YKJTKLvWA",
+   "case": "one character missing",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum or length of Base58 address (P2PKH or P2SH)"
+  },
+  {
+   "type": "P2SH wrapped segwit",
+   "address": "bYyb3R8imQ2Da32CSZWGdPJXzWwj2sDQ37",
+   "case": "valid as made by the node",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "a914de17a7c2719f4908b88eb01a91d1651ac5b9013887",
+   "witness_version": null
+  },
+  {
+   "type": "P2SH wrapped segwit",
+   "address": "bYyb3R8imQ2Da32CSZWGdPJXzWwj2sDQ38",
+   "case": "last character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum or length of Base58 address (P2PKH or P2SH)"
+  },
+  {
+   "type": "P2SH wrapped segwit",
+   "address": "bYyb3R8imQ2Da32CSZWGdPJXzWwj2sDQ3",
+   "case": "one character missing",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum or length of Base58 address (P2PKH or P2SH)"
+  },
+  {
+   "type": "native segwit v0",
+   "address": "thc1qw24nqkfw6a3frvfc2s792k4r5t3c4yycqungml",
+   "case": "valid as made by the node",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "001472ab30592ed76291b138543c555aa3a2e38a9098",
+   "witness_version": 0
+  },
+  {
+   "type": "native segwit v0",
+   "address": "thc1qw24nqkfw6a3frvfc2s792k4r5t3c4yycqungmq",
+   "case": "last checksum character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32 checksum"
+  },
+  {
+   "type": "native segwit v0",
+   "address": "thc1qw24nqhfw6a3frvfc2s792k4r5t3c4yycqungml",
+   "case": "one data character changed",
+   "node_says_valid": false,
+   "node_error": "Invalid Bech32 checksum"
+  },
+  {
+   "type": "native segwit v0",
+   "address": "tthc1qw24nqkfw6a3frvfc2s792k4r5t3c4yycqungml",
+   "case": "testnet prefix (tthc) on a mainnet address",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  },
+  {
+   "type": "native segwit v0",
+   "address": "thc1qw24nqkfw6a3frvfc2s792k4r5t3c4ycqungml",
+   "case": "one character missing",
+   "node_says_valid": false,
+   "node_error": "Invalid checksum"
+  },
+  {
+   "type": "native segwit v0",
+   "address": "THC1QW24NQKFW6A3FRVFC2S792K4R5T3C4YYCQUNGML",
+   "case": "all upper case (allowed by bech32m)",
+   "node_says_valid": true,
+   "node_error": "",
+   "scriptPubKey": "001472ab30592ed76291b138543c555aa3a2e38a9098",
+   "witness_version": 0
+  },
+  {
+   "type": "native segwit v0",
+   "address": "thc1qw24NQKFW6A3FRVFC2S792K4R5T3C4YYCQUNGML",
+   "case": "mixed case",
+   "node_says_valid": false,
+   "node_error": "Invalid character or mixed case"
+  },
+  {
+   "type": "native segwit v0",
+   "address": "bc1qw24nqkfw6a3frvfc2s792k4r5t3c4yycqungml",
+   "case": "Bitcoin prefix",
+   "node_says_valid": false,
+   "node_error": "Invalid or unsupported Segwit (Bech32) or Base58 encoding."
+  }
+ ]
+}
