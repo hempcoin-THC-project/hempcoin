@@ -1,6 +1,6 @@
 # Appendix J. Token classification analysis: is THC a security?
 
-Part of the HempCoin (THC) chain audit, December 17, 2026.
+Part of the HempCoin (THC) chain audit, December 17, 2026 (second pass: hemp law, cannabis payments, bridge fee, website wording, scope).
 
 **What this is, and what it is not.** This is the project's own legal analysis, prepared with AI help in the format an
 exchange's legal team uses to review a token. It is **not a legal opinion**. No lawyer wrote it, reviewed it or
@@ -23,6 +23,7 @@ Every legal source is a public document listed in J.13. Where we are unsure, we 
 | Are jackpot blocks a lottery? | No. Nothing is paid to enter. | Fairly confident | Selling tickets, entries or "jackpot cards" for money |
 | Is the project a money transmitter? | No, as long as it never holds or moves other people's coins. | Fairly confident | Running the Base bridge or any custodial service itself |
 | Can THC be listed in the EU? | Yes, with a MiCA white paper notified by a legal person or by the exchange. | Confident about the rule; the filer is open | Project has no legal entity today |
+| Does the website's cannabis payment pitch create risk? | Yes. Marijuana sales are still federally illegal outside state medical programs, so offering payments to cannabis sellers invites money laundering questions. | Confident | Removing the pitch, or limiting it to lawful hemp and medical licensees with a lawyer's review |
 | Biggest open legal risk | The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. | High risk until decided | Leaving those coins where they were (section J.10) |
 
 The rest of this appendix explains each answer and shows the work.
@@ -205,9 +206,13 @@ money transmitter, and that this is judged by activity, not labels. Under it:
 * **Staking with one's own coins** is use for one's own account, not transmission.
 * **The faucet** hands out testnet coins with no value.
 
-*Open item, the Base bridge.* Wrapped THC on Base is run by a relayer and a cosigner (bridge/base threat model). A
-bridge operator that accepts THC from users and sends wrapped tokens back may be a money transmitter, and state money
-transmission laws may apply too. Before the bridge carries mainnet coins, a lawyer should review who operates it and
+*Open item, the Base bridge.* Wrapped THC on Base is run by a relayer and a cosigner (bridge/base threat model), and
+each redemption pays the operator a fee of up to 0.05 THC. The bridge page does not name the operator. A bridge
+operator that accepts THC from users, sends wrapped tokens back and charges a fee may be a money transmitter, and
+state money transmission laws may apply too. The fee is also income tied to THC, which works against the "no one
+earns from the project's work" point in J.3.4, so it should go to stakers or be dropped if the project runs the
+bridge. The wrapped token itself is a redeemable receipt for THC, which the SEC's 2026 release treats as outside the
+securities laws when the underlying asset is not a security. Before the bridge carries mainnet coins, a lawyer should review who operates it and
 whether registration is needed. Until then the project should not operate it for the public.
 
 ## J.6 Lottery and gambling
@@ -228,12 +233,30 @@ exchanges screen their customers, and the project must not knowingly deal with s
 (the website, faucet, any future bridge). The public ledger lets analytics firms trace THC once they support it
 (Appendix C.5).
 
-## J.8 Hemp branding
+## J.8 Hemp, cannabis and the "THC" name
 
-The name refers to hemp, which has been legal to grow federally in the U.S. since the 2018 Farm Bill. THC (the coin)
-is not a cannabis product and the project sells no plant products. Some exchanges, banks and app stores still restrict
-cannabis branding, so listing teams may ask. The answer: THC is a general purpose coin, and HempTRAC, if launched,
-keeps records for licensed hemp growers and handles no plants or controlled substances.
+**Hemp law changed this year.** The 2018 Farm Bill made hemp (cannabis with no more than 0.3% delta 9 THC) legal to
+grow federally. Congress narrowed that definition in November 2025. The ban on synthetic and artificial cannabinoids
+in hemp products took effect November 12, 2026, and a later law moved the new total THC limit and the 0.4 mg per
+container cap to December 11, 2026. Hemp grown for fiber, grain and lawful products is still legal; most intoxicating
+"hemp derived" THC products are not. HempTRAC, which keeps records for licensed growers, should be described only for
+lawful hemp.
+
+**Marijuana is still federally controlled.** Since April 2026 only FDA approved marijuana drugs and products under a
+qualifying state medical license are in Schedule III; adult use marijuana remains in Schedule I. A broader
+rescheduling hearing has been held but no final decision has followed.
+
+**What this means for the website.** The home page invites payment processors to "offer your cannabis clients a low
+cost payment option", shows a "Cannabis Payment Gateway via THC Network", and names six large cannabis companies as
+prospective partners. It does not claim any of them uses THC. Payments to state licensed adult use sellers are proceeds of activity that is
+still federally illegal. Exchanges and banks treat that as a money laundering risk, and an exchange's compliance team
+may refuse to list a coin marketed for it. Recommended: remove the cannabis payment pitch and the company names, or
+limit it to lawful hemp businesses and say so plainly. Never name a company as a user or partner without its written
+agreement.
+
+**The name.** THC (the coin) is not a drug and the project sells no plant products. The ticker shares letters with
+tetrahydrocannabinol, so some exchanges, banks and app stores may ask. The answer: THC is a general purpose coin with
+a 2014 history; the project sells nothing that grows or that anyone consumes.
 
 ## J.9 European Union: MiCA
 
@@ -272,25 +295,30 @@ Options, best first:
 
 Our recommendation is (a). It is the owner's decision.
 
-**2. The rewards pool, reserve wallet and contract balances (16.3M THC). Moderate.**
+**2. The cannabis payment pitch on the website. High for listings.** See J.8. Easy to fix: it is website text.
+
+**3. The rewards pool, reserve wallet and contract balances (16.3M THC). Moderate.**
 Spreading project controlled wallets to everyone, including the founders reward wallet, helps the securities analysis
 because it leaves no treasury. The risk is that someone was promised part of them. The project should confirm from its
 records that no person or group has a claim to these coins, and write that down.
 
-**3. Block making concentration after mainnet. Moderate (securities and reputation).** See J.3.4 item 1.
+**4. Block making concentration after mainnet. Moderate (securities and reputation).** See J.3.4 item 1.
 
-**4. Old public statements. Moderate until checked.** Collect and review old announcements for promises about price,
+**5. Old public statements. Moderate until checked.** Collect and review old announcements for promises about price,
 listings or profits (J.3.3 b and c).
 
-**5. The freeze of unmoved old style coins. Low to moderate.** About ten years' notice, a fixed date no earlier than
+**6. The freeze of unmoved old style coins. Low to moderate.** About ten years' notice, a fixed date no earlier than
 January 1, 2037, and a published reason (quantum risk) make this defensible. It still takes away the use of coins.
 Notice should be repeated widely and well before each stage (Appendix B).
 
-**6. No legal entity. Practical.** Exchanges need someone to sign listing agreements, and MiCA needs a legal person.
+**7. No legal entity. Practical.** Exchanges need someone to sign listing agreements, and MiCA needs a legal person.
 Forming an entity limits personal liability but makes the project more identifiable as an issuer. This is a choice
 for the owner with a lawyer.
 
-**7. Tax. Unknown.** Every carried over address receives about 1.357 times its old balance. Whether any of that is income for its owner
+**8. No terms of use or privacy policy. Practical.** The website, explorer, faucet and wallet have none. Exchanges and
+EU users expect both. The faucet logs IP addresses to limit abuse, which an EU privacy policy must disclose.
+
+**9. Tax. Unknown.** Every carried over address receives about 1.357 times its old balance. Whether any of that is income for its owner
 depends on each country's rules. The project should not give tax advice and should say so.
 
 ## J.11 Answers to the questions listing teams ask
@@ -304,7 +332,7 @@ depends on each country's rules. The project should not give tax advice and shou
 | Can anyone raise the supply? | No. No vote, key or person can ever raise the 300M cap. |
 | Admin key, freeze, blacklist, upgrade key? | None. The only freeze is the published rule for unmoved old style coins. |
 | Does holding THC pay anything? | No. Rewards are earned only by staking. |
-| Does the project earn fees or revenue from THC? | No. Fees go to stakers. |
+| Does the project earn fees or revenue from THC? | No. Network fees go to stakers. The planned Base bridge charges up to 0.05 THC per redemption; who receives it must be settled before it opens (J.5). |
 | Does the project promise price, returns or listings? | No. Public copy has no price or returns talk; the roadmap wording is being cleaned up. |
 | Who runs the network? | Anyone with THC can stake. Testnet is concentrated on the project's servers; mainnet launches with outside stakers. |
 | Is the code open and audited? | Open source, GPLv3. In house audit published (this report); outside audit planned. |
@@ -316,15 +344,33 @@ depends on each country's rules. The project should not give tax advice and shou
 
 1. Decide the old exchange wallet question (J.10 item 1). Option (a) is free only before genesis.
 2. Confirm in writing that no one holds a claim to the rewards pool, reserve wallet or contract balances.
-3. Remove the commodity claims and change the roadmap and pool wording (J.3.4 items 2 to 5).
-4. Line up independent stakers for launch and publish the project's own block share.
-5. Collect the project's old public statements from 2014 to 2026 and keep them on file.
-6. Keep the Base bridge closed to the public until its operator and registration question is reviewed.
-7. Draft a MiCA format white paper.
-8. When money allows, ask a U.S. lawyer to review this appendix. Reviewing a finished analysis costs far less than
+3. Remove the commodity claims and change the roadmap and pool wording (J.3.4 items 2 to 5). On the website: the
+   "Pool Coins Go Back to Holders" heading, "returned" in the FAQ, "exchange listings" in the roadmap and the "Where
+   should THC trade first?" poll. On the Buy page, describe swapping on Base with any wallet rather than "the Coinbase
+   app", so it does not read as a Coinbase listing.
+4. Remove the cannabis payment pitch and the cannabis company names from the home page (J.8), and the "Industry
+   Validation" list of food companies that "have already invested billions": it borrows other companies' names and
+   reads as a reason to expect THC to grow.
+5. Line up independent stakers for launch and publish the project's own block share.
+6. Collect the project's old public statements from 2014 to 2026 and keep them on file.
+7. Keep the Base bridge closed to the public until its operator and registration question is reviewed.
+8. Draft a MiCA format white paper.
+9. Publish terms of use and a privacy policy for the site, explorer, faucet and wallet.
+10. When money allows, ask a U.S. lawyer to review this appendix. Reviewing a finished analysis costs far less than
    writing one.
 
-## J.13 Sources
+## J.13 What this analysis does not cover
+
+* **Countries other than the U.S. and the EU.** The UK, Singapore, Japan, South Korea, Hong Kong, Dubai and others
+  each have their own rules, and an exchange based there will apply them. Proof of work and proof of stake coins with
+  no issuer sales are usually treated like Bitcoin in those places, but that has not been checked here.
+* **State securities and money transmission laws** in each U.S. state, including New York, where an exchange needs
+  state approval to list a coin.
+* **Tax** for the project or for anyone who owns THC.
+* **The game (Bud Empire).** Its credits are play credits, not THC, and it is limited to ages 21 and up. If credits
+  could ever be bought or cashed out, it would need its own gambling and consumer law review.
+
+## J.14 Sources
 
 * SEC, "SEC Clarifies the Application of Federal Securities Laws to Crypto Assets", press release 2026-30, March 17,
   2026: sec.gov/newsroom/press-releases/2026-30-sec-clarifies-application-federal-securities-laws-crypto-assets
@@ -341,6 +387,10 @@ depends on each country's rules. The project should not give tax advice and shou
 * Regulation (EU) 2023/1114 (MiCA), Articles 5, 6 and 8, and ESMA questions and answers on white papers
   (esma.europa.eu)
 * Coinbase, "Asset legal review" (help.coinbase.com)
+* Federal Register 91 FR 22714 (April 28, 2026), DEA final rule placing FDA approved and state medical marijuana
+  products in Schedule III; American Bar Association, "Federal Cannabis Rescheduling: Status Update"
+* Vicente LLP, "Federal Hemp Definition Change: Synthetic and Artificial Cannabinoids Now Prohibited" (effective dates
+  November 12 and December 11, 2026); Congressional Research Service Insight IN12620
 * Axios, "Crypto customers leave money on the table in Bittrex bankruptcy", September 15, 2023; The Block, "Bittrex
   Global to wind down operations", November 20, 2023
 * Project records: whitepaper, snapshot data, Appendices A to I of this audit
