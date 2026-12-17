@@ -24,7 +24,7 @@ Every legal source is a public document listed in J.13. Where we are unsure, we 
 | Is the project a money transmitter? | No, as long as it never holds or moves other people's coins. | Fairly confident | Running the Base bridge or any custodial service itself |
 | Can THC be listed in the EU? | Yes, with a MiCA white paper notified by a legal person or by the exchange. | Confident about the rule; the filer is open | Project has no legal entity today |
 | Does the website's cannabis payment pitch create risk? | Yes. Marijuana sales are still federally illegal outside state medical programs, so offering payments to cannabis sellers invites money laundering questions. | Confident | Removing the pitch, or limiting it to lawful hemp and medical licensees with a lawyer's review |
-| Biggest open legal risk | The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. The owner has decided to keep the spread (J.10). | Moderate to high, lowered by written notice to Bittrex's estates | A claim from a Bittrex estate or its former customers |
+| Biggest open legal risk | The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. The owner has decided to keep the spread (J.10); notice sent to Bittrex's estates, no objection as of December 17, 2026. | Moderate, lowered by the written notice | A claim from a Bittrex estate or its former customers |
 
 The rest of this appendix explains each answer and shows the work.
 
@@ -298,13 +298,14 @@ cost:
 * **Written notice before mainnet** to the Bittrex Inc. plan administrator (through the Delaware case), Bittrex Global
   GmbH in liquidation (Liechtenstein) and the joint liquidators of Bittrex Global (Bermuda). The notice gives the
   address, the balance, what the snapshot will do, the mainnet date, and a date by which to reply. Keep every reply,
-  or proof that no reply came. **Status: sent December 17, 2026, with replies requested by January 8, 2027. The
-  notice commits the project not to start mainnet before January 9, 2027.**
+  or proof that no reply came. **Status: sent December 17, 2026, with replies requested by January 8, 2027. As of
+  December 17, 2026 no estate has objected, and the project is proceeding with the spread. The notice commits the
+  project not to start mainnet before January 9, 2027.**
 * **Full public disclosure:** the address, the balance and the reason, on the Numbers page and in this audit.
 * **Accurate words:** say "untouched since Bittrex wound down" and "spread to every carried over address in
   proportion to its balance". Do not say the coins were abandoned or that Bittrex is "gone": its estates still exist.
-* **If a Bittrex estate objects before mainnet,** reconsider. Leaving the coins at their own address is free only
-  before genesis.
+* **Plan of record: the spread goes ahead.** If a Bittrex estate objects before mainnet, the project will reconsider;
+  leaving the coins at their own address is free only before genesis.
 
 **2. The cannabis payment pitch on the website. High for listings.** See J.8. Easy to fix: it is website text.
 

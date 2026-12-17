@@ -56,7 +56,7 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | M-2 | Medium | After the quantum freeze, OP_SENDER still accepts elliptic curve signatures | FIXED: no transaction may carry OP_SENDER once old style signatures are frozen |
 | M-3 | Medium | After Phase A and the backstop, standard transactions can not call contracts | FIXED and tested (4 of 4): vault coins pay for contract calls, each vault has its own msg.sender, unused gas returns to the vault |
 | M-4 | Medium | The header proof of stake check is skipped whenever the tip is over 2 hours old | FIXED: the check runs whenever the staked coin is known; only headers whose coin is not yet known are deferred, so sync after time away still works |
-| L-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins | ACCEPTED by the owner on December 17, 2026, to avoid a 20% address of unknown control. Notice SENT to the three estates on December 17, 2026, replies due January 8, 2027; mainnet not before January 9, 2027. Disclosure and wording OPEN (appendix J.10) |
+| L-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins | ACCEPTED by the owner on December 17, 2026, to avoid a 20% address of unknown control. Notice SENT to the three estates on December 17, 2026; no objection as of that date; replies due January 8, 2027; mainnet not before January 9, 2027; the spread goes ahead. Disclosure and wording OPEN (appendix J.10) |
 | L-2 | Low | A full message pool refused everything for a week | FIXED and tested: lowest scoring messages are evicted |
 | L-3 | Low | Peers with slow clocks were disconnected for relaying valid messages | FIXED: time failures no longer punish the peer |
 | L-4 | Medium | The Base bridge operator may need money transmitter review | DECIDED: the 0.05 THC redemption fee only pays the network fee, the operator keeps nothing, savings above a working amount are burned; bridge closed to the public until review. Code change for the burn OPEN (appendix J.5) |
@@ -671,7 +671,7 @@ Every legal source is a public document listed in J.13. Where we are unsure, we 
 | Is the project a money transmitter? | No, as long as it never holds or moves other people's coins. | Fairly confident | Running the Base bridge or any custodial service itself |
 | Can THC be listed in the EU? | Yes, with a MiCA white paper notified by a legal person or by the exchange. | Confident about the rule; the filer is open | Project has no legal entity today |
 | Does the website's cannabis payment pitch create risk? | Yes. Marijuana sales are still federally illegal outside state medical programs, so offering payments to cannabis sellers invites money laundering questions. | Confident | Removing the pitch, or limiting it to lawful hemp and medical licensees with a lawyer's review |
-| Biggest open legal risk | The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. The owner has decided to keep the spread (J.10). | Moderate to high, lowered by written notice to Bittrex's estates | A claim from a Bittrex estate or its former customers |
+| Biggest open legal risk | The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. The owner has decided to keep the spread (J.10); notice sent to Bittrex's estates, no objection as of December 17, 2026. | Moderate, lowered by the written notice | A claim from a Bittrex estate or its former customers |
 
 The rest of this appendix explains each answer and shows the work.
 
@@ -945,13 +945,14 @@ cost:
 * **Written notice before mainnet** to the Bittrex Inc. plan administrator (through the Delaware case), Bittrex Global
   GmbH in liquidation (Liechtenstein) and the joint liquidators of Bittrex Global (Bermuda). The notice gives the
   address, the balance, what the snapshot will do, the mainnet date, and a date by which to reply. Keep every reply,
-  or proof that no reply came. **Status: sent December 17, 2026, with replies requested by January 8, 2027. The
-  notice commits the project not to start mainnet before January 9, 2027.**
+  or proof that no reply came. **Status: sent December 17, 2026, with replies requested by January 8, 2027. As of
+  December 17, 2026 no estate has objected, and the project is proceeding with the spread. The notice commits the
+  project not to start mainnet before January 9, 2027.**
 * **Full public disclosure:** the address, the balance and the reason, on the Numbers page and in this audit.
 * **Accurate words:** say "untouched since Bittrex wound down" and "spread to every carried over address in
   proportion to its balance". Do not say the coins were abandoned or that Bittrex is "gone": its estates still exist.
-* **If a Bittrex estate objects before mainnet,** reconsider. Leaving the coins at their own address is free only
-  before genesis.
+* **Plan of record: the spread goes ahead.** If a Bittrex estate objects before mainnet, the project will reconsider;
+  leaving the coins at their own address is free only before genesis.
 
 **2. The cannabis payment pitch on the website. High for listings.** See J.8. Easy to fix: it is website text.
 
