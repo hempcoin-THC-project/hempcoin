@@ -31,7 +31,7 @@ of the key equals the program, and the signature verifies over the hash.
 
 * test/thc/custody/vault_spend_example.json: a complete spend with every value in hex: address, program, output script,
   amount, unsigned transaction, BIP143 preimage, signature hash, public key, signature and signed transaction.
-* test/thc/custody/vault_verify.c: a 40 line verifier using the ML-DSA-44 code the node ships (PQClean). It checks the
+* test/thc/custody/vault_verify.c: a short verifier (25 lines) using the ML-DSA-44 code the node ships (PQClean). It checks the
   example's signature, and fails if the hash, the amount or any output changes, or if the hash bytes are reversed.
 * test/thc/custody/address_vectors.json: 38 mainnet address vectors (vault, hash vault, cold staking vault, legacy,
   P2SH and native SegWit), valid and corrupted, each with the node's own verdict. All upper case bech32m is valid;
