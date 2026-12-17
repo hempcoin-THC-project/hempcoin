@@ -7,6 +7,7 @@
 #include <script/script.h>
 #include <addresstype.h>
 #include <core_io.h>
+#include <primitives/transaction.h>
 #include <rpc/util.h>
 #include <util/strencodings.h>
 #include <key_io.h>
@@ -178,6 +179,89 @@ QLabel* wrapLabel(const QString& text, const QString& name = QString())
     l->setTextInteractionFlags(Qt::TextSelectableByMouse);
     if (!name.isEmpty()) l->setObjectName(name);
     return l;
+}
+
+// THC build 19: claims pay each old address into its own vault address as staking pieces of about 10,000 THC
+// (at most 100), all to that same address. A big coin that wins rests 500 blocks; in pieces, only the winning
+// piece rests, so a large balance never goes fully idle, and cold vaults (which the staker never splits) are
+// covered too. Same rule as the staker's own split (-stakesplittarget 10000, -stakesplitmax 100).
+constexpr CAmount CLAIM_PIECE_TARGET{10000 * COIN};
+constexpr int CLAIM_PIECE_MAX{100};
+constexpr int64_t CLAIM_TX_VBYTES{90000}; // stay under the 100,000 vbyte standard transaction limit
+
+int ClaimPieces(CAmount amount)
+{
+    if (amount < 2 * CLAIM_PIECE_TARGET) return 1;
+    return (int)std::min<CAmount>(amount / CLAIM_PIECE_TARGET, CLAIM_PIECE_MAX);
+}
+
+// Fee share one old address pays: 450 sat per vbyte, 180 bytes per old coin, 50 per vault output (piece).
+CAmount ClaimFee(size_t coins, int pieces, bool first_in_tx)
+{
+    return 450 * (180 * (CAmount)coins + 50 * (CAmount)pieces) + (first_in_tx ? 450 * 12 : 0);
+}
+
+// One claim slice: coins of one old address that go into one transaction.
+struct ClaimSlice {
+    std::string key;
+    std::vector<size_t> idx;
+    CAmount sum{0};
+};
+
+// Groups coins into transactions under the size limit. Each group keeps its order; a big group is cut into slices
+// that all pay the same vault address. Two groups never share an output.
+std::vector<std::vector<ClaimSlice>> PlanClaimParts(const std::vector<std::pair<std::string, std::vector<size_t>>>& groups,
+                                                    const std::vector<CAmount>& amount)
+{
+    std::vector<std::vector<ClaimSlice>> parts(1);
+    int64_t used = 12;
+    for (const auto& [key, idx] : groups) {
+        ClaimSlice cur{key, {}, 0};
+        for (size_t i : idx) {
+            const CAmount ns = cur.sum + amount[i];
+            int64_t extra = 180 + 50 * (int64_t)(ClaimPieces(ns) - (cur.idx.empty() ? 0 : ClaimPieces(cur.sum)));
+            if (used + extra > CLAIM_TX_VBYTES) {
+                if (!cur.idx.empty()) parts.back().push_back(cur);
+                parts.emplace_back();
+                used = 12;
+                cur = ClaimSlice{key, {}, 0};
+                extra = 180 + 50 * (int64_t)ClaimPieces(amount[i]);
+            }
+            cur.idx.push_back(i);
+            cur.sum += amount[i];
+            used += extra;
+        }
+        if (!cur.idx.empty()) parts.back().push_back(cur);
+    }
+    while (!parts.empty() && parts.back().empty()) parts.pop_back();
+    return parts;
+}
+
+// Pays net to addr as ClaimPieces(gross) equal pieces (the first takes the rounding).
+void AddPieces(std::vector<std::pair<std::string, CAmount>>& outs, const std::string& addr, CAmount net, CAmount gross)
+{
+    const int pieces = ClaimPieces(gross);
+    const CAmount each = net / pieces;
+    outs.emplace_back(addr, net - each * (pieces - 1));
+    for (int p = 1; p < pieces; ++p) outs.emplace_back(addr, each);
+}
+
+// Unsigned raw transaction. Built here because createrawtransaction refuses the same address twice, and the
+// pieces all go to one vault address. Same version, sequence and lock time as createrawtransaction uses.
+std::string BuildClaimTx(const std::vector<std::pair<std::string, int>>& ins, const std::vector<std::pair<std::string, CAmount>>& outs)
+{
+    CMutableTransaction tx;
+    for (const auto& [txid, n] : ins) {
+        const auto id = Txid::FromHex(txid);
+        if (!id) throw std::runtime_error("bad coin id");
+        tx.vin.emplace_back(COutPoint(*id, (uint32_t)n));
+    }
+    for (const auto& [addr, value] : outs) {
+        const CTxDestination dest = DecodeDestination(addr);
+        if (!IsValidDestination(dest)) throw std::runtime_error("bad vault address");
+        tx.vout.emplace_back(value, GetScriptForDestination(dest));
+    }
+    return EncodeHexTx(CTransaction(tx));
 }
 } // namespace
 
@@ -581,7 +665,8 @@ void ThcToolsPage::refresh()
     // THC: vault coins that just won a block are not in the list above (they are resting and can't be spent yet).
     // Count them, and when each comes back, so the screen always shows the whole vault.
     double restingAmt = 0, youngAmt = 0;
-    int restSoon = 0, restLate = 0, youngLate = 0;
+    int restLate = 0, youngLate = 0;
+    std::map<int, double> restByLeft; // blocks until back -> THC coming back then
     std::set<std::string> vaultAddrs;
     {
         int MATURITY = THC_STAKE_MATURITY;
@@ -610,7 +695,7 @@ void ThcToolsPage::refresh()
                 const int left = std::max(0, MATURITY - conf);
                 if (resting) {
                     restingAmt += amt;
-                    restSoon = restSoon == 0 ? left : std::min(restSoon, left);
+                    restByLeft[left] += amt;
                     restLate = std::max(restLate, left);
                 } else if (conf < MATURITY) {
                     youngAmt += amt;
@@ -667,6 +752,15 @@ void ThcToolsPage::refresh()
         } catch (...) {
         }
     }
+    // Build 19: both tiles say the same thing, by the clock: "31,000 resting until 4:45 pm", or with two or more
+    // wins "1,550,000 back at 2:50 pm, all back at 4:45 pm" (first group and last group).
+    QString restText;
+    if (!restByLeft.empty()) {
+        if (restByLeft.size() == 1)
+            restText = tr("%1 resting until %2").arg(fmtThc(restingAmt, 0), blocksToTime(restLate, true));
+        else
+            restText = tr("%1 back at %2, all back at %3").arg(fmtThc(restByLeft.begin()->second, 0), blocksToTime(restByLeft.begin()->first, true), blocksToTime(restLate, true));
+    }
     const bool on = vaultStakingOn || (regularOn && regularWeight > 0);
     stakeValue->setText(on ? "ON" : "OFF");
     stakeValue->setStyleSheet(QString("color: %1;").arg(on ? C_G300 : "#e0a050"));
@@ -675,7 +769,7 @@ void ThcToolsPage::refresh()
     const double vaultTotal = inVault + restingAmt;
     if (vaultStakingOn) {
         QString s = tr("Staking %1 of %2 THC").arg(fmtThc(vWeight, 0), fmtThc(vaultTotal, 0));
-        if (restingAmt > 0) s += tr(" · %1 resting after a win, back in %2").arg(fmtThc(restingAmt, 0), blocksToTime(restSoon));
+        if (restingAmt > 0) s += " · " + restText;
         else if (youngAmt > 0) s += tr(" · %1 starts in %2").arg(fmtThc(youngAmt, 0), blocksToTime(youngLate));
         s += tr(" · %1 blocks won").arg(vBlocks);
         stakeSub->setText(s);
@@ -687,7 +781,7 @@ void ThcToolsPage::refresh()
     if (haveCoins) {
         vaultValue->setText(fmtThc(inVault + restingAmt));
         vaultSub->setText(notVault > 0.00000001 ? tr("%1 THC not in a vault yet").arg(fmtThc(notVault))
-                          : restingAmt > 0 ? tr("All protected · %1 resting after a win (can't be sent for %2)").arg(fmtThc(restingAmt, 0), blocksToTime(restLate))
+                          : restingAmt > 0 ? tr("All protected · %1 (resting coins can't be sent until then)").arg(restText)
                           : inVault > 0 ? tr("All your THC is protected") : tr("Post quantum protection"));
         if (notVault > 0.00000001) {
             stepVault->setText(tr("<b style='color:%1'>%2 THC is not in a vault.</b> Old style addresses (they start with %3) are not safe "
@@ -710,8 +804,8 @@ void ThcToolsPage::refresh()
     if (vaultStakingOn) {
         QString detail;
         if (restingAmt > 0)
-            detail += tr("%1 THC just won and is resting until %2 (a winning coin rests %3 blocks before it can stake or be sent again; "
-                         "big coins are paid back in pieces so only a piece rests next time). ").arg(fmtThc(restingAmt, 0), blocksToTime(restLate, true)).arg(thcMaturity);
+            detail += tr("Coins that won are resting: %1 THC (%2). A winning coin rests %3 blocks before it can stake or be sent again; "
+                         "big coins come back in pieces so only one piece rests next time. ").arg(fmtThc(restingAmt, 0), restText).arg(thcMaturity);
         if (youngAmt > 0)
             detail += tr("%1 THC arrived recently and starts staking in %2 (new coins wait %3 blocks first). ").arg(fmtThc(youngAmt, 0), blocksToTime(youngLate)).arg(thcMaturity);
         stepStake->setText(tr("<b style='color:%1'>Staking is ON.</b> Each block you win pays at least 0.9 THC into your vault. %2"
@@ -977,8 +1071,10 @@ void ThcToolsPage::protectCoins()
         lp.push_back(1);
         const UniValue u = rpc("listunspent", lp);
         // One to one (Tim, Dec 16): each old address keeps its own balance on its own new vault address.
+        // Build 19: paid in staking pieces at that one address (see ClaimPieces).
         struct Coin { std::string txid; int vout; CAmount amount; };
-        std::map<std::string, std::vector<Coin>> by_addr;
+        std::vector<Coin> coins;
+        std::map<std::string, std::vector<size_t>> by_addr;
         std::vector<std::string> order;
         CAmount total = 0;
         for (size_t i = 0; i < u.size(); ++i) {
@@ -988,7 +1084,8 @@ void ThcToolsPage::protectCoins()
             if (a.empty() || IsVaultAddress(a)) continue;
             if (by_addr.find(a) == by_addr.end()) order.push_back(a);
             const CAmount v = AmountFromValue(c["amount"]);
-            by_addr[a].push_back(Coin{c["txid"].get_str(), c["vout"].getInt<int>(), v});
+            by_addr[a].push_back(coins.size());
+            coins.push_back(Coin{c["txid"].get_str(), c["vout"].getInt<int>(), v});
             total += v;
         }
         if (order.empty()) {
@@ -998,48 +1095,37 @@ void ThcToolsPage::protectCoins()
         }
         if (QMessageBox::question(this, tr("Protect your coins"),
                 tr("Move %1 THC from %2 address(es) into your vault?\n\nEach address gets its own vault address and keeps its own balance; "
-                   "nothing is combined. The coins stay in this wallet. A small network fee comes out of each address.")
+                   "nothing is combined. Big balances arrive as staking pieces of about 10,000 THC at that same address, so after a "
+                   "win only one piece rests. The coins stay in this wallet. A small network fee comes out of each address.")
                     .arg(fmtThc(total / 1e8, 8)).arg((int)order.size())) != QMessageBox::Yes) return;
-        // Parts of up to 500 coins; each address pays its own fee share (450 sat per vbyte, 180 bytes a coin, 50 an output).
+        // Transactions under the size limit; each address pays its own fee share (see ClaimFee).
+        std::vector<std::pair<std::string, std::vector<size_t>>> groups;
+        std::vector<CAmount> amounts;
+        for (const Coin& c : coins) amounts.push_back(c.amount);
+        for (const std::string& a : order) groups.emplace_back(a, by_addr[a]);
+        const auto plan = PlanClaimParts(groups, amounts);
         std::map<std::string, std::string> vault_for;
         QStringList txids;
         QString err;
         int left = 0;
-        std::vector<std::pair<std::string, std::vector<Coin>>> slices;
-        for (const std::string& a : order) {
-            const auto& list = by_addr[a];
-            for (size_t at = 0; at < list.size(); at += 500)
-                slices.emplace_back(a, std::vector<Coin>(list.begin() + at, list.begin() + std::min(list.size(), at + 500)));
-        }
-        size_t si = 0;
-        while (si < slices.size() && err.isEmpty()) {
-            UniValue ins(UniValue::VARR), outs(UniValue::VOBJ);
-            size_t count = 0;
-            for (; si < slices.size() && count + slices[si].second.size() <= 500; ++si) {
-                const auto& [a, list] = slices[si];
-                CAmount sum = 0;
-                for (const Coin& c : list) sum += c.amount;
-                const CAmount fee = 450 * (180 * (CAmount)list.size() + 50) + (outs.empty() ? 450 * 12 : 0);
-                if (sum <= fee + 1000) { ++left; continue; }
-                std::string& vaddr = vault_for[a];
+        for (size_t n = 0; n < plan.size() && err.isEmpty(); ++n) {
+            std::vector<std::pair<std::string, int>> ins;
+            std::vector<std::pair<std::string, CAmount>> outs;
+            for (const ClaimSlice& sl : plan[n]) {
+                const CAmount fee = ClaimFee(sl.idx.size(), ClaimPieces(sl.sum), outs.empty());
+                if (sl.sum <= fee + 1000) { ++left; continue; }
+                std::string& vaddr = vault_for[sl.key];
                 if (vaddr.empty()) {
                     UniValue lab(UniValue::VARR);
                     lab.push_back("vault");
                     vaddr = rpc("getnewvaultaddress", lab).get_str();
                 }
-                for (const Coin& c : list) {
-                    UniValue in(UniValue::VOBJ);
-                    in.pushKV("txid", c.txid); in.pushKV("vout", c.vout);
-                    ins.push_back(in);
-                }
-                outs.pushKV(vaddr, ValueFromAmount(sum - fee));
-                count += list.size();
+                for (size_t i : sl.idx) ins.emplace_back(coins[i].txid, coins[i].vout);
+                AddPieces(outs, vaddr, sl.sum - fee, sl.sum);
             }
             if (outs.empty()) continue;
             try {
-                UniValue cp(UniValue::VARR);
-                cp.push_back(ins); cp.push_back(outs);
-                const std::string raw = rpc("createrawtransaction", cp, false).get_str();
+                const std::string raw = BuildClaimTx(ins, outs);
                 UniValue sp(UniValue::VARR);
                 sp.push_back(raw);
                 const UniValue signedtx = rpc("signrawtransactionwithwallet", sp);
@@ -1457,26 +1543,20 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
     }
     if (QMessageBox::question(this, tr("Move your coins"),
             tr("Found %1 THC on %2 coins at %3 old addresses.\n\nMove each old address into its own new vault address in this wallet? "
-               "Every address keeps its own balance; nothing is combined. A small network fee applies to each address.")
+               "Every address keeps its own balance; nothing is combined. Big balances arrive as staking pieces of about 10,000 THC "
+               "at that same address, so after a win only one piece rests. A small network fee applies to each address.")
                 .arg(fmtThc(total / 1e8, 8)).arg(coins.size()).arg(addr_order.size())) != QMessageBox::Yes) {
         status->setText(tr("Found %1 THC. Nothing was moved.").arg(fmtThc(total / 1e8, 8)));
         return;
     }
-    // 3. Plan parts of up to 500 coins. Each old address pays its own fee share out of its own coins:
-    //    450 sat per vbyte, 180 bytes per old coin (uncompressed keys) plus 50 bytes for its vault output.
-    //    An address too small to pay its share stays where it is (never merged into another).
-    struct Slice { std::string spk; std::vector<size_t> idx; };
-    std::vector<std::vector<Slice>> plan(1);
-    size_t in_part = 0;
-    for (const std::string& spk : addr_order) {
-        const std::vector<size_t>& list = by_addr[spk];
-        for (size_t at = 0; at < list.size();) {
-            if (in_part >= 500) { plan.emplace_back(); in_part = 0; }
-            const size_t take = std::min(list.size() - at, (size_t)500 - in_part);
-            plan.back().push_back(Slice{spk, std::vector<size_t>(list.begin() + at, list.begin() + at + take)});
-            at += take; in_part += take;
-        }
-    }
+    // 3. Plan transactions under the size limit. Each old address pays its own fee share out of its own coins
+    //    (ClaimFee: 180 bytes per old coin, uncompressed keys, plus 50 per vault piece) and is paid in staking pieces
+    //    at its own vault address. An address too small to pay its share stays where it is (never merged).
+    std::vector<std::pair<std::string, std::vector<size_t>>> groups;
+    std::vector<CAmount> amounts;
+    for (const Found& f : coins) amounts.push_back(f.amount);
+    for (const std::string& spk : addr_order) groups.emplace_back(spk, by_addr[spk]);
+    const auto plan = PlanClaimParts(groups, amounts);
     std::map<std::string, std::string> vault_for;               // old address script -> its own new vault address
     const int parts = (int)plan.size();
     QProgressDialog prog2(tr("Moving your coins into your vault"), QString(), 0, parts, this);
@@ -1489,16 +1569,16 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
         prog2.setValue(n);
         prog2.setLabelText(tr("Moving your coins into your vault\nPart %1 of %2").arg(n + 1).arg(parts));
         QCoreApplication::processEvents();
-        UniValue ins(UniValue::VARR), prev(UniValue::VARR), keyset(UniValue::VARR), outs(UniValue::VOBJ);
+        std::vector<std::pair<std::string, int>> ins;
+        std::vector<std::pair<std::string, CAmount>> outs;
+        UniValue prev(UniValue::VARR), keyset(UniValue::VARR);
         std::set<std::string> used;
         CAmount part_moved = 0;
         try {
-            for (const Slice& sl : plan[n]) {
-                CAmount sum = 0;
-                for (size_t i : sl.idx) sum += coins[i].amount;
-                const CAmount fee = 450 * (180 * (CAmount)sl.idx.size() + 50) + (outs.empty() ? 450 * 12 : 0);
-                if (sum <= fee + 1000) { ++left; continue; }      // too small to move on its own: stays put
-                std::string& vaddr = vault_for[sl.spk];
+            for (const ClaimSlice& sl : plan[n]) {
+                const CAmount fee = ClaimFee(sl.idx.size(), ClaimPieces(sl.sum), outs.empty());
+                if (sl.sum <= fee + 1000) { ++left; continue; }      // too small to move on its own: stays put
+                std::string& vaddr = vault_for[sl.key];
                 if (vaddr.empty()) {
                     UniValue lab(UniValue::VARR);
                     lab.push_back("vault");
@@ -1506,21 +1586,17 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
                 }
                 for (size_t i : sl.idx) {
                     const Found& f = coins[i];
-                    UniValue in(UniValue::VOBJ);
-                    in.pushKV("txid", f.txid); in.pushKV("vout", f.vout);
-                    ins.push_back(in);
+                    ins.emplace_back(f.txid, f.vout);
                     UniValue pv(UniValue::VOBJ);
                     pv.pushKV("txid", f.txid); pv.pushKV("vout", f.vout); pv.pushKV("scriptPubKey", f.spk); pv.pushKV("amount", ValueFromAmount(f.amount));
                     prev.push_back(pv);
                 }
-                if (used.insert(sl.spk).second) keyset.push_back(wif_for_script[sl.spk]);
-                outs.pushKV(vaddr, ValueFromAmount(sum - fee));
-                part_moved += sum - fee;
+                if (used.insert(sl.key).second) keyset.push_back(wif_for_script[sl.key]);
+                AddPieces(outs, vaddr, sl.sum - fee, sl.sum);
+                part_moved += sl.sum - fee;
             }
             if (outs.empty()) continue;
-            UniValue cp(UniValue::VARR);
-            cp.push_back(ins); cp.push_back(outs);
-            const std::string raw = rpc("createrawtransaction", cp, false).get_str();
+            const std::string raw = BuildClaimTx(ins, outs);
             UniValue sp(UniValue::VARR);
             sp.push_back(raw); sp.push_back(keyset); sp.push_back(prev);
             const UniValue signedtx = rpc("signrawtransactionwithkey", sp, false);
