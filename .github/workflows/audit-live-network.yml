@@ -1,0 +1,126 @@
+# Audit round 2 (December 17, 2026). Never publishes anything.
+# 1. live: a fresh node syncs the live Seedling testnet and measures block times, who makes the blocks
+#    (decentralization), rescue blocks, jackpot counts against the odds, and supply against the rules.
+# 2. infra: checks our own servers from the outside: open ports (the node's RPC port must be closed), TLS versions,
+#    certificates and web security headers.
+name: Audit live network and infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'Release tag for the node', default: 'seedling-build-19' }
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-live-network.yml']
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || 'seedling-build-19' }}
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Download and check the published node
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download "$TAG" -R "${{ github.repository }}" -p HempCoin-linux64.tar.gz -p SHA256SUMS.txt
+          grep HempCoin-linux64.tar.gz SHA256SUMS.txt | sha256sum -c
+          tar xzf HempCoin-linux64.tar.gz
+          HempCoin-linux64/hempcoind -version | head -1
+      - name: Sync the live testnet
+        run: |
+          D="$RUNNER_TEMP/thc"; mkdir -p "$D"
+          A="-testnet -datadir=$D -rpcuser=u -rpcpassword=p -rpcport=19555"
+          N=HempCoin-linux64/hempcoind; C="HempCoin-linux64/hempcoin-cli $A"
+          $N $A -txindex=1 -printtoconsole=0 &
+          for i in $(seq 1 300); do $C getblockcount >/dev/null 2>&1 && break; sleep 1; done
+          # synced when our height matches the best header and stays there for a minute
+          last=-1; still=0
+          for i in $(seq 1 5400); do
+            h=$($C getblockcount 2>/dev/null || echo 0); hd=$($C getblockchaininfo 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["headers"])' 2>/dev/null || echo 0)
+            [ $((i % 60)) -eq 0 ] && echo "height $h headers $hd"
+            if [ "$h" -gt 1000 ] && [ "$h" = "$hd" ]; then if [ "$h" = "$last" ]; then still=$((still+1)); else still=0; fi; else still=0; fi
+            last=$h; [ $still -ge 30 ] && break; sleep 2
+          done
+          echo "synced at $($C getblockcount)"
+      - name: Measure the chain
+        run: |
+          cat > measure.py <<'PY'
+          import base64, json, statistics, sys, urllib.request
+          URL = 'http://127.0.0.1:19555/'; AUTH = 'Basic ' + base64.b64encode(b'u:p').decode()
+          def rpc(m, *p):
+              r = urllib.request.Request(URL, json.dumps({'id': 1, 'method': m, 'params': list(p)}).encode(), {'Authorization': AUTH})
+              return json.load(urllib.request.urlopen(r, timeout=120))['result']
+          tip = rpc('getblockcount'); START = 503   # testnet staking starts at 503 (proof of work before)
+          times, stakers, pow_after, kinds = [], {}, [], {}
+          prev_t = None; supply_rule = None
+          for h in range(START, tip + 1):
+              b = rpc('getblock', rpc('getblockhash', h), 2)
+              if prev_t is not None: times.append(b['time'] - prev_t)
+              prev_t = b['time']
+              if len(b['tx']) > 1 and b['tx'][1]['vin'] and 'coinbase' not in b['tx'][1]['vin'][0] and len(b['tx'][1]['vout']) > 1 and b['tx'][1]['vout'][0]['value'] == 0:
+                  spk = b['tx'][1]['vout'][1]['scriptPubKey']
+                  who = spk.get('address') or spk.get('hex', '')[:20]
+                  stakers[who] = stakers.get(who, 0) + 1
+              else:
+                  pow_after.append(h)
+              k = rpc('getthcblockinfo', h)
+              kinds[k.get('kind', '?')] = kinds.get(k.get('kind', '?'), 0) + 1
+              if h == tip: supply_rule = k.get('supply')
+          n = tip - START + 1
+          staked = sum(stakers.values())
+          order = sorted(stakers.items(), key=lambda x: -x[1])
+          cum, nak = 0, 0
+          for _, c in order:
+              cum += c; nak += 1
+              if cum * 2 > staked: break
+          ts = sorted(times)
+          utx = rpc('gettxoutsetinfo')
+          out = {
+              'tip': tip, 'blocks_measured': n, 'from_height': START,
+              'block_seconds': {'mean': round(statistics.mean(times), 1), 'median': statistics.median(times),
+                                'p95': ts[int(len(ts) * .95)], 'max': ts[-1], 'over_300s': sum(1 for x in times if x > 300),
+                                'negative': sum(1 for x in times if x < 0)},
+              'staked_blocks': staked, 'other_blocks_after_pos_start': len(pow_after), 'other_block_heights_first': pow_after[:20],
+              'distinct_staking_addresses': len(stakers), 'nakamoto_coefficient': nak,
+              'top_stakers_share_pct': [round(c / staked * 100, 2) for _, c in order[:10]],
+              'kinds': kinds,
+              'supply_rule_at_tip': supply_rule, 'utxo_total_amount': utx['total_amount'], 'txouts': utx['txouts'],
+              'chaintips': [{k: t[k] for k in ('height', 'branchlen', 'status')} for t in rpc('getchaintips')][:20],
+              'peers': [p.get('subver') for p in rpc('getpeerinfo')],
+          }
+          print(json.dumps(out, indent=1))
+          json.dump(out, open('live_stats.json', 'w'), indent=1)
+          PY
+          python3 measure.py
+      - uses: actions/upload-artifact@v4
+        with: { name: live-stats, path: live_stats.json }
+
+  infra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q nmap
+      - name: Open ports on our own servers (TCP, top 1000 plus the node ports)
+        run: |
+          for ip in 138.197.114.188 134.209.82.74 167.71.194.168 104.236.11.248 157.245.112.172; do
+            echo "== $ip"; sudo nmap -Pn -sS --top-ports 1000 -p+36777,36778,36877,36878 --open -T4 "$ip" | grep -E '^[0-9]+/|Nmap done' || true
+          done | tee ports.txt
+      - name: TLS and web security headers
+        run: |
+          for host in hempcoin.org explorer.hempcoin.org play.hempcoin.org; do
+            echo "== $host"
+            for v in tls1 tls1_1 tls1_2 tls1_3; do
+              if echo | timeout 10 openssl s_client -connect "$host:443" -servername "$host" -$v >/dev/null 2>&1; then echo "  $v accepted"; else echo "  $v refused"; fi
+            done
+            echo | timeout 10 openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 -noout -issuer -enddate 2>/dev/null | sed 's/^/  /'
+            curl -sS -o /dev/null -D - "https://$host/" | grep -i -E '^(HTTP|strict-transport|content-security|x-frame|x-content-type|referrer-policy|permissions-policy|server):' | sed 's/^/  /'
+            echo "  plain http -> $(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://$host/")"
+          done | tee web.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: infra, path: '*.txt' }
