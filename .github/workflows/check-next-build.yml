@@ -37,7 +37,7 @@ jobs:
         run: |
           export HEMPCOIND="$PWD/build/bin/qtumd"
           fail=0
-          for t in test_claim_pieces test_one_to_one_claim test_stake_split test_wallet_buttons; do
+          for t in test_orphan_inv_stall test_claim_pieces test_one_to_one_claim test_stake_split test_wallet_buttons test_messaging test_mutated_pos_block test_long_range; do
             echo "::group::$t"
             python3 test/thc/$t.py || { echo "FAILED $t"; fail=1; }
             echo "::endgroup::"
