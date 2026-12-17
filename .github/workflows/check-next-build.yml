@@ -1,0 +1,59 @@
+# Check the work branch (claude/next-build) before it is published: builds the Qt wallet and the node, runs the
+# claim and staking tests on the new node, and starts the wallet once without a screen. Never publishes anything:
+# it runs only from claude/audit, which the release workflow ignores.
+name: Check next build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: 'Branch or commit to check', default: 'claude/next-build' }
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/check-next-build.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'claude/next-build' }}
+          submodules: recursive
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config python3 python3-pip libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libxkbcommon-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqrencode-dev libgl-dev
+          pip install --break-system-packages dilithium-py slh-dsa
+      - name: Build the wallet and the node
+        run: |
+          git log --oneline -3
+          cmake -B build -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+      - name: Claim and staking tests on the new node
+        run: |
+          export HEMPCOIND="$PWD/build/bin/qtumd"
+          fail=0
+          for t in test_claim_pieces test_one_to_one_claim test_stake_split test_wallet_buttons; do
+            echo "::group::$t"
+            python3 test/thc/$t.py || { echo "FAILED $t"; fail=1; }
+            echo "::endgroup::"
+          done
+          exit $fail
+      - name: Wallet starts without a screen
+        run: |
+          D="$RUNNER_TEMP/qt"; mkdir -p "$D"
+          QT_QPA_PLATFORM=offscreen build/bin/qtum-qt -regtest -datadir="$D" -server -rpcuser=u -rpcpassword=p -rpcport=19777 -listen=0 -min &
+          pid=$!
+          ok=0
+          for i in $(seq 1 120); do
+            if build/bin/qtum-cli -regtest -rpcuser=u -rpcpassword=p -rpcport=19777 getblockcount 2>/dev/null; then ok=1; break; fi
+            kill -0 $pid 2>/dev/null || break
+            sleep 1
+          done
+          build/bin/qtum-cli -regtest -rpcuser=u -rpcpassword=p -rpcport=19777 stop || true
+          wait $pid || true
+          test $ok -eq 1 && echo "wallet started and answered"
