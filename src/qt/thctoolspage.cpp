@@ -707,12 +707,13 @@ void ThcToolsPage::refresh()
     }
     // Staking: vault coins stake through vault staking, normal coins through regular staking.
     bool regularOn = false;
-    double regularWeight = 0;
+    double regularWeight = 0, netWeight = 0;
     qint64 et = 0;
     try {
         UniValue s = rpc("getstakinginfo", UniValue(UniValue::VARR));
         regularOn = s["staking"].isBool() && s["staking"].get_bool();
         regularWeight = s["weight"].isNum() ? s["weight"].get_real() / 1e8 : 0;
+        netWeight = s["netstakeweight"].isNum() ? s["netstakeweight"].get_real() / 1e8 : 0;
         et = s["expectedtime"].isNum() ? s["expectedtime"].getInt<int64_t>() : 0;
     } catch (...) {
     }
@@ -771,6 +772,15 @@ void ThcToolsPage::refresh()
         QString s = tr("Staking %1 of %2 THC").arg(fmtThc(vWeight, 0), fmtThc(vaultTotal, 0));
         if (restingAmt > 0) s += " · " + restText;
         else if (youngAmt > 0) s += tr(" · %1 starts in %2").arg(fmtThc(youngAmt, 0), blocksToTime(youngLate));
+        // Build 19: how often this wallet should win, from its staking weight against the whole network's
+        // (same estimate as getstakinginfo's expectedtime: block spacing x network weight / our weight).
+        if (vWeight > 0 && netWeight > 0) {
+            const double secs = g_thc_spacing * netWeight / vWeight;
+            const QString every = secs < 3600 ? tr("%1 min").arg(std::max<qint64>(1, qint64(secs / 60 + 0.5)))
+                                  : secs < 172800 ? tr("%1 h").arg(QLocale(QLocale::English).toString(secs / 3600, 'f', secs < 36000 ? 1 : 0))
+                                  : tr("%1 days").arg(QLocale(QLocale::English).toString(secs / 86400, 'f', 0));
+            s += tr(" · about one win every %1").arg(every);
+        }
         s += tr(" · %1 blocks won").arg(vBlocks);
         stakeSub->setText(s);
     } else {

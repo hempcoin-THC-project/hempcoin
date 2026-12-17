@@ -113,7 +113,11 @@ jobs:
           cp build/bin/qtum-qt HempCoin-linux64/hempcoin-qt
           cp build/bin/qtumd HempCoin-linux64/hempcoind
           cp build/bin/qtum-cli HempCoin-linux64/hempcoin-cli
-          strip HempCoin-linux64/hempcoin-*
+          # Build 18 shipped a 524 MB node with full debug info although this step ran; strip each file
+          # explicitly and stop the release if any is still unstripped (the stripped node is about 29 MB).
+          for f in HempCoin-linux64/hempcoin-*; do strip --strip-all "$f"; done
+          ls -la HempCoin-linux64
+          if file HempCoin-linux64/hempcoin-* | grep -q 'not stripped'; then file HempCoin-linux64/hempcoin-*; echo "strip did not work"; exit 1; fi
           (cd HempCoin-linux64 && sha256sum hempcoin-* > SHA256SUMS.txt)
           tar czf HempCoin-linux64.tar.gz HempCoin-linux64
       - uses: actions/upload-artifact@v4
