@@ -17,7 +17,7 @@ jobs:
     name: Windows x64 (cross compiled)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
       - name: Install cross compiler
@@ -25,7 +25,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++-mingw-w64-x86-64-posix nsis cmake pkg-config bison python3 curl zip
       - name: Cache dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: depends/x86_64-w64-mingw32
           key: depends-win-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
@@ -46,7 +46,7 @@ jobs:
             x86_64-w64-mingw32-gcc -O2 -municode -mwindows -s -static launcher.c res.o -o "../../../HempCoin-win64/Start HempCoin Testnet.exe")
           (cd HempCoin-win64 && sha256sum *.exe > SHA256SUMS.txt)
           zip -r HempCoin-win64.zip HempCoin-win64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: HempCoin-win64
           path: HempCoin-win64.zip
@@ -56,7 +56,7 @@ jobs:
           mkdir -p thc-kat-win
           KAT_COMPILE_ONLY=1 KAT_CFLAGS=-static KAT_BIN=thc-kat-win/thc_kat.exe sh test/thc/crypto_kat/run.sh "$CC"
           cp test/thc/crypto_kat/vectors.txt thc-kat-win/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: thc-kat-win
           path: thc-kat-win
@@ -66,7 +66,7 @@ jobs:
     needs: windows
     runs-on: windows-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: thc-kat-win
       - name: Run the NIST vectors
@@ -81,7 +81,7 @@ jobs:
     name: Linux x64
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
       - name: Install build tools
@@ -91,7 +91,7 @@ jobs:
       # Every library comes from depends (as on Windows and macOS), so the download runs without installing
       # libevent, Boost, OpenSSL and the rest first (audit finding A-2).
       - name: Cache dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: depends/x86_64-pc-linux-gnu
           key: depends-linux-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
@@ -122,7 +122,7 @@ jobs:
           for f in $FILES; do file "HempCoin-linux64/$f"; if file "HempCoin-linux64/$f" | grep -q 'not stripped'; then echo "strip did not work on $f"; exit 1; fi; done
           (cd HempCoin-linux64 && sha256sum $FILES > SHA256SUMS.txt && cat SHA256SUMS.txt)
           tar czf HempCoin-linux64.tar.gz HempCoin-linux64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: HempCoin-linux64
           path: HempCoin-linux64.tar.gz
@@ -131,13 +131,13 @@ jobs:
     name: macOS (Apple Silicon)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: recursive
       - name: Install build tools
         run: brew install cmake pkgconf automake libtool make
       - name: Cache dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: depends/built
           key: depends-mac-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
@@ -158,7 +158,7 @@ jobs:
           cp build/bin/qtum-cli HempCoin-macos/hempcoin-cli
           (cd HempCoin-macos && shasum -a 256 hempcoind hempcoin-cli hempcoin-qt > SHA256SUMS.txt)  # hempcoin-* missed hempcoind
           tar czf HempCoin-macos.tar.gz HempCoin-macos
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: HempCoin-macos
           path: HempCoin-macos.tar.gz
@@ -180,7 +180,7 @@ jobs:
     needs: [windows, linux, windows-kat]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true
