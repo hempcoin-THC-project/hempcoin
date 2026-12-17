@@ -32,6 +32,13 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | 21 | Inflation schedule | PASS. 0.57% a year at start, halving every 8 years. |
 | 22 | Node clock requirement | NOTE. Staked blocks may be only 3 seconds ahead of a node clock: run exchange nodes with NTP. |
 | 23 | Post quantum strength | PASS. NIST FIPS 204 ML-DSA-44 (category 2) and FIPS 205 SLH-DSA-SHA2-128s (category 1). |
+| 24 | Live network behaves as designed | PASS. A fresh outside node read all 15,598 staked testnet blocks: 31.9 second average against 32, supply exact to the coin, lucky blocks exactly at their odds (appendix E). |
+| 25 | Decentralization of block making | OPEN. On the testnet the project's 3 servers make 99.6% of blocks (Nakamoto coefficient 2). Mainnet must start with independent stakers (appendix E). |
+| 26 | Inherited security advisories | PASS after fixes: every Bitcoin Core advisory to December 17, 2026 checked; 2 that applied are fixed, 1 low one is open (appendix F). |
+| 27 | Custody without the node wallet | PASS. Byte level vault signing spec, a worked example rebuilt from the rules alone (11 of 11), an independent verifier and 38 address test vectors (appendix D). |
+| 28 | Unconfirmed deposits | NOTE. Replace by fee is on, as in Bitcoin Core: never credit before confirmation (appendix I, 4 of 4). |
+| 29 | Release pipeline | PASS with open items: built only on GitHub from public source, actions pinned; release branch protection, reproducible builds and code signing still to come (appendix G). |
+| 30 | Project servers and websites | PASS with open items: only expected ports open, RPC closed, modern TLS only; browser security headers missing (appendix H). |
 
 ## Findings and fixes
 
@@ -58,6 +65,13 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | I-5, I-6 | Info | Fixed IV for the encrypted vault seed; deterministic ML-DSA signing | KEPT on purpose: changing wallet encryption risks funds and leaks nothing practical; deterministic signing is allowed by FIPS 204 |
 | X-1 | High | A peer could make a node write past the end of a buffer with one crafted block message (inherited from Qtum, found by fuzzing) | FIXED and tested. Details withheld until the Qtum developers have been told |
 | X-2 | Info | The README called the Qtum code MIT; the programs as distributed are GPLv3 | FIXED |
+| S-1 | Medium | Inherited from Bitcoin Core (CVE-2026-117348): one inv message repeating an orphan's id 50,000 times stalls the node | FIXED on the work branch and tested (appendix F) |
+| S-2 | Medium | Inherited from Bitcoin Core (CVE-2026-117350): TCP urgent data grows a Windows or macOS node's memory without limit | FIXED on the work branch (appendix F) |
+| S-3 | Low | Inherited from Bitcoin Core (CVE-2026-117346): 32 bit undo file positions | OPEN: with the Bitcoin Core 30.4 and 30.5 patches before mainnet |
+| N-1 | High (before mainnet) | Testnet block making is concentrated on the project's own 3 servers | OPEN: independent launch stakers (appendix E) |
+| G-1 | Medium | The release branch has no protection rule | OPEN: owner approval required for every change (appendix G) |
+| G-4 | Low | Old expat and FreeType in the Linux wallet window | OPEN: upgrade before mainnet |
+| H-1 | Low | Websites send no browser security headers | OPEN (appendix H) |
 | A-5 | Low | The Linux downloads of builds 18 and 19 ship the node with full debug information (524 MB instead of about 29 MB), and the checksum list inside the Linux and macOS packages leaves the node out, because the file pattern hempcoin-* does not match hempcoind. The download's own checksum in SHA256SUMS.txt is correct | FIXED in the release workflow; ships with the next build |
 
 ## 1. The 300M cap
@@ -385,3 +399,239 @@ own duties. THC is a standard public ledger, so the usual tools work once an ana
 * Founded 2013; public fair launch by mining in early 2014. No premine, presale, ICO or outside funding.
 * Code: github.com/hempcoin-THC-project/hempcoin (GPLv3 as distributed).
 * Contact: info@hempcoin.org (security reports: subject "Security").
+
+
+## Appendix D. Custody spec: signing and checking vault payments without the node wallet
+
+Part of the HempCoin (THC) chain audit, December 2026. For exchanges and custody providers that build and sign
+transactions with their own systems. Every rule here was checked against a real spend made by the node
+(test/thc/custody/test_vault_spend_spec.py, 11 of 11), with the hash written from scratch and the signature checked
+by a separate verifier.
+
+## D.1 Vault address (thc1z)
+
+* Encoding: bech32m (BIP350), human readable part thc on mainnet (tthc on the test network), witness version 2,
+  32 byte program. The address starts with thc1z because z encodes version 2.
+* Program: SHA256 of the 1,312 byte ML-DSA-44 public key.
+* Output script: 0x52 0x20 followed by the 32 byte program (OP_2, push 32 bytes).
+
+Other vault types use the same encoding with another version: thc1r (version 3, hash vault, SLH-DSA-SHA2-128s),
+thc1y (version 4, script vault), thc19 (version 5, cold staking vault).
+
+## D.2 Spending a vault coin
+
+1. Build the transaction as for any SegWit input (version 2, normal sequence and lock time).
+2. Signature hash: exactly BIP143 (SegWit version 0) with SIGHASH_ALL, using as script code the output script
+   0x52 0x20 <program> (serialized with its length byte 0x22) and the coin's amount in satoshis.
+3. Sign the 32 byte hash, in raw digest order, with ML-DSA-44 (NIST FIPS 204, pure, external) and the context string
+   "THC quantum vault v1" (20 ASCII bytes). The signature is 2,420 bytes. No sighash byte is added.
+4. Witness: two items, the signature then the 1,312 byte public key. The input script stays empty.
+
+A vault input weighs about 976 virtual bytes. Every node checks: exactly two witness items of these sizes, SHA256
+of the key equals the program, and the signature verifies over the hash.
+
+## D.3 Worked example and test vectors
+
+* test/thc/custody/vault_spend_example.json: a complete spend with every value in hex: address, program, output script,
+  amount, unsigned transaction, BIP143 preimage, signature hash, public key, signature and signed transaction.
+* test/thc/custody/vault_verify.c: a short verifier (25 lines) using the ML-DSA-44 code the node ships (PQClean). It checks the
+  example's signature, and fails if the hash, the amount or any output changes, or if the hash bytes are reversed.
+* test/thc/custody/address_vectors.json: 38 mainnet address vectors (vault, hash vault, cold staking vault, legacy,
+  P2SH and native SegWit), valid and corrupted, each with the node's own verdict. All upper case bech32m is valid;
+  mixed case, a changed character, a missing character, the testnet prefix and the Bitcoin prefix are all refused.
+* The ML-DSA-44 code matches all official NIST test vectors (audit report, checklist item 11).
+
+## D.4 Notes
+
+* Signing is deterministic: the same key and hash always give the same signature.
+* Keys: any FIPS 204 ML-DSA-44 implementation works. The node wallet derives vault keys from its HD key by a published
+  rule (audit report section 10), so a wallet backup or the 24 vault words recover every vault.
+* Coins carried over from the old chain (created in blocks 1 to 229) may only be paid to vault outputs.
+
+
+## Appendix E. The live test network, measured
+
+Part of the HempCoin (THC) chain audit, December 2026. A fresh node (the published build 19, checksum verified)
+synced the live Seedling test network from block 0 on a GitHub server with no connection to the project, then read
+every block (.github/workflows/audit-live-network.yml on branch claude/audit). Measured December 17, 2026 at block
+16,100. Staking started at block 503, so 15,598 staked blocks were measured.
+
+## E.1 Block times
+
+| Measure | Result |
+|---|---|
+| Target | 32 seconds |
+| Average | 31.9 seconds |
+| Median | 24 seconds |
+| 95% of blocks within | 92 seconds |
+| Longest gap | 336 seconds |
+| Gaps over 5 minutes | 3 (the rescue rule that covers such gaps switches on at testnet block 20,000) |
+| Blocks with a time earlier than the block before | 0 |
+
+## E.2 Supply
+
+Coins in existence at block 16,100: 60,234,178.6 test THC. That is exactly the 60,200,000 test snapshot plus the
+34,178.6 THC the reward rules say were paid. Nothing was created outside the rules.
+
+## E.3 Jackpots against their odds
+
+| Kind | Seen | Expected at the odds | Note |
+|---|---|---|---|
+| Lucky (1 in 200) | 78 | 78.0 | exact |
+| Wild (1 in 2,700) | 2 | 5.8 | a shortfall this size happens about 7% of the time by chance |
+| Mega (1 in 27,000) | 2 | 0.6 | two or more happens about 11% of the time by chance |
+
+The test network still uses the first jackpot draw until block 20,000; the new draw and caps were tested separately
+(audit report section 2).
+
+## E.4 Who makes the blocks (decentralization)
+
+| Measure | Result |
+|---|---|
+| Different staking addresses | 6 |
+| Share of the three project seed servers | 33.77%, 32.93%, 32.91% (99.6% together) |
+| Nakamoto coefficient (fewest stakers that together make more than half the blocks) | 2 |
+| Chain forks seen by the fresh node | none |
+
+**Finding (open, before mainnet):** the test network's blocks come almost entirely from the project's own three
+servers, so two of them together could control it. That is normal for a project run test network, but mainnet must
+start with independent stakers run by different people on different providers. The project's launch plan calls for
+3 or 4 launch stakers run by different people on different providers, and for more seed nodes on other providers;
+this report will publish the mainnet figures once it runs.
+
+
+## Appendix F. Security fixes inherited from Bitcoin Core
+
+Part of the HempCoin (THC) chain audit, December 2026. HempCoin builds on Qtum 30.3, which builds on Bitcoin Core
+30. Every Bitcoin Core security advisory published up to December 17, 2026 (bitcoincore.org/en/security-advisories)
+was checked against the HempCoin code. Advisories fixed before Bitcoin Core 30.0 are in the base code. The ones
+below were fixed in Bitcoin Core 30.0 or later and were checked one by one in the source.
+
+| Advisory | What it is | Severity (Bitcoin Core) | HempCoin |
+|---|---|---|---|
+| CVE-2025-62859 | Block processing stall through a malleated compact block | Medium | Present: the block is checked for tampering before its download state is cleared |
+| CVE-2025-62860 | Inbound Tor connections wrongly given whitelist permissions | Medium | Present: inbound onion connections are never whitelisted |
+| CVE-2025-62861 | Block making halted by TRUC sibling eviction during a reorg | High | Present: TRUC checks are skipped when transactions return from a disconnected block |
+| CVE-2025-46597, -46598, -54604, -54605 | Four low severity issues fixed in Core 30.0 | Low | Present (in the Core 30 base) |
+| CVE-2026-117348 | Node stall through one inv message repeating an orphan's id 50,000 times (fixed in Core 30.5) | Medium | **Was affected; FIXED** on the work branch: each announced transaction is handled once per message. Test test_orphan_inv_stall.py: before the fix, 10 such messages tied the node up for 5.5 seconds with waits up to 1.47 seconds; the test requires a worst wait under 0.5 seconds |
+| CVE-2026-117350 | Unbounded memory growth through TCP urgent data, Windows and macOS only (fixed in Core 30.4) | Medium | **Was affected; FIXED** on the work branch: an exceptional socket event no longer forces a read while the peer's reads are paused |
+| CVE-2026-117349 | Unbounded memory growth from peers that claim to be older than BIP31 (fixed in Core 30.4) | Medium | Not affected: HempCoin refuses every peer older than protocol version 70023 |
+| CVE-2026-117346 | Undo file positions stored in 32 bits (fixed in Core 30.4); on Windows the limit is 2 GiB | Low | **Affected; OPEN.** To be fixed with the rest of the Bitcoin Core 30.4 and 30.5 patches before mainnet |
+
+Plan: bring in all Bitcoin Core 30.x security patches with every HempCoin release from now on, and recheck this table
+before mainnet. Problems found in inherited Qtum code are reported to the Qtum developers privately first (one so far,
+X-1 in the findings table).
+
+
+## Appendix G. Software supply chain
+
+Part of the HempCoin (THC) chain audit, December 2026.
+
+## G.1 How a release is built
+
+* Every download is built on GitHub's servers from the public source (.github/workflows/hempcoin-release.yml), never on
+  a developer's computer. Windows and Linux are built from bundled libraries (depends/), macOS likewise.
+* Each release lists SHA256 checksums, and its tag points at the exact source commit.
+* Before any Windows release is published, the Windows build checks its post quantum signature code against the NIST
+  test vectors on a real Windows machine; a mismatch stops the release.
+* The Linux node must need nothing but the standard C and math libraries, or the build stops.
+* GitHub actions used by the release are pinned to exact commits (from the next release on), so a changed action
+  cannot slip into a build.
+
+## G.2 Findings
+
+| # | Finding | Status |
+|---|---|---|
+| G-1 | The release branch (claude/seedling) has no protection rule: any push to it publishes new wallets with no second approval | OPEN. The owner adds a rule in GitHub that requires his approval for every change to that branch |
+| G-2 | GitHub actions were referenced by version label, which their publisher can move | FIXED: pinned to exact commits |
+| G-3 | Linux downloads carried the node with full debug information and left it out of the inner checksum list (finding A-5) | FIXED in the release workflow |
+| G-4 | Two libraries in the Linux wallet's window toolkit are old: expat 2.4.8 and FreeType 2.11.0 (FreeType before 2.13.1 has CVE-2025-27363). They only read the computer's own font settings and font files, are not in the node, and are not used by the Windows or macOS builds | OPEN, low: upgrade both before mainnet |
+| G-5 | Builds can not yet be reproduced byte for byte by outsiders; Windows builds are not code signed and macOS builds are not notarized | OPEN: planned for mainnet |
+
+## G.3 Bundled libraries (software bill of materials)
+
+| Library | Version | Used by | License |
+|---|---|---|---|
+| OpenSSL | 3.5.10 (long term support) | node and wallet | Apache 2.0 |
+| Boost | 1.88.0 | node and wallet (headers) | Boost |
+| libevent | 2.1.12 | node and wallet | BSD 3 clause |
+| GMP | 6.3.0 | node and wallet | LGPL 3 or GPL 2 |
+| SQLite | 3.46.1 | wallet database | public domain |
+| ZeroMQ | 4.3.5 | node notifications | MPL 2.0 |
+| Cap'n Proto | 1.2.0 | build support | MIT |
+| Qt | 6.7.3 | wallet window | LGPL 3 |
+| qrencode | 4.1.1 | wallet QR codes | LGPL 2.1 |
+| expat 2.4.8, FreeType 2.11.0, fontconfig 2.12.6, libxcb and its utilities, libxkbcommon 0.8.4, libXau 1.0.9, xcb-proto 1.15.2, xproto 7.0.31 | as listed | Linux wallet window only | MIT style, FreeType License |
+| systemtap | 4.8 | tracing headers only | header only |
+
+Code kept inside the source tree: libsecp256k1 (MIT), LevelDB (BSD), PQClean ML-DSA and ML-KEM (public domain, CC0),
+slhdsa-c SLH-DSA (ISC), the Ethereum engine evmone and cpp-ethereum (Apache 2.0 and GPL 3), blst (Apache 2.0),
+Crypto++ (Boost). The programs as distributed are GPL 3 (audit report section 10).
+
+
+## Appendix H. The project's servers and websites, checked from outside
+
+Part of the HempCoin (THC) chain audit, December 2026. Checked from a GitHub server with no access to the project's
+machines (.github/workflows/audit-ports.yml and audit-live-network.yml on branch claude/audit), December 17, 2026.
+
+## H.1 Open ports on the project's five servers
+
+TCP ports 1 to 10,000 plus the node ports (36777, 36778, 36877, 36878) were scanned.
+
+| Server | Open | Node RPC ports (36778, 36878) |
+|---|---|---|
+| seed1, seed2, seed3 | SSH (22), testnet peers (36877) | blocked |
+| explorer | SSH (22), web (80, 443), testnet peers (36877) | blocked |
+| play | SSH (22), web (80, 443) | blocked |
+
+Nothing else is reachable. On every server the node's RPC port listens only on the machine itself, SSH accepts keys
+only (no passwords) behind fail2ban, and a firewall allows only the ports above (project server checks, December 13).
+Operating system security updates were installed on all five on December 16.
+
+## H.2 Websites
+
+| Site | TLS 1.0 and 1.1 | TLS 1.2 and 1.3 | Certificate valid until | http redirects to https |
+|---|---|---|---|---|
+| hempcoin.org | refused | accepted | April 15, 2027 | yes |
+| explorer.hempcoin.org | refused | accepted | March 11, 2027 (renews itself) | yes |
+| play.hempcoin.org | refused | accepted | March 10, 2027 (renews itself) | yes |
+
+## H.3 Findings
+
+| # | Finding | Status |
+|---|---|---|
+| H-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | OPEN: add to the web server settings (a few lines each) |
+| H-2 | The explorer and play servers show their web server version | OPEN: turn off the version banner |
+| H-3 | SSH is reachable from the whole internet (keys only) | Acceptable; a cloud firewall rule limiting SSH to known addresses would remove it |
+
+
+## Appendix I. Deposit safety and running a node
+
+Part of the HempCoin (THC) chain audit, December 2026.
+
+## I.1 Never credit an unconfirmed deposit
+
+Like Bitcoin Core since version 28, a THC node accepts a higher fee payment of the same coin in place of an
+unconfirmed one (full replace by fee). Test test_deposit_safety.py (4 of 4, regtest):
+
+| Step | Result |
+|---|---|
+| A customer pays an exchange's vault deposit address; the payment is unconfirmed | the exchange's wallet shows it |
+| The customer sends the same coin back to himself with a higher fee | the node replaces the deposit |
+| The exchange's wallet | the deposit is gone |
+| After one confirmation, a double spend of a deposit | refused |
+
+Credit deposits only after confirmations: 60 recommended (about 32 minutes; risk table in section 5 of the report),
+and nothing deeper than 2,000 blocks can ever be reversed. Watch for replaced transactions with `walletnotify`,
+`listsinceblock` and the `walletconflicts` field of `gettransaction`, as on Bitcoin.
+
+## I.2 What a node needs
+
+Measured on the project's test network servers (DigitalOcean, 1 shared CPU, 1 or 2 GB memory, December 16):
+the node runs with memory use around a third of 1 GB and the whole system disk (node plus operating system) under
+6 GB. The main network starts with about 1 million carried over addresses, so its coin database is larger from day
+one.
+
+Recommended for an exchange node: 2 CPU cores, 4 GB memory, 50 GB SSD, NTP time sync (blocks may be at most 3
+seconds ahead of the node's clock), the peer port open (36777 on mainnet) and the RPC port (36778) closed to the
+internet. With `-coinstatsindex=1` the node can report supply at any height.

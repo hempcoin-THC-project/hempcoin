@@ -69,7 +69,7 @@ for n, f in enumerate(SRC):
         text = text.split('\n', 1)[1]                       # the page hero carries the title
     else:
         text = text.replace('# Appendix', '## Appendix', 1)  # appendices sit at the same level as sections
-        text = re.sub(r'\n## ([A-C])\.(\d)', r'\n### \1.\2', text)
+        text = re.sub(r'\n## ([A-Z])\.(\d)', r'\n### \1.\2', text)
     parts.append(md(text, hshift=1, toc=toc))
 
 hero = '''<section class="hero" style="min-height:auto;padding-top:9rem"><div class="hero-content">
