@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HempCoin (THC) Chain Audit: Every Test, Finding and Fix</title>
+<meta name="claude:search" content="The HempCoin (THC) Chain Audit page of the HempCoin (THC) site, in a dark cinematic design with the glowing H coin. The HempCoin chain audit in full: 357 checks passing, the 34 point exchange listing checklist, the 300M cap proof, attack tests, fuzzing, an independent code review, the genesis match to the old chain, a mainnet dress rehearsal, and every finding with its fix.">
+<meta name="description" content="The HempCoin chain audit in full: 357 checks passing, the 34 point exchange listing checklist, the 300M cap proof, attack tests, fuzzing, an independent code review, the genesis match to the old chain, a mainnet dress rehearsal, and every finding with its fix.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://hempcoin.org/audit.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="HempCoin"><meta property="og:title" content="HempCoin (THC) Chain Audit: Every Test, Finding and Fix"><meta property="og:description" content="The HempCoin chain audit in full: 357 checks passing, the 34 point exchange listing checklist, the 300M cap proof, attack tests, fuzzing, an independent code review, the genesis match to the old chain, a mainnet dress rehearsal, and every finding with its fix.">
+<meta property="og:url" content="https://hempcoin.org/audit.html"><meta property="og:image" content="https://hempcoin.org/img/og/home.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@thehempcoin"><meta name="twitter:title" content="HempCoin (THC) Chain Audit: Every Test, Finding and Fix"><meta name="twitter:description" content="The HempCoin chain audit in full: 357 checks passing, the 34 point exchange listing checklist, the 300M cap proof, attack tests, fuzzing, an independent code review, the genesis match to the old chain, a mainnet dress rehearsal, and every finding with its fix."><meta name="twitter:image" content="https://hempcoin.org/img/og/home.jpg">
+<link rel="icon" href="favicon.ico?v=3" sizes="any"><link rel="icon" type="image/svg+xml" href="img/brand/logo.svg"><link rel="apple-touch-icon" href="img/coin256.png"><link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#050d08">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/hc.css?v=20261218a">
+<link rel="stylesheet" href="css/inner.css?v=20261218a">
+<style>main table:not(.tw > table){display:block;max-width:100%;overflow-x:auto}</style>
+</head>
+<body>
+<div class="top"><div class="in"><span>Since 2013 · No premine · No ICO · No VC</span><a href="testnet.html">Seedling testnet is live. Try it with practice coins</a></div></div>
+<header class="nav"><div class="in"><a class="brand" href="index.html"><img src="img/brand/logo.svg" alt="HempCoin logo" width="36" height="36">HempCoin <small>THC</small></a><div class="links" role="navigation" aria-label="Main"><a href="index.html#quantum">Quantum</a><a href="index.html#rewards">Staking</a><a href="hemptrac.html">HempTRAC</a><a href="wallets.html">Wallets</a><a href="numbers.html">Numbers</a><a href="developers.html">Developers</a><a href="tools.html">Tools</a><a href="https://explorer.hempcoin.org">Explorer</a><a href="about.html">About</a><a href="community.html">Community</a><a href="buy.html">Buy THC</a><a href="https://play.hempcoin.org">Play</a><a href="thc-whitepaper.html">Whitepaper</a></div><button class="menu" type="button" aria-expanded="false">Menu</button><a class="play" href="https://play.hempcoin.org"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9v6M4 12h6M15 11h.01M18 13h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><rect x="1.5" y="6" width="21" height="12" rx="6" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>Play</a><a class="btn sun" href="thc-whitepaper.html">Whitepaper</a></div></header>
+<main>
+<section class="phero"><img class="phart" src="img/new/coin3d.svg" alt="" aria-hidden="true"><div class="in"><div class="ph2"><div><span class="kick">Chain audit</span><h1>Every test. Every finding. Every fix.</h1></div><div><p class="lede">Our in house audit of the HempCoin chain, published in full: the exchange checklist, the math proofs, the attack tests, the fuzzing and an independent code review. Every check has its script and raw output, so anyone can run it again.</p><div class="btns"><a class="btn-p" href="downloads/THC_Chain_Audit.md" download>Download the full report</a><a class="btn-o" href="#findings">See the findings</a></div></div></div></div></section>
+<section class="band"><div class="in">
+<div class="astats"><div><b>357</b><span>checks passing on the build with every audit fix</span></div><div><b>34</b><span>exchange listing checks covered</span></div><div><b>43</b><span>official NIST post quantum test vectors matched</span></div><div><b>3</b><span>platforms, Windows, macOS and Linux, with the same result</span></div></div>
+<div class="warn" style="border-color:rgba(210,142,5,.6);background:rgba(70,50,10,.35);color:#ffe3a8"><b style="color:#ffcc66">Where things stand.</b>
+HempCoin is self audited. Every test, script and raw result is published here so anyone can check the work and run it again.
+This page covers the December 2026 audit of the HempCoin node (built on Qtum 30.3 and Bitcoin Core 30), Seedling testnet builds 17 to 19 and their fixes, the December 16 to 18 additions (sections 11 and 12 and Appendices A to M), plus the earlier testing record.
+The genesis rebuild from the old chain is done and matched to the satoshi. The KMD chain confirms that chain up to block 3,031,350 (January 7, 2026); the blocks after it are finding P-8. Checks tied to a build will be run again on the final mainnet build, and what is still to run is listed under <a href="#mainnet">Before mainnet</a>.
+Outside review is welcome, and real findings earn a <a href="bounty.html">bug bounty</a>.</div>
+<p class="anav"><a href="#checklist">Exchange checklist</a><a href="#findings">Findings and fixes</a><a href="#cap">300M cap</a><a href="#harvest">Harvest fairness</a><a href="#genesis">Genesis</a><a href="#governance">Governance</a><a href="#deposits">Deposits</a><a href="#attacks">Attacks</a><a href="#review">Independent review</a><a href="#fuzzing">Fuzzing</a><a href="#tests">Full test run</a><a href="#design">Design audits</a><a href="#mainnet">Before mainnet</a></p>
+<p class="anav"><span>Earlier testing record:</span><a href="#early-tests">First build tests</a><a href="#early-review">First review rounds</a><a href="#genesis-check">Genesis matched</a><a href="#rehearsal">Dress rehearsal</a><a href="#premainnet">Pre mainnet review</a><a href="#build13">Build 13</a><a href="#bridge">Bridge reviews</a><a href="#launch">Launch testing</a><a href="#ops">Infrastructure</a></p>
+<p class="anav"><span>December 16 to 18 additions:</span><a href="#upgrade">Testnet upgrade</a><a href="#record">Dec 16 to 18 tests</a><a href="#appendix-a">Appendix A</a><a href="#appendix-b">Appendix B</a><a href="#appendix-c">Appendix C</a><a href="#appendix-d">Appendix D</a><a href="#appendix-e">Appendix E</a><a href="#appendix-f">Appendix F</a><a href="#appendix-g">Appendix G</a><a href="#appendix-h">Appendix H</a><a href="#appendix-i">Appendix I</a><a href="#appendix-j">Appendix J</a><a href="#appendix-k">Appendix K</a><a href="#appendix-l">Appendix L</a><a href="#appendix-m">Appendix M</a></p>
+
+</div></section>
+<section class="band alt" id="checklist"><div class="in"><div class="head"><div><h2>Exchange listing checklist</h2></div><div><p>The 34 things an exchange and other platforms check before it lists a coin, and where HempCoin stands on each.</p></div></div><div class="bx audit"><div class="tw"><table class="jt">
+<thead>
+<tr>
+<th>#</th>
+<th>Item an exchange checks</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Maximum supply is enforced by code</td>
+<td><span class="st ok">PASS</span>Proved for every block (Z3, 64 bit arithmetic). No vote, key or person can ever raise the 300M cap.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Emission schedule is public and matches the code</td>
+<td><span class="st ok">PASS</span>0.9 THC per block, halving every 7,884,000 blocks (8 years), jackpots with hard caps. Final supply 298.77M at the jackpot odds, never above 300M.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Genesis and premine are disclosed and verifiable</td>
+<td><span class="st ok">PASS for the node side</span>229 snapshot blocks, total 273,345,514.07657541 THC, txids committed in code and in the public Verify Genesis Kit. Full rebuild from the old chain: DONE December 18 for the snapshot at block 3,031,022, a block Komodo itself notarized; every payout and the total matched to the satoshi (appendix M).</td>
+</tr>
+<tr>
+<td>4</td>
+<td>No admin keys or governance that can change the rules</td>
+<td><span class="st ok">PASS</span>Inherited Qtum governance contracts sit in the genesis state and anyone could claim them, but HempCoin mainnet and testnet never read them. Block size and gas rules are fixed in code (proof below).</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Replay protection against the old chain and other forks</td>
+<td><span class="st ok">PASS</span>Every coin lives in new snapshot outputs with new txids, so no old chain or Qtum transaction can be valid here, and the reverse. Own network magic, ports and address prefixes. Komodo notarized the old chain for the last time on January 7, 2026.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Deposit safety and confirmations</td>
+<td><span class="st ok">PASS</span>Recommended 60 confirmations (about 32 minutes). No chain switch deeper than 2,000 blocks (17.8 hours) is ever accepted.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Transaction id malleability</td>
+<td><span class="st ok">PASS</span>Vault spends carry their signatures in the witness, so the txid can not be changed by re-encoding a signature.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Standard wallet RPC for deposits and withdrawals</td>
+<td><span class="st ok">PASS</span>11 of 11: address checks, deposits to vault and ordinary addresses, listsinceblock, gettransaction, sendmany, fee from amount, block decoding, reorg handling, walletnotify and blocknotify.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Consensus attacks (51%, long range, timestamps, grinding)</td>
+<td><span class="st ok">PASS</span>Long range rewrite refused. Clock attacks tested. Jackpot gaming bounded (at most about 1.4% extra income at 50% of all weight).</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Denial of service limits</td>
+<td><span class="st ok">PASS after fixes</span>Worst signature block about 0.5 s to check. Two network message floods found and fixed (see findings).</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Post quantum cryptography</td>
+<td><span class="st ok">PASS</span>ML-DSA-44 and SLH-DSA-SHA2-128s match 43 official NIST test vectors. Random signatures never verify, and a single changed byte breaks a real signature (fuzzed).</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Independent code review</td>
+<td><span class="st ok">DONE</span>2 high, 4 medium, 5 low. Both highs fixed and retested. No coin creation, no way past the cap, no forgery, no chain split found.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Fuzzing</td>
+<td><span class="st ok">DONE</span>(first pass): 7 targets including 3 new HempCoin targets. Found one real bug, a heap overflow inherited from Qtum that any peer could trigger (X-1), now fixed and covered by a network test. Harness checks that did not know HempCoin or Qtum rules were corrected. Full run on the final build.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Static analysis</td>
+<td><span class="st ok">PASS</span>cppcheck over the 53 changed C++ files: no defect in HempCoin code.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Same result on Windows, macOS and Linux</td>
+<td><span class="st ok">PASS</span>The published build 17 synced the live testnet to block 10,000 on all three: same block hash, same 20,285 coins, same coin set fingerprint (muhash b059e1a5...c73c). Coins in existence, 60,218,640 THC, equal the 60,200,000 test snapshot plus the 18,640 THC minted.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Release integrity</td>
+<td><span class="st ok">PASS</span>All three downloads match SHA256SUMS.txt, and the release tag points at the published source commit. Windows builds are not code signed yet and macOS builds are not notarized yet (testnet). Reproducible builds are planned for mainnet.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Third party libraries</td>
+<td><span class="st ok">PASS after fix</span>OpenSSL 3.5.10 (long term support) in every build, replacing end of life 1.1.1k. Linux now ships its own libraries; the node needs only the standard C and math libraries.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Full test suite</td>
+<td><span class="st ok">PASS</span>357 checks on the build with every audit fix (section 9).</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Open source and licenses</td>
+<td><span class="st ok">PASS</span>github.com/hempcoin-THC-project/hempcoin. The programs are GPLv3 as distributed (Qtum and the Ethereum engine); the README should say so.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Key generation</td>
+<td><span class="st ok">PASS</span>Strong system randomness, tagged SHA256 derivation, standard ML-DSA key generation.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Inflation schedule</td>
+<td><span class="st ok">PASS</span>0.57% a year at start, halving every 8 years.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Node clock requirement</td>
+<td><span class="st warm">NOTE</span>Staked blocks may be only 3 seconds ahead of a node clock: run exchange nodes with NTP.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Post quantum strength</td>
+<td><span class="st ok">PASS</span>NIST FIPS 204 ML-DSA-44 (category 2) and FIPS 205 SLH-DSA-SHA2-128s (category 1).</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Live network behaves as designed</td>
+<td><span class="st ok">PASS</span>A fresh outside node read all 15,598 staked testnet blocks: 31.9 second average against 32, supply exact to the coin, lucky blocks exactly at their odds (appendix E).</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Decentralization of block making</td>
+<td><span class="st warm">OPEN</span>On the testnet the project's 3 servers make 99.6% of blocks (Nakamoto coefficient 2). Mainnet must start with independent stakers (appendix E).</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Inherited security advisories</td>
+<td><span class="st ok">PASS after fixes</span>every Bitcoin Core advisory to December 17, 2026 checked; 2 that applied are fixed, 1 low one is open (appendix F).</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Custody without the node wallet</td>
+<td><span class="st ok">PASS</span>Byte level vault signing spec, a worked example rebuilt from the rules alone (11 of 11), an independent verifier and 38 address test vectors (appendix D).</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Unconfirmed deposits</td>
+<td><span class="st warm">NOTE</span>Replace by fee is on, as in Bitcoin Core: never credit before confirmation (appendix I, 4 of 4).</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Release pipeline</td>
+<td><span class="st ok">PASS with open items</span>built only on GitHub from public source, actions pinned; release branch protection, reproducible builds and code signing still to come (appendix G).</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Project servers and websites</td>
+<td><span class="st ok">PASS with open items</span>only expected ports open, RPC closed, modern TLS only; browser security headers missing (appendix H).</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Token classification (is THC a security?)</td>
+<td><span class="st ok">PASS in the project's own analysis, not a legal opinion</span>THC fits the SEC's March 2026 description of a digital commodity; carry over and staking are outside the securities laws. Open: the old exchange wallet spread, wording fixes, launch stakers (appendix J).</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Listing data (supply, issuance, distribution, deposits)</td>
+<td><span class="st ok">PASS</span>one page fact sheet with the issuance schedule worked out from the rules; expected final supply about 298.5M, cap never reached in 2,000 simulations. Open: circulating supply method after the freeze (appendix K).</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Platform readiness (wallets, trackers, explorers, custodians) and the audit plan after launch</td>
+<td><span class="st ok">PASS with open items</span>wallet coin type 113 registered, tracker kit ready, post launch checks scheduled; outside review, address prefix registration and a second explorer still open (appendix L).</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Proof of the old chain at the snapshot</td>
+<td><span class="st ok">PASS</span>December 18: the snapshot is THC block 3,031,022, recorded by Komodo in KMD transaction c7e2ef4a…051b, and the new chain matches that block's coin database to the satoshi. The first snapshot came from a side branch that left Komodo's chain in March 2025; it was replaced (finding P-8, appendix M).</td>
+</tr>
+</tbody>
+</table></div></div></div></section>
+<section class="band" id="findings"><div class="in"><div class="head"><div><h2>Findings and fixes</h2></div><div><p>Every problem the audit found, how serious it was, and what was done about it.</p></div></div><div class="bx audit"><div class="tw"><table class="jt">
+<thead>
+<tr>
+<th>#</th>
+<th>Severity</th>
+<th>Finding</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H-1</td>
+<td><span class="sev high">High</span></td>
+<td>A peer could ask for the same message 5,000 times in one request and get 25 to 60 MB back, enough to exhaust a node's memory with many connections</td>
+<td><span class="st ok">FIXED and retested</span>one reply per message, 1 MB per request, stops while the peer is not reading</td>
+</tr>
+<tr>
+<td>H-2</td>
+<td><span class="sev high">High</span></td>
+<td>Stake splitting (build 17) stopped cold staking vault coins of 20,000 THC or more from staking, and the staker counted the refused block as a win</td>
+<td><span class="st ok">FIXED and retested</span>cold coins are never split; a block counts only once it is the tip</td>
+</tr>
+<tr>
+<td>A-1</td>
+<td><span class="sev medium">Medium</span></td>
+<td>Starting a node with -coinstatsindex=1 (used by many exchanges) crashed it on HempCoin chains, because the index did not know about the snapshot and jackpot amounts</td>
+<td><span class="st warm">FIXED in code, being retested</span></td>
+</tr>
+<tr>
+<td>A-2</td>
+<td><span class="sev low">Low</span></td>
+<td>The Linux download needs Ubuntu 24.04 system libraries (libevent, Boost 1.83 and others)</td>
+<td><span class="st ok">FIXED</span>Linux is built from bundled libraries like Windows and macOS, and the build fails if the node needs anything but standard system libraries</td>
+</tr>
+<tr>
+<td>A-3</td>
+<td><span class="sev low">Low</span></td>
+<td>The node reports Qtum's version string (v30.3.0 qtumd) and user agent</td>
+<td><span class="st ok">FIXED</span>user agent /HempCoin:.../ and the version names the HempCoin build</td>
+</tr>
+<tr>
+<td>A-4</td>
+<td><span class="sev low">Low</span></td>
+<td>OpenSSL 1.1.1k bundled in Windows and macOS builds</td>
+<td><span class="st ok">FIXED</span>OpenSSL 3.5.10 (long term support)</td>
+</tr>
+<tr>
+<td>M-1</td>
+<td><span class="sev medium">Medium</span></td>
+<td>Rescue headers are cheap and skip the proof of stake check, so header spam is cheap</td>
+<td><span class="st ok">FIXED and retested</span>rescue headers only on a parent within 6 blocks of the tip, at most 3 per parent; the spam test now adds no chain tips and the peer is dropped</td>
+</tr>
+<tr>
+<td>M-2</td>
+<td><span class="sev medium">Medium</span></td>
+<td>After the quantum freeze, OP_SENDER still accepts elliptic curve signatures</td>
+<td><span class="st ok">FIXED</span>no transaction may carry OP_SENDER once old style signatures are frozen</td>
+</tr>
+<tr>
+<td>M-3</td>
+<td><span class="sev medium">Medium</span></td>
+<td>After Phase A and the backstop, standard transactions can not call contracts</td>
+<td><span class="st ok">FIXED and tested</span>(4 of 4): vault coins pay for contract calls, each vault has its own msg.sender, unused gas returns to the vault</td>
+</tr>
+<tr>
+<td>M-4</td>
+<td><span class="sev medium">Medium</span></td>
+<td>The header proof of stake check is skipped whenever the tip is over 2 hours old</td>
+<td><span class="st ok">FIXED</span>the check runs whenever the staked coin is known; only headers whose coin is not yet known are deferred, so sync after time away still works</td>
+</tr>
+<tr>
+<td>L-1</td>
+<td><span class="sev low">Low</span></td>
+<td>Jackpot draw can be steered a little during rescue stalls and by choosing between coins</td>
+<td><span class="st ok">FIXED</span>for rescue stalls: no jackpot seeded within 10 blocks after a rescue block, and rescue blocks do not use jackpot slots. Choosing between coins remains, bounded (section 2)</td>
+</tr>
+<tr>
+<td>L-2</td>
+<td><span class="sev low">Low</span></td>
+<td>A full message pool refused everything for a week</td>
+<td><span class="st ok">FIXED and tested</span>lowest scoring messages are evicted</td>
+</tr>
+<tr>
+<td>L-3</td>
+<td><span class="sev low">Low</span></td>
+<td>Peers with slow clocks were disconnected for relaying valid messages</td>
+<td><span class="st ok">FIXED</span>time failures no longer punish the peer</td>
+</tr>
+<tr>
+<td>L-4</td>
+<td><span class="sev low">Low</span></td>
+<td>Vault seed commands stayed in the console history</td>
+<td><span class="st ok">FIXED</span>kept out of history</td>
+</tr>
+<tr>
+<td>L-5</td>
+<td><span class="sev low">Low</span></td>
+<td>Whoever mines the launch bootstrap blocks picks whose claims stake first</td>
+<td><span class="st ok">ADDRESSED</span>by the published launch procedure (<code>doc/hempcoin/LAUNCH_BOOTSTRAP.md</code>)</td>
+</tr>
+<tr>
+<td>I-4</td>
+<td><span class="sev info">Info</span></td>
+<td>A vault program wrapped in P2SH could be spent by anyone</td>
+<td><span class="st ok">FIXED</span>refused from the v2 switch</td>
+</tr>
+<tr>
+<td>I-7</td>
+<td><span class="sev info">Info</span></td>
+<td>The scam shield is advice only</td>
+<td><span class="st ok">FIXED</span>the wallet says so</td>
+</tr>
+<tr>
+<td>I-1</td>
+<td><span class="sev info">Info</span></td>
+<td>With the non default -checklevel=4, a restart in a narrow window around the backstop date could fail block checks</td>
+<td><span class="st warm">NOTED</span>default settings are not affected</td>
+</tr>
+<tr>
+<td>I-5, I-6</td>
+<td><span class="sev info">Info</span></td>
+<td>Fixed IV for the encrypted vault seed; deterministic ML-DSA signing</td>
+<td><span class="st warm">KEPT</span>on purpose: changing wallet encryption risks funds and leaks nothing practical; deterministic signing is allowed by FIPS 204</td>
+</tr>
+<tr>
+<td>X-1</td>
+<td><span class="sev high">High</span></td>
+<td>A peer could make a node write past the end of a buffer with one crafted block message (inherited from Qtum, found by fuzzing)</td>
+<td><span class="st ok">FIXED and tested</span>Details withheld until the Qtum developers have been told</td>
+</tr>
+<tr>
+<td>X-2</td>
+<td><span class="sev info">Info</span></td>
+<td>The README called the Qtum code MIT; the programs as distributed are GPLv3</td>
+<td><span class="st ok">FIXED</span></td>
+</tr>
+<tr>
+<td>S-1</td>
+<td><span class="sev medium">Medium</span></td>
+<td>Inherited from Bitcoin Core (CVE-2026-117348): one inv message repeating an orphan's id 50,000 times stalls the node</td>
+<td><span class="st ok">FIXED on the work branch and tested</span>(appendix F)</td>
+</tr>
+<tr>
+<td>S-2</td>
+<td><span class="sev medium">Medium</span></td>
+<td>Inherited from Bitcoin Core (CVE-2026-117350): TCP urgent data grows a Windows or macOS node's memory without limit</td>
+<td><span class="st ok">FIXED on the work branch</span>(appendix F)</td>
+</tr>
+<tr>
+<td>S-3</td>
+<td><span class="sev low">Low</span></td>
+<td>Inherited from Bitcoin Core (CVE-2026-117346): 32 bit undo file positions</td>
+<td><span class="st warm">OPEN</span>with the Bitcoin Core 30.4 and 30.5 patches before mainnet</td>
+</tr>
+<tr>
+<td>N-1</td>
+<td><span class="sev high">High (before mainnet)</span></td>
+<td>Testnet block making is concentrated on the project's own 3 servers</td>
+<td><span class="st warm">OPEN</span>independent launch stakers (appendix E)</td>
+</tr>
+<tr>
+<td>G-1</td>
+<td><span class="sev medium">Medium</span></td>
+<td>The release branch has no protection rule</td>
+<td><span class="st warm">OPEN</span>owner approval required for every change (appendix G)</td>
+</tr>
+<tr>
+<td>G-4</td>
+<td><span class="sev low">Low</span></td>
+<td>Old expat and FreeType in the Linux wallet window</td>
+<td><span class="st warm">OPEN</span>upgrade before mainnet</td>
+</tr>
+<tr>
+<td>W-1</td>
+<td><span class="sev low">Low</span></td>
+<td>Websites send no browser security headers</td>
+<td><span class="st ok">FIXED on hempcoin</span>org December 18 (HSTS, content security policy and the other headers); OPEN on the explorer and play servers (appendix H)</td>
+</tr>
+<tr>
+<td>J-1</td>
+<td><span class="sev high">High (before mainnet)</span></td>
+<td>The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins</td>
+<td><span class="st warm">ACCEPTED</span>by the owner on December 17, 2026, to avoid a 20% address of unknown control. Notice SENT to the three estates on December 17, 2026; no objection as of that date; replies due January 8, 2027; mainnet not before January 9, 2027; the spread goes ahead. Disclosure and wording OPEN (appendix J.10)</td>
+</tr>
+<tr>
+<td>J-2</td>
+<td><span class="sev medium">Medium</span></td>
+<td>Public wording: commodity claims, "Exchange listings" on the roadmap, "bonus" for the pool</td>
+<td><span class="st ok">FIXED on the website</span>December 18: the roadmap item, the commodity line and the pool wording were changed on the site; the whitepaper PDF follows with its rebuild</td>
+</tr>
+<tr>
+<td>J-3</td>
+<td><span class="sev high">High (for listings)</span></td>
+<td>The old home page offered THC as a payment option for sellers outside lawful hemp and named large companies in that trade as prospective partners; adult use sales above the hemp limit are still federally illegal</td>
+<td><span class="st ok">FIXED</span>December 17: the redesigned website has no such payment pitch and names no such companies</td>
+</tr>
+<tr>
+<td>J-4</td>
+<td><span class="sev medium">Medium</span></td>
+<td>The Base bridge operator may need money transmitter review</td>
+<td><span class="st ok">DECIDED</span>the 0.05 THC redemption fee only pays the network fee, the operator keeps nothing, savings above a working amount are burned; bridge closed to the public until review. Code change for the burn OPEN (appendix J.5)</td>
+</tr>
+<tr>
+<td>J-5</td>
+<td><span class="sev low">Low</span></td>
+<td>No terms of use or privacy policy for the site, explorer, faucet or wallet</td>
+<td><span class="st warm">OPEN</span>(appendix J.10)</td>
+</tr>
+<tr>
+<td>K-1</td>
+<td><span class="sev low">Low</span></td>
+<td>The circulating supply endpoint will overstate supply once old style coins can freeze</td>
+<td><span class="st warm">OPEN</span>subtract frozen coins and publish the method (appendix K.2)</td>
+</tr>
+<tr>
+<td>P-1</td>
+<td><span class="sev medium">Medium</span></td>
+<td>No outside audit firm has reviewed the chain; large exchanges weigh this</td>
+<td><span class="st warm">OPEN</span>self audited with every check reproducible and a live bug bounty; an outside review when funding allows (appendix L)</td>
+</tr>
+<tr>
+<td>P-2</td>
+<td><span class="sev medium">Medium (before launch)</span></td>
+<td>CoinMarketCap and CoinGecko need a migration notice, or their numbers will look wrong after launch</td>
+<td><span class="st warm">OPEN</span>kit ready, send 14 days before launch (appendix L.3)</td>
+</tr>
+<tr>
+<td>P-3</td>
+<td><span class="sev low">Low</span></td>
+<td>The bech32 address prefixes thc and tthc are not in the SLIP-0173 registry</td>
+<td><span class="st warm">OPEN</span>register with a pull request (appendix L.4)</td>
+</tr>
+<tr>
+<td>P-4</td>
+<td><span class="sev info">Info</span></td>
+<td>Hardware wallets and custodians can not sign post quantum vault payments yet</td>
+<td><span class="st warm">NOTED</span>signing spec and test vectors published (appendix D)</td>
+</tr>
+<tr>
+<td>P-5</td>
+<td><span class="sev low">Low</span></td>
+<td>Only one block explorer, run by the project</td>
+<td><span class="st warm">OPEN</span>explorer source is public; find an outside operator before launch (appendix L.5)</td>
+</tr>
+<tr>
+<td>P-6</td>
+<td><span class="sev medium">Medium (before launch)</span></td>
+<td>The outside link (KMD notarization of the old chain) was not published</td>
+<td><span class="st ok">FIXED</span>December 18: KMD notarizations of THC published with block numbers and hashes; last one January 7, 2026, THC block 3,031,350; the snapshot block itself is notarized (appendix M)</td>
+</tr>
+<tr>
+<td>P-7</td>
+<td><span class="sev low">Low</span></td>
+<td>CoinMarketCap lists about 267.6M THC for the old chain, below the coin database's total</td>
+<td><span class="st ok">NOTED</span>The figure matches the dexstats richlist and stopped updating when THC left its last exchange; the launch total comes from the chain data, and the migration notice gives it (appendix M.9)</td>
+</tr>
+<tr>
+<td>P-8</td>
+<td><span class="sev medium">Medium (before launch)</span></td>
+<td>The first snapshot (block 3,296,715) came from a node on a side branch that left Komodo's notarized chain at block 2,974,010 on March 13, 2025; nothing after that date on it had an outside record</td>
+<td><span class="st ok">FIXED</span>December 18: snapshot moved to THC block 3,031,022 on the chain Komodo notarized (KMD transaction c7e2ef4a…051b), built from the public dexstats bootstrap and checked six ways; new node data for build 20 (appendix M)</td>
+</tr>
+</tbody>
+</table></div></div></div></section>
+<section class="band alt" id="cap"><div class="in"><div class="head"><div><h2>1. The 300M cap</h2></div><div></div></div><div class="bx audit"><p>The reward rule in src/validation.cpp (GetThcSubsidy, the clamp in GetBlockSubsidy, SetThcMinted) was written out for the Z3 solver with the node's own integer sizes.
+* Proved: for any height, any block kind and any running total within the cap, the next total stays within the cap, is never negative and never wraps around. By induction it holds for the whole chain.
+* Proved: no block can pay more than 10,000 THC.
+* Proved: while there is room, the clamp never cuts a reward.
+* Checked the proof can fail: with the clamp removed, or with a huge mega bonus, Z3 finds a counterexample.
+* Every reward path (block checks, block making, vault staker) uses the same limit.
+* Schedule: 287.53M THC with no jackpots, 298.77M with jackpots at their odds, 300M only if every cap is hit in every period, after about 9.3 years.</p></div></div></section>
+<section class="band" id="harvest"><div class="in"><div class="head"><div><h2>2. Jackpot fairness</h2></div><div><p>Jackpot, lucky, wild and mega are the code names for harvest blocks: good harvest, wild crop and harvest moon.</p></div></div><div class="bx audit"><ul>
+<li>3,000,000 draws with the exact rule: 128 mega (111 expected), 1,169 wild (1,111), 15,017 lucky (14,994). Chi square p = 0.13. The three draws are independent of each other and of height.</li>
+<li>1.62 million blocks with caps: never over 3 mega, 3 wild or 30 lucky per period.</li>
+<li>The node's own draw matches an independent copy on all 220 blocks checked (test_jackpot_draw.py, 5 of 5).</li>
+<li>Gaming: whoever makes block H minus 100 fixes the kind of block H, and only gains if they also make block H. Choosing between coins adds about 0.06%, 0.8% and 1.4% income at 10%, 30% and 50% of the weight. Holding back a block costs 0.9 THC and gains at most 0.36 THC, so it never pays.</li>
+</ul></div></div></section>
+<section class="band alt" id="genesis"><div class="in"><div class="head"><div><h2>3. Genesis snapshot</h2></div><div></div></div><div class="bx audit"><ul>
+<li>The 229 coinbase txids the node enforces equal tools/verify-genesis/expected_coinbases.txt, and the total matches: 273,345,514.07657541 THC.</li>
+<li>A snapshot block with anything other than its committed coinbase is refused.</li>
+<li>Done December 12: every payout rebuilt from a full copy of the old Komodo chain with verify_genesis.py. The snapshot fingerprint, the total and all 229 block payouts matched.</li>
+<li><strong>No premine.</strong> No coins are created at launch: blocks 1 to 229 pay exactly what the old chain held, and rewards start at block 730. Every address gets its old balance times the same 1.3546, and nobody gets more. The pool shared with everyone holds the old Bittrex wallet, the project's reserve wallet, the rewards fund and the founders reward, which was never spent. The snapshot block is itself notarized by Komodo, every new coin on the old chain follows its own rules to the satoshi, the 7 locks go back to the addresses that locked them, and the largest transfer before the snapshot was one holder moving their own coins (appendix M).</li>
+<li>KMD chain: the snapshot block, 3,031,022, is recorded by Komodo in KMD transaction c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b (KMD block 4,749,596, December 21, 2025). The first snapshot came from a node on a side branch that left Komodo's chain on March 13, 2025; it was replaced on December 18 (finding P-8, appendix M).</li>
+<li>Done again December 18 against a pinned copy of the old coin database (fingerprint 0f7d06dbbc317e90d6042c42616bb1c3d3593886a462a15a6d0c1b914f3f532a): the same fingerprint, total and 229 of 229 payouts. That copy was on the side branch and is superseded. Done December 18 (evening) for the new snapshot, from the published dexstats bootstrap coin database: fingerprint b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a, total 273,345,514.07657541 THC and 229 of 229 payouts MATCH (appendix M.4).</li>
+</ul></div></div></section>
+<section class="band" id="governance"><div class="in"><div class="head"><div><h2>4. Governance and admin keys</h2></div><div></div></div><div class="bx audit"><ul>
+<li>Qtum's governance contracts are in the genesis state at 0x80 to 0x84 (byte for byte Qtum's). They have no admins, and anyone can call setInitialAdmin.</li>
+<li>On a chain that reads them, one user alone claimed admin and changed the block size to 600,000 bytes in 5 blocks (audit/governance/admin_changes_rules.py).</li>
+<li>HempCoin mainnet and testnet never read them: src/qtum/qtumDGP.cpp returns the fixed defaults whenever HempCoin rules are on, and the testnet inherits the mainnet rules. Block size 2 MB, min gas price 40, block gas limit 40M and the gas schedule are fixed in code.</li>
+</ul></div></div></section>
+<section class="band alt" id="deposits"><div class="in"><div class="head"><div><h2>5. Deposits and confirmations</h2></div><div></div></div><div class="bx audit"><p>Chance that an attacker with a share of all staking weight rewrites a deposit after z confirmations (Nakamoto's catch up formula, 32 second blocks):</p>
+<div class="tw"><table class="jt">
+<thead>
+<tr>
+<th>Attacker share</th>
+<th>Risk under 1 in 1,000</th>
+<th>Risk under 1 in 1,000,000</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10%</td>
+<td>5 (3 min)</td>
+<td>11 (6 min)</td>
+</tr>
+<tr>
+<td>20%</td>
+<td>11 (6 min)</td>
+<td>21 (11 min)</td>
+</tr>
+<tr>
+<td>30%</td>
+<td>24 (13 min)</td>
+<td>49 (26 min)</td>
+</tr>
+<tr>
+<td>40%</td>
+<td>89 (48 min)</td>
+<td>184 (98 min)</td>
+</tr>
+<tr>
+<td>45%</td>
+<td>340 (3 h)</td>
+<td>704 (6.3 h)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Recommended: 60 confirmations. Hard limit: nothing deeper than 2,000 blocks can be reversed.</p></div></div></section>
+<section class="band" id="attacks"><div class="in"><div class="head"><div><h2>6. Attacks</h2></div><div></div></div><div class="bx audit"><ul>
+<li>Long range (test_long_range.py, 4 of 4): a heavier chain splitting inside the limit is accepted; one splitting past the limit is refused, also after a restart.</li>
+<li>Signature spam: ML-DSA-44 checks take 0.148 ms and each spends 2,420 from a budget equal to the witness size, so a block can force at most about 3,306 (0.49 s). SLH-DSA checks take 0.52 ms, at most about 1,018 per block (0.53 s). Blocks are 32 seconds apart.</li>
+</ul></div></div></section>
+<section class="band alt" id="review"><div class="in"><div class="head"><div><h2>7. Independent review</h2></div><div></div></div><div class="bx audit"><p>A reviewer that had never seen the code diffed HempCoin against Qtum v30.3 (10,337 lines) and tried to break it. Results are in the findings table.</p></div></div></section>
+<section class="band" id="fuzzing"><div class="in"><div class="head"><div><h2>8. Fuzzing and planted bugs</h2></div><div></div></div><div class="bx audit"><ul>
+<li>New targets thc_pq_verify_any, thc_pq_no_forgery, thc_block_sig: millions of runs, no crash, no random signature ever verified, no changed byte ever passed.</li>
+<li>Bitcoin Core targets script_interpreter: clean. script and block: stopped on harness checks that do not know HempCoin's rules (malformed vault outputs refused by policy; block checks read the clock); harness fixed. script_flags: Qtum's SCRIPT_OUTPUT_SENDER flag permits OP_SENDER instead of restricting (same in Qtum), so the harness keeps it fixed. A second block run found the X-1 overflow, now fixed.</li>
+<li>Planted bugs (a rule broken on purpose, then the tests run): 4 of 7 caught (jackpot cap off by one, wrong draw word, quantum signature ignored, cap clamp removed). The three that were not caught at first (a staker paying itself 1 THC extra, a cold coin not returned whole, the rewrite limit removed) are now caught by new tests. The last one showed the rewrite limit is enforced twice, by height and by time (older-than-checkpoint).</li>
+</ul></div></div></section>
+<section class="band alt" id="tests"><div class="in"><div class="head"><div><h2>9. Full test run on the build with every audit fix</h2></div><div><p>Every test suite, run on the build with every audit fix.</p></div></div><div class="bx audit"><div class="tw"><table class="jt">
+<thead>
+<tr>
+<th>Suite</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NIST ML-DSA and SLH-DSA vectors</td>
+<td><span class="st ok">pass</span></td>
+</tr>
+<tr>
+<td>test_quantum_vault</td>
+<td>21 pass</td>
+</tr>
+<tr>
+<td>test_claim_types</td>
+<td>6 pass</td>
+</tr>
+<tr>
+<td>test_vault_staking</td>
+<td>31 pass</td>
+</tr>
+<tr>
+<td>test_hash_vault_precompile</td>
+<td>28 pass</td>
+</tr>
+<tr>
+<td>test_anchor_tools</td>
+<td>4 pass</td>
+</tr>
+<tr>
+<td>test_badges</td>
+<td>16 pass</td>
+</tr>
+<tr>
+<td>test_node_storage</td>
+<td>12 pass</td>
+</tr>
+<tr>
+<td>test_backstop_rewards</td>
+<td>8 pass</td>
+</tr>
+<tr>
+<td>test_rescue_cap</td>
+<td>13 pass</td>
+</tr>
+<tr>
+<td>test_script_cold_canary</td>
+<td>66 pass (2 new attack checks)</td>
+</tr>
+<tr>
+<td>test_fuzz_script_cold</td>
+<td>5 pass</td>
+</tr>
+<tr>
+<td>test_vault_wallet</td>
+<td>33 pass</td>
+</tr>
+<tr>
+<td>test_stake_split</td>
+<td>7 pass</td>
+</tr>
+<tr>
+<td>test_wallet_buttons</td>
+<td>35 pass</td>
+</tr>
+<tr>
+<td>test_vault_restore</td>
+<td>6 pass</td>
+</tr>
+<tr>
+<td>test_jackpot_draw</td>
+<td>5 pass</td>
+</tr>
+<tr>
+<td>test_long_range (new)</td>
+<td>5 pass</td>
+</tr>
+<tr>
+<td>test_messaging (new)</td>
+<td>2 pass</td>
+</tr>
+<tr>
+<td>test_vault_sender (new)</td>
+<td>4 pass</td>
+</tr>
+<tr>
+<td>test_mutated_pos_block (new)</td>
+<td>2 pass</td>
+</tr>
+<tr>
+<td>test_switch_supply</td>
+<td>8 pass</td>
+</tr>
+<tr>
+<td>test_stress</td>
+<td>13 pass</td>
+</tr>
+<tr>
+<td>test_clock_timing</td>
+<td>7 pass</td>
+</tr>
+<tr>
+<td>test_prune_clock_flood</td>
+<td>9 pass</td>
+</tr>
+<tr>
+<td>exchange_rpc (new)</td>
+<td>11 pass</td>
+</tr>
+<tr>
+<td>test_old_wallet_sweep</td>
+<td><span class="st warm">not run</span>needs test wallet files that are not in this workspace</td>
+</tr>
+</tbody>
+</table></div>
+<p>Total: 357 checks, all passing. Every planted bug from section 8 is now caught by a test.</p></div></div></section>
+<section class="band" id="design"><div class="in"><div class="head"><div><h2>10. Design audits</h2></div><div></div></div><div class="bx audit"><h3>Post quantum security levels</h3>
+<ul>
+<li>Vault, script and block signatures use ML-DSA-44 (FIPS 204). FIPS 204 offers security categories 2, 3 and 5; ML-DSA-44 is category 2, the smallest, chosen for signature size (2,420 bytes).</li>
+<li>Hash vaults use SLH-DSA-SHA2-128s (FIPS 205), category 1, a different math family (hash based) as a backup to the lattice scheme.</li>
+<li>Signatures are domain separated: a transaction signature can never pass as a block signature (fuzzed, section 8).</li>
+<li>Vault addresses commit to SHA256 of the public key: a quantum computer needs about 2^128 work to find another key for the same address.</li>
+</ul>
+<h3>Key generation</h3>
+<ul>
+<li>The wallet master key comes from Bitcoin Core's strong random source (GetStrongRandBytes: operating system randomness mixed with hardware sources).</li>
+<li>Vault master = SHA256("THC vault master v1" || master private key || chain code). Each vault key seed = SHA256("THC vault key v1" || vault master || chain || index), fed to the standard ML-DSA key generation.</li>
+<li>ML-DSA signing is deterministic, so no signature depends on a random number at signing time.</li>
+<li>Note: anyone holding the wallet's master private key (for example an export with listdescriptors true) can rebuild every vault key. Guard such exports like the 24 words.</li>
+</ul>
+<h3>Clock rules</h3>
+<ul>
+<li>A staked or rescue block may be at most 3 seconds ahead of a node's own clock (FutureDrift = clock + staking time step of 3 seconds), compared with 2 hours in Bitcoin. This stops timestamp games but means a node with a slow clock briefly refuses valid blocks. Exchanges must run their nodes with NTP time sync. Slow clocks of 2, 5, 10 and 30 seconds are covered by test_clock_timing.py.</li>
+</ul>
+<h3>Inflation (expected, jackpots at their odds and caps)</h3>
+<div class="tw"><table class="jt">
+<thead>
+<tr>
+<th>Years</th>
+<th>New THC per year</th>
+<th>Inflation per year</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 to 8</td>
+<td>about 1,573,000</td>
+<td>0.57% falling to 0.55%</td>
+</tr>
+<tr>
+<td>9 to 16</td>
+<td>about 787,000</td>
+<td>0.27%</td>
+</tr>
+<tr>
+<td>17 to 24</td>
+<td>about 393,000</td>
+<td>0.13%</td>
+</tr>
+<tr>
+<td>25 to 32</td>
+<td>about 197,000</td>
+<td>0.07%</td>
+</tr>
+<tr>
+<td>33 to 40</td>
+<td>about 98,000</td>
+<td>0.03%</td>
+</tr>
+<tr>
+<td>Supply passes 298.5M after 40 years and never reaches 300M.</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<h3>Cost of spam</h3>
+<p>At the minimum relay fee (0.004 THC per kB), filling every 2 MB block costs about 8 THC per block, about 21,600 THC per day.</p>
+<h3>Licenses</h3>
+<ul>
+<li>Bitcoin Core: MIT. Qtum states it is GPLv3 licensed, and the bundled Ethereum engine (src/eth_client) is GPL version 3, so the HempCoin programs as distributed are GPLv3. Full source for every release is public, which GPLv3 requires.</li>
+<li>PQClean ML-DSA and ML-KEM: public domain (CC0). SLH-DSA (slhdsa-c): ISC. libsecp256k1: MIT. LevelDB: BSD. blst: Apache 2.0. Crypto++: Boost style license.</li>
+<li>Finding: the README says the Bitcoin Core and Qtum code is under MIT. It should say the combined program is GPLv3, as Qtum does.</li>
+</ul></div></div></section>
+<section class="band alt" id="upgrade"><div class="in"><div class="head"><div><h2>11. Live upgrade of the test network (December 16, 2026)</h2></div><div></div></div><div class="bx audit">
+<p>Several rule changes switch on at testnet block 20,000. Every project node was upgraded to build 18 two days ahead, one at a time:</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Node</th><th>Build</th><th>Self test</th><th>Offline</th></tr><tr><td>seed1</td><td>18</td><td>passed</td><td>about 1 minute</td></tr><tr><td>seed2</td><td>18</td><td>14 of 14 passed</td><td>about 1 minute</td></tr><tr><td>seed3</td><td>18</td><td>14 of 14 passed</td><td>about 1 minute</td></tr><tr><td>explorer</td><td>18</td><td>14 of 14 passed, website and faucet back</td><td>about 1 minute</td></tr></table></div>
+<p>Each server checked the download against the published checksum before installing it, kept its old program for a rollback, and installed operating system security updates with the same restart. Afterwards every node reported build 18 and all followed one chain, within a block or two of each other. The network kept making blocks throughout.</p>
+</div></div></section>
+<section class="band" id="record"><div class="in"><div class="head"><div><h2>12. Testing record, December 16 to 18, 2026</h2></div><div></div></div><div class="bx audit">
+<p>Every run below used the published build or the work branch, on GitHub's servers or a clean test machine.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Date</th><th>What was tested</th><th>Result</th></tr><tr><td>Dec 16</td><td>Build 19 wallet changes on GitHub (one to one claims, staking pieces, rest times, win estimate)</td><td>test_claim_pieces 16 of 16, test_one_to_one_claim 12 of 12, test_stake_split 7 of 7, test_wallet_buttons 35 of 35; the wallet starts and answers</td></tr><tr><td>Dec 16</td><td>Claim planner in the wallet checked against an independent reference</td><td>Same plan: 143 transactions, largest 89,942 virtual bytes, all under the 90,000 limit</td></tr><tr><td>Dec 17</td><td>Orphan inv stall (CVE-2026-117348), on build 19 and on the work branch fix</td><td>Build 19 fails as expected (worst wait 1.47 s); the fix passes (worst wait 0.00 s)</td></tr><tr><td>Dec 17</td><td>Full test list on the work branch with both security fixes (claims, staking, wallet buttons, messaging, bad blocks, long range attack)</td><td>All passed; the wallet starts and answers</td></tr><tr><td>Dec 17</td><td>Vault custody spec rebuilt from the written rules alone, with an independent verifier</td><td>11 of 11; 38 address test vectors with the node's own verdicts (appendix D)</td></tr><tr><td>Dec 17</td><td>Unconfirmed deposits and replace by fee</td><td>4 of 4 (appendix I)</td></tr><tr><td>Dec 17</td><td>Live testnet measured by an outside node</td><td>Supply exact; 31.9 s average block; lucky blocks exactly at their odds (appendix E)</td></tr><tr><td>Dec 17</td><td>Ports, TLS and certificates of every project server, from outside</td><td>Only expected ports open; RPC closed; TLS 1.2 and 1.3 only (appendix H)</td></tr><tr><td>Dec 17</td><td>Rules that switch on at testnet block 20,000, on the build 19 node</td><td>Jackpot draw 5 of 5, supply across the switch 8 of 8, rescue rule and caps 13 of 13, vault sender 4 of 4</td></tr><tr><td>Dec 17</td><td>Issuance schedule, 2,000 simulated futures of the jackpot draws</td><td>The 300M cap was never reached; expected final supply about 298.5M with the new snapshot (appendix K)</td></tr><tr><td>Dec 18</td><td>Live check before the block 20,000 switch</td><td>Tip 19,405, one chain, all four project nodes on build 18, 31.9 s average, supply matches the rules, every switch height set to 20,000</td></tr><tr><td>Dec 18</td><td>Genesis rebuilt again from a pinned copy of the old chain's coin database</td><td>Snapshot fingerprint, total (274,142,817.77391741 THC) and 229 of 229 payouts match; that copy turned out to be a side branch and the snapshot was replaced the same day (appendix M)</td></tr></table></div>
+</div></div></section>
+<section class="band" id="appendix-a"><div class="in"><div class="head"><div><h2>Appendix A. Supply and distribution at launch</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026. Revised December 18, 2026 for the snapshot at THC block 3,031,022, the last block Komodo notarized in the copy used (Appendix M).</p>
+<p>Sources: the genesis snapshot statistics (website/web/numbers/stats.json and explorer/snapshot_summary.json, built from the snapshot file with SHA256 b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a) and the consensus rules in src/kernel/chainparams.cpp. Every figure here can be checked against the chain once mainnet runs: the snapshot blocks' transaction ids are fixed in the node and in tools/verify-genesis.</p>
+<h3 id="a-1-supply">A.1 Supply</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Amount</th></tr><tr><td>Carried over from the old chain (blocks 1 to 229)</td><td>273,345,514.07657541 THC</td></tr><tr><td>Addresses carried over one to one</td><td>690,127</td></tr><tr><td>Premine, presale, team, treasury or foundation allocation</td><td>none</td></tr><tr><td>New coins</td><td>only block rewards to stakers, from block 730</td></tr><tr><td>Hard cap, enforced by code and proved for every block</td><td>300,000,000 THC</td></tr><tr><td>Room left under the cap at launch</td><td>26,654,485.92342459 THC</td></tr></table></div>
+<p>No vote, key or person can ever raise the 300M cap.</p>
+<p>Block rewards: 0.9 THC per block (32 second blocks), halving every 7,884,000 blocks (about 8 years). By chance some blocks pay more: lucky blocks (1 in 200) pay 3 times the base, wild blocks (1 in 2,700) add 1,000 THC, mega blocks (1 in 27,000) add 9,000 THC, with hard caps per period (at most 30 lucky and 3 wild per 2,700 blocks, 3 mega per 27,000 blocks). Final supply: 287.53M THC with no jackpots, about 298.77M with jackpots at their odds, and never above 300M. Details and proofs: sections 1, 2 and 10 of the audit report.</p>
+<h3 id="a-2-how-old-balances-became-new-balances">A.2 How old balances became new balances</h3>
+<ol><li>Every balance in the old chain's coin database at block 3,031,022, a block Komodo itself notarized (KMD transaction c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b), was carried over to the same key (Appendix M).</li><li>Some old addresses did not belong to ordinary users: an old exchange wallet, project rewards and reserve wallets, and old contracts, including the founders reward, which was never spent. Their balances form the returned pool and are shared across every other address in proportion to what it held. Nobody, including the project, keeps them.</li><li>Seven locked deposits in old rewards contracts (3,700,010 THC) went back to the addresses that made them.</li></ol>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Returned pool source</th><th>THC</th><th>Share of launch supply</th></tr><tr><td>Old exchange wallet (untouched since the exchange wound down)</td><td>55,816,211.39</td><td>20.42%</td></tr><tr><td>Rewards pool</td><td>9,448,315.91</td><td>3.46%</td></tr><tr><td>Reserve wallet</td><td>3,747,740.50</td><td>1.37%</td></tr><tr><td>Old contract balances, mostly the unspent founders reward (6 addresses)</td><td>2,541,275.90</td><td>0.93%</td></tr><tr><td><strong>Total returned pool</strong></td><td><strong>71,553,543.69</strong></td><td><strong>26.18%</strong></td></tr></table></div>
+<p>Ordinary balances before sharing: 201,791,970.38 THC. After sharing, each address holds about 1.3546 times its old balance. The website's Numbers page has a checker for any old address.</p>
+<h3 id="a-3-distribution-by-balance">A.3 Distribution by balance</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Balance at launch</th><th>Addresses</th><th>Share of addresses</th><th>THC</th><th>Share of supply</th></tr><tr><td>Over 1M</td><td>41</td><td>under 0.01%</td><td>120,623,662</td><td>44.13%</td></tr><tr><td>100K to 1M</td><td>367</td><td>0.05%</td><td>104,033,672</td><td>38.06%</td></tr><tr><td>10K to 100K</td><td>912</td><td>0.13%</td><td>42,961,522</td><td>15.72%</td></tr><tr><td>1K to 10K</td><td>1,036</td><td>0.15%</td><td>3,568,408</td><td>1.31%</td></tr><tr><td>100 to 1K</td><td>949</td><td>0.14%</td><td>336,971</td><td>0.12%</td></tr><tr><td>1 to 100</td><td>685,296</td><td>99.30%</td><td>1,820,860</td><td>0.67%</td></tr><tr><td>Under 1</td><td>1,526</td><td>0.22%</td><td>420</td><td>under 0.01%</td></tr><tr><td><strong>All</strong></td><td><strong>690,127</strong></td><td><strong>100%</strong></td><td><strong>273,345,514</strong></td><td><strong>100%</strong></td></tr></table></div>
+<p>Concentration: the largest 10 addresses hold 25.40% of supply, the largest 100 hold 58.06%, the largest 1,000 hold 96.03% and the largest 10,000 hold 99.36%. The median address holds 2.44 THC. 2,356 addresses hold 1,000 THC or more.</p>
+<p>Read this with care: an address is not a person. One person or exchange can use many addresses, and most carried over addresses hold small amounts. The figures describe addresses only.</p>
+<h3 id="a-4-dormant-coins">A.4 Dormant coins</h3>
+<p>8,896 addresses holding 63,985,699 THC (23.41% of supply) had not moved since 2019 on the old chain. They are carried over like every other address. 27 of the largest 100 addresses are dormant (23,731,224 THC).</p>
+<p>Old style coins must move into a post quantum vault before the backstop: block 9,860,000 (about ten years after launch, and never before January 1, 2037), or earlier if the public quantum canary coin is ever spent. Unmoved old style coins are then frozen for good. The schedule is in the code and in doc/hempcoin/QUANTUM_UPGRADE.md.</p>
+<h3 id="a-5-how-to-check-this-yourself">A.5 How to check this yourself</h3>
+<ul><li>Snapshot transaction ids: tools/verify-genesis/expected_coinbases.txt, enforced by the node (src/kernel/thc_snapshot.h).</li><li>After launch: a node started with <code>-coinstatsindex=1</code> answers <code>gettxoutsetinfo muhash 229</code> with the snapshot total; the explorer's open API lists every snapshot output.</li><li>tools/verify-genesis/verify_genesis.py rebuilds every payout from the old chain's coin database at block 3,031,022 (published on the claude/genesis-proof branch) and compares all 229 payouts with the chain. Result: Appendix M.4.</li></ul>
+</div></div></section>
+<section class="band alt" id="appendix-b"><div class="in"><div class="head"><div><h2>Appendix B. How rules change and what happens when something goes wrong</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026. DRAFT. Lines marked PROPOSED are policy choices waiting for the project's sign off.</p>
+<h3 id="b-1-what-can-never-change">B.1 What can never change</h3>
+<ul><li>No vote, key or person can ever raise the 300M cap. The cap is in the consensus code and proved for every block (audit report section 1).</li><li>There are no admin keys. No person can freeze, move or reverse anyone's coins, and no contract on the chain can change block size, gas or fee rules (audit report section 4).</li><li>The only freeze in the rules applies to everyone the same way and is published years ahead: unmoved old style coins freeze at the backstop (block 9,860,000 and never before January 1, 2037), or earlier only if the public quantum canary coin is spent (appendix A.4).</li></ul>
+<h3 id="b-2-how-a-rule-change-happens">B.2 How a rule change happens</h3>
+<p>A change to the consensus rules needs every node operator to run new software. Nobody can switch it on remotely.</p>
+<ol><li>The change is written in the open code repository with tests, and described in plain words.</li><li>It runs first on the Seedling test network, switched on at a fixed future block height so the test network never splits.</li><li>A release is published with checksums. Each rule change switches on at a block height written into that release.</li><li>Notice before the switch height: at least 48 hours on the test network, and at least 30 days on the main network, sent to exchanges, pools and node operators by email and posted on the website and social channels (PROPOSED).</li><li>The release notes say plainly whether a node that does not upgrade will stop following the chain at that height.</li></ol>
+<p>Changes that touch only the wallet or how a node talks to its peers (not consensus) can ship in any release. Exchanges are told when a release fixes a security problem.</p>
+<p>Example from the test network: build 18 switched four rule changes on at block 20,000. Every project node was upgraded about two days before that height, and testers were told to install before it.</p>
+<h3 id="b-3-incidents">B.3 Incidents</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Event</th><th>What the chain does on its own</th><th>What the project does</th></tr><tr><td>No blocks for 5 minutes (most stakers offline)</td><td>A connected staking node makes a zero reward rescue block (proof of work, fixed easy target, valid only 300 seconds after the last block) so the chain keeps moving; staking resumes when stakers return</td><td>Investigate, post a status note</td></tr><tr><td>Network split (cable cut, provider outage)</td><td>The two sides rejoin by themselves after up to 2,000 blocks (about 17.8 hours) of separation (tested at 600 and 1,500)</td><td>Post a status note; advise exchanges to pause deposits until the split heals</td></tr><tr><td>Split longer than 2,000 blocks</td><td>Nodes refuse to rewrite that much history</td><td>Publish a manual rejoin procedure; exchanges pause deposits and withdrawals until it is done</td></tr><tr><td>A node's clock is several seconds off</td><td>That node sees new blocks late; a staker with a fast clock has its blocks refused</td><td>Node warns its owner; run NTP</td></tr><tr><td>Security problem reported</td><td>n/a</td><td>Private report to info@hempcoin.org (subject "Security", see SECURITY.md); fix, release, then publish the finding. Problems inherited from another project (Qtum, Bitcoin Core) are reported to them privately first</td></tr><tr><td>Quantum canary spent</td><td>Every old style coin freezes from the next block; vault coins keep moving</td><td>Announce at once; no action can undo it</td></tr></table></div>
+<p>Planned before mainnet (not yet in place): an automatic stall alarm that emails the project, more seed nodes on other providers, published contacts for exchanges, and a status page.</p>
+<h3 id="b-4-releases">B.4 Releases</h3>
+<ul><li>Every release lists SHA256 checksums of every download; the release tag points at the exact source commit.</li><li>Windows code signing, macOS notarization and reproducible builds (anyone can rebuild the same files) are planned for mainnet.</li></ul>
+</div></div></section>
+<section class="band" id="appendix-c"><div class="in"><div class="head"><div><h2>Appendix C. Compliance facts for exchanges and analytics firms</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026. DRAFT. These are technical facts about the chain, not legal advice or a legal opinion.</p>
+<h3 id="c-1-a-public-traceable-ledger">C.1 A public, traceable ledger</h3>
+<ul><li>Every transaction, address and amount is public on the chain, as on Bitcoin. The chain has no mixing, no hidden amounts, no stealth addresses and no ring signatures.</li><li>Post quantum vault addresses (thc1z, thc1y, thc19, thc1r) are ordinary public addresses. Only the signature type is new; they are as traceable as any Bitcoin address.</li><li>An open block explorer with a public API: explorer.hempcoin.org (claims, jackpots, vault totals, the canary and migration countdowns, rich list).</li></ul>
+<h3 id="c-2-no-one-can-control-funds">C.2 No one can control funds</h3>
+<ul><li>No admin keys, no blacklist and no way for anyone (including the project) to freeze, seize or move a person's coins.</li><li>The only freeze is the published, rule based one for unmoved old style coins (appendix A.4), applied to everyone.</li><li>Supply is fixed by code: at most 300M THC, and nobody receives coins except stakers (block rewards).</li></ul>
+<h3 id="c-3-wallet-messaging-off-chain">C.3 Wallet messaging (off chain)</h3>
+<p>The node can relay short wallet to wallet messages, end to end encrypted with post quantum keys (ML-KEM-768 and ML-DSA-44). Messages carry no value and are never written to the chain. They expire after 7 days, and every message needs proof of work, with rate limits and size caps to stop spam. Every payment stays on the public ledger.</p>
+<p>Planned: a node setting to turn message relay off, so exchange nodes can choose not to carry messages.</p>
+<h3 id="c-4-smart-contracts-and-other-components">C.4 Smart contracts and other components</h3>
+<ul><li>The chain runs Ethereum style smart contracts (from Qtum). Anyone can deploy a contract, including tokens. Tokens issued by others are not THC and are not covered by this report.</li><li>THC on Base (a bridge to the Base network) is a separate component with its own security review and threat model (bridge/base in the code repository).</li></ul>
+<h3 id="c-5-blockchain-analytics-coverage">C.5 Blockchain analytics coverage</h3>
+<p>Exchanges usually need their analytics provider to support a chain before they list it. The project will ask Chainalysis, Elliptic and TRM Labs to add THC, and will give them node access, the address formats (see the exchange integration guide) and this report. Status: not yet contacted.</p>
+<h3 id="c-6-what-exchanges-handle-themselves">C.6 What exchanges handle themselves</h3>
+<p>Customer identity checks, sanctions screening, Travel Rule messages and transaction monitoring are the exchange's own duties. THC is a standard public ledger, so the usual tools work once an analytics provider supports it.</p>
+<h3 id="c-7-project-facts">C.7 Project facts</h3>
+<ul><li>Founded 2013; public fair launch by mining in early 2014. No premine, presale, ICO or outside funding.</li><li>Code: github.com/hempcoin-THC-project/hempcoin (GPLv3 as distributed).</li><li>Contact: info@hempcoin.org (security reports: subject "Security").</li></ul>
+</div></div></section>
+<section class="band alt" id="appendix-d"><div class="in"><div class="head"><div><h2>Appendix D. Custody spec: signing and checking vault payments without the node wallet</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026. For exchanges and custody providers that build and sign transactions with their own systems. Every rule here was checked against a real spend made by the node (test/thc/custody/test_vault_spend_spec.py, 11 of 11), with the hash written from scratch and the signature checked by a separate verifier.</p>
+<h3 id="d-1-vault-address-thc1z">D.1 Vault address (thc1z)</h3>
+<ul><li>Encoding: bech32m (BIP350), human readable part thc on mainnet (tthc on the test network), witness version 2, 32 byte program. The address starts with thc1z because z encodes version 2.</li><li>Program: SHA256 of the 1,312 byte ML-DSA-44 public key.</li><li>Output script: 0x52 0x20 followed by the 32 byte program (OP_2, push 32 bytes).</li></ul>
+<p>Other vault types use the same encoding with another version: thc1r (version 3, hash vault, SLH-DSA-SHA2-128s), thc1y (version 4, script vault), thc19 (version 5, cold staking vault).</p>
+<h3 id="d-2-spending-a-vault-coin">D.2 Spending a vault coin</h3>
+<ol><li>Build the transaction as for any SegWit input (version 2, normal sequence and lock time).</li><li>Signature hash: exactly BIP143 (SegWit version 0) with SIGHASH_ALL, using as script code the output script 0x52 0x20 &lt;program&gt; (serialized with its length byte 0x22) and the coin's amount in satoshis.</li><li>Sign the 32 byte hash, in raw digest order, with ML-DSA-44 (NIST FIPS 204, pure, external) and the context string "THC quantum vault v1" (20 ASCII bytes). The signature is 2,420 bytes. No sighash byte is added.</li><li>Witness: two items, the signature then the 1,312 byte public key. The input script stays empty.</li></ol>
+<p>A vault input weighs about 976 virtual bytes. Every node checks: exactly two witness items of these sizes, SHA256 of the key equals the program, and the signature verifies over the hash.</p>
+<h3 id="d-3-worked-example-and-test-vectors">D.3 Worked example and test vectors</h3>
+<ul><li>test/thc/custody/vault_spend_example.json: a complete spend with every value in hex: address, program, output script, amount, unsigned transaction, BIP143 preimage, signature hash, public key, signature and signed transaction.</li><li>test/thc/custody/vault_verify.c: a short verifier (25 lines) using the ML-DSA-44 code the node ships (PQClean). It checks the example's signature, and fails if the hash, the amount or any output changes, or if the hash bytes are reversed.</li><li>test/thc/custody/address_vectors.json: 38 mainnet address vectors (vault, hash vault, cold staking vault, legacy, P2SH and native SegWit), valid and corrupted, each with the node's own verdict. All upper case bech32m is valid; mixed case, a changed character, a missing character, the testnet prefix and the Bitcoin prefix are all refused.</li><li>The ML-DSA-44 code matches all official NIST test vectors (audit report, checklist item 11).</li></ul>
+<h3 id="d-4-notes">D.4 Notes</h3>
+<ul><li>Signing is deterministic: the same key and hash always give the same signature.</li><li>Keys: any FIPS 204 ML-DSA-44 implementation works. The node wallet derives vault keys from its HD key by a published rule (audit report section 10), so a wallet backup or the 24 vault words recover every vault.</li><li>Coins carried over from the old chain (created in blocks 1 to 229) may only be paid to vault outputs.</li></ul>
+</div></div></section>
+<section class="band" id="appendix-e"><div class="in"><div class="head"><div><h2>Appendix E. The live test network, measured</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026. A fresh node (the published build 19, checksum verified) synced the live Seedling test network from block 0 on a GitHub server with no connection to the project, then read every block (.github/workflows/audit-live-network.yml on branch claude/audit). Measured December 17, 2026 at block 16,100. Staking started at block 503, so 15,598 staked blocks were measured.</p>
+<h3 id="e-1-block-times">E.1 Block times</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Measure</th><th>Result</th></tr><tr><td>Target</td><td>32 seconds</td></tr><tr><td>Average</td><td>31.9 seconds</td></tr><tr><td>Median</td><td>24 seconds</td></tr><tr><td>95% of blocks within</td><td>92 seconds</td></tr><tr><td>Longest gap</td><td>336 seconds</td></tr><tr><td>Gaps over 5 minutes</td><td>3 (the rescue rule that covers such gaps switches on at testnet block 20,000)</td></tr><tr><td>Blocks with a time earlier than the block before</td><td>0</td></tr></table></div>
+<h3 id="e-2-supply">E.2 Supply</h3>
+<p>Coins in existence at block 16,100: 60,234,178.6 test THC. That is exactly the 60,200,000 test snapshot plus the 34,178.6 THC the reward rules say were paid. Nothing was created outside the rules.</p>
+<h3 id="e-3-jackpots-against-their-odds">E.3 Jackpots against their odds</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Kind</th><th>Seen</th><th>Expected at the odds</th><th>Note</th></tr><tr><td>Lucky (1 in 200)</td><td>78</td><td>78.0</td><td>exact</td></tr><tr><td>Wild (1 in 2,700)</td><td>2</td><td>5.8</td><td>a shortfall this size happens about 7% of the time by chance</td></tr><tr><td>Mega (1 in 27,000)</td><td>2</td><td>0.6</td><td>two or more happens about 11% of the time by chance</td></tr></table></div>
+<p>The test network still uses the first jackpot draw until block 20,000; the new draw and caps were tested separately (audit report section 2).</p>
+<h3 id="e-4-who-makes-the-blocks-decentralization">E.4 Who makes the blocks (decentralization)</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Measure</th><th>Result</th></tr><tr><td>Different staking addresses</td><td>6</td></tr><tr><td>Share of the three project seed servers</td><td>33.77%, 32.93%, 32.91% (99.6% together)</td></tr><tr><td>Nakamoto coefficient (fewest stakers that together make more than half the blocks)</td><td>2</td></tr><tr><td>Chain forks seen by the fresh node</td><td>none</td></tr></table></div>
+<p><strong>Finding (open, before mainnet):</strong> the test network's blocks come almost entirely from the project's own three servers, so two of them together could control it. That is normal for a project run test network, but mainnet must start with independent stakers run by different people on different providers. The project's launch plan calls for 3 or 4 launch stakers run by different people on different providers, and for more seed nodes on other providers; this report will publish the mainnet figures once it runs.</p>
+</div></div></section>
+<section class="band alt" id="appendix-f"><div class="in"><div class="head"><div><h2>Appendix F. Security fixes inherited from Bitcoin Core</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026. HempCoin builds on Qtum 30.3, which builds on Bitcoin Core</p>
+<ol><li>Every Bitcoin Core security advisory published up to December 17, 2026 (bitcoincore.org/en/security-advisories)</li></ol>
+<p>was checked against the HempCoin code. Advisories fixed before Bitcoin Core 30.0 are in the base code. The ones below were fixed in Bitcoin Core 30.0 or later and were checked one by one in the source.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Advisory</th><th>What it is</th><th>Severity (Bitcoin Core)</th><th>HempCoin</th></tr><tr><td>CVE-2025-62859</td><td>Block processing stall through a malleated compact block</td><td>Medium</td><td>Present: the block is checked for tampering before its download state is cleared</td></tr><tr><td>CVE-2025-62860</td><td>Inbound Tor connections wrongly given whitelist permissions</td><td>Medium</td><td>Present: inbound onion connections are never whitelisted</td></tr><tr><td>CVE-2025-62861</td><td>Block making halted by TRUC sibling eviction during a reorg</td><td>High</td><td>Present: TRUC checks are skipped when transactions return from a disconnected block</td></tr><tr><td>CVE-2025-46597, -46598, -54604, -54605</td><td>Four low severity issues fixed in Core 30.0</td><td>Low</td><td>Present (in the Core 30 base)</td></tr><tr><td>CVE-2026-117348</td><td>Node stall through one inv message repeating an orphan's id 50,000 times (fixed in Core 30.5)</td><td>Medium</td><td><strong>Was affected; FIXED</strong> on the work branch: each announced transaction is handled once per message. Test test_orphan_inv_stall.py: before the fix, 10 such messages tied the node up for 5.5 seconds with waits up to 1.47 seconds; the test requires a worst wait under 0.5 seconds</td></tr><tr><td>CVE-2026-117350</td><td>Unbounded memory growth through TCP urgent data, Windows and macOS only (fixed in Core 30.4)</td><td>Medium</td><td><strong>Was affected; FIXED</strong> on the work branch: an exceptional socket event no longer forces a read while the peer's reads are paused</td></tr><tr><td>CVE-2026-117349</td><td>Unbounded memory growth from peers that claim to be older than BIP31 (fixed in Core 30.4)</td><td>Medium</td><td>Not affected: HempCoin refuses every peer older than protocol version 70023</td></tr><tr><td>CVE-2026-117346</td><td>Undo file positions stored in 32 bits (fixed in Core 30.4); on Windows the limit is 2 GiB</td><td>Low</td><td><strong>Affected; OPEN.</strong> To be fixed with the rest of the Bitcoin Core 30.4 and 30.5 patches before mainnet</td></tr></table></div>
+<p>Plan: bring in all Bitcoin Core 30.x security patches with every HempCoin release from now on, and recheck this table before mainnet. Problems found in inherited Qtum code are reported to the Qtum developers privately first (one so far, X-1 in the findings table).</p>
+</div></div></section>
+<section class="band" id="appendix-g"><div class="in"><div class="head"><div><h2>Appendix G. Software supply chain</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026.</p>
+<h3 id="g-1-how-a-release-is-built">G.1 How a release is built</h3>
+<ul><li>Every download is built on GitHub's servers from the public source (.github/workflows/hempcoin-release.yml), never on a developer's computer. Windows and Linux are built from bundled libraries (depends/), macOS likewise.</li><li>Each release lists SHA256 checksums, and its tag points at the exact source commit.</li><li>Before any Windows release is published, the Windows build checks its post quantum signature code against the NIST test vectors on a real Windows machine; a mismatch stops the release.</li><li>The Linux node must need nothing but the standard C and math libraries, or the build stops.</li><li>GitHub actions used by the release are pinned to exact commits (from the next release on), so a changed action cannot slip into a build.</li></ul>
+<h3 id="g-2-findings">G.2 Findings</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>#</th><th>Finding</th><th>Status</th></tr><tr><td>G-1</td><td>The release branch (claude/seedling) has no protection rule: any push to it publishes new wallets with no second approval</td><td>OPEN. The owner adds a rule in GitHub that requires his approval for every change to that branch</td></tr><tr><td>G-2</td><td>GitHub actions were referenced by version label, which their publisher can move</td><td>FIXED: pinned to exact commits</td></tr><tr><td>G-3</td><td>Linux downloads carried the node with full debug information and left it out of the inner checksum list (finding A-5)</td><td>FIXED in the release workflow</td></tr><tr><td>G-4</td><td>Two libraries in the Linux wallet's window toolkit are old: expat 2.4.8 and FreeType 2.11.0 (FreeType before 2.13.1 has CVE-2025-27363). They only read the computer's own font settings and font files, are not in the node, and are not used by the Windows or macOS builds</td><td>OPEN, low: upgrade both before mainnet</td></tr><tr><td>G-5</td><td>Builds can not yet be reproduced byte for byte by outsiders; Windows builds are not code signed and macOS builds are not notarized</td><td>OPEN: planned for mainnet</td></tr></table></div>
+<h3 id="g-3-bundled-libraries-software-bill-of-materials">G.3 Bundled libraries (software bill of materials)</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Library</th><th>Version</th><th>Used by</th><th>License</th></tr><tr><td>OpenSSL</td><td>3.5.10 (long term support)</td><td>node and wallet</td><td>Apache 2.0</td></tr><tr><td>Boost</td><td>1.88.0</td><td>node and wallet (headers)</td><td>Boost</td></tr><tr><td>libevent</td><td>2.1.12</td><td>node and wallet</td><td>BSD 3 clause</td></tr><tr><td>GMP</td><td>6.3.0</td><td>node and wallet</td><td>LGPL 3 or GPL 2</td></tr><tr><td>SQLite</td><td>3.46.1</td><td>wallet database</td><td>public domain</td></tr><tr><td>ZeroMQ</td><td>4.3.5</td><td>node notifications</td><td>MPL 2.0</td></tr><tr><td>Cap'n Proto</td><td>1.2.0</td><td>build support</td><td>MIT</td></tr><tr><td>Qt</td><td>6.7.3</td><td>wallet window</td><td>LGPL 3</td></tr><tr><td>qrencode</td><td>4.1.1</td><td>wallet QR codes</td><td>LGPL 2.1</td></tr><tr><td>expat 2.4.8, FreeType 2.11.0, fontconfig 2.12.6, libxcb and its utilities, libxkbcommon 0.8.4, libXau 1.0.9, xcb-proto 1.15.2, xproto 7.0.31</td><td>as listed</td><td>Linux wallet window only</td><td>MIT style, FreeType License</td></tr><tr><td>systemtap</td><td>4.8</td><td>tracing headers only</td><td>header only</td></tr></table></div>
+<p>Code kept inside the source tree: libsecp256k1 (MIT), LevelDB (BSD), PQClean ML-DSA and ML-KEM (public domain, CC0), slhdsa-c SLH-DSA (ISC), the Ethereum engine evmone and cpp-ethereum (Apache 2.0 and GPL 3), blst (Apache 2.0), Crypto++ (Boost). The programs as distributed are GPL 3 (audit report section 10).</p>
+</div></div></section>
+<section class="band alt" id="appendix-h"><div class="in"><div class="head"><div><h2>Appendix H. The project's servers and websites, checked from outside</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026. Checked from a GitHub server with no access to the project's machines (.github/workflows/audit-ports.yml and audit-live-network.yml on branch claude/audit), December 17, 2026.</p>
+<h3 id="h-1-open-ports-on-the-project-s-five-servers">H.1 Open ports on the project's five servers</h3>
+<p>TCP ports 1 to 10,000 plus the node ports (36777, 36778, 36877, 36878) were scanned.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Server</th><th>Open</th><th>Node RPC ports (36778, 36878)</th></tr><tr><td>seed1, seed2, seed3</td><td>SSH (22), testnet peers (36877)</td><td>blocked</td></tr><tr><td>explorer</td><td>SSH (22), web (80, 443), testnet peers (36877)</td><td>blocked</td></tr><tr><td>play</td><td>SSH (22), web (80, 443)</td><td>blocked</td></tr></table></div>
+<p>Nothing else is reachable. On every server the node's RPC port listens only on the machine itself, SSH accepts keys only (no passwords) behind fail2ban, and a firewall allows only the ports above (project server checks, December 13). Operating system security updates were installed on all five on December 16.</p>
+<h3 id="h-2-websites">H.2 Websites</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Site</th><th>TLS 1.0 and 1.1</th><th>TLS 1.2 and 1.3</th><th>Certificate valid until</th><th>http redirects to https</th></tr><tr><td>hempcoin.org</td><td>refused</td><td>accepted</td><td>April 15, 2027</td><td>yes</td></tr><tr><td>explorer.hempcoin.org</td><td>refused</td><td>accepted</td><td>March 11, 2027 (renews itself)</td><td>yes</td></tr><tr><td>play.hempcoin.org</td><td>refused</td><td>accepted</td><td>March 10, 2027 (renews itself)</td><td>yes</td></tr></table></div>
+<h3 id="h-3-findings">H.3 Findings</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>#</th><th>Finding</th><th>Status</th></tr><tr><td>W-1</td><td>None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options</td><td>FIXED on hempcoin.org on December 18, 2026 (HTTPS only with HSTS, a content security policy tested on all pages, and the frame, sniffing, referrer and permissions headers). OPEN on explorer.hempcoin.org and play.hempcoin.org</td></tr><tr><td>W-2</td><td>The explorer and play servers show their web server version</td><td>OPEN: turn off the version banner</td></tr><tr><td>W-3</td><td>SSH is reachable from the whole internet (keys only)</td><td>Acceptable; a cloud firewall rule limiting SSH to known addresses would remove it</td></tr></table></div>
+</div></div></section>
+<section class="band" id="appendix-i"><div class="in"><div class="head"><div><h2>Appendix I. Deposit safety and running a node</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 2026.</p>
+<h3 id="i-1-never-credit-an-unconfirmed-deposit">I.1 Never credit an unconfirmed deposit</h3>
+<p>Like Bitcoin Core since version 28, a THC node accepts a higher fee payment of the same coin in place of an unconfirmed one (full replace by fee). Test test_deposit_safety.py (4 of 4, regtest):</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Step</th><th>Result</th></tr><tr><td>A customer pays an exchange's vault deposit address; the payment is unconfirmed</td><td>the exchange's wallet shows it</td></tr><tr><td>The customer sends the same coin back to himself with a higher fee</td><td>the node replaces the deposit</td></tr><tr><td>The exchange's wallet</td><td>the deposit is gone</td></tr><tr><td>After one confirmation, a double spend of a deposit</td><td>refused</td></tr></table></div>
+<p>Credit deposits only after confirmations: 60 recommended (about 32 minutes; risk table in section 5 of the report), and nothing deeper than 2,000 blocks can ever be reversed. Watch for replaced transactions with <code>walletnotify</code>, <code>listsinceblock</code> and the <code>walletconflicts</code> field of <code>gettransaction</code>, as on Bitcoin.</p>
+<h3 id="i-2-what-a-node-needs">I.2 What a node needs</h3>
+<p>Measured on the project's test network servers (DigitalOcean, 1 shared CPU, 1 or 2 GB memory, December 16): the node runs with memory use around a third of 1 GB and the whole system disk (node plus operating system) under 6 GB. The main network starts with about 1 million carried over addresses, so its coin database is larger from day one.</p>
+<p>Recommended for an exchange node: 2 CPU cores, 4 GB memory, 50 GB SSD, NTP time sync (blocks may be at most 3 seconds ahead of the node's clock), the peer port open (36777 on mainnet) and the RPC port (36778) closed to the internet. With <code>-coinstatsindex=1</code> the node can report supply at any height.</p>
+</div></div></section>
+<section class="band alt" id="appendix-j"><div class="in"><div class="head"><div><h2>Appendix J. Token classification analysis: is THC a security?</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 17, 2026 (second pass: hemp law, payments outside hemp, bridge fee, website wording, scope).</p>
+<p><strong>What this is, and what it is not.</strong> This is the project's own legal analysis, prepared with AI help in the format an exchange's legal team uses to review a token. It is <strong>not a legal opinion</strong>. No lawyer wrote it, reviewed it or signed it, and no exchange or regulator has endorsed it. Exchanges do their own legal review of every asset. Some ask for a memo from outside U.S. counsel as well; this document is built so a licensed lawyer can check it against the sources and adopt it, change it or reject it with far less work than starting from nothing. Nothing here is legal, tax or investment advice to anyone.</p>
+<p>Every fact below comes from the chain's code, the snapshot data or the project's records. Section J.2 lists them. Every legal source is a public document listed in J.13. Where we are unsure, we say so.</p>
+<h3 id="j-1-summary">J.1 Summary</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Question</th><th>Our view</th><th>How confident</th><th>What could change it</th></tr><tr><td>Is THC a security under U.S. federal law?</td><td>No. It fits the SEC's 2026 description of a digital commodity.</td><td>Fairly confident</td><td>Project promises about profits, a project treasury, or the project running most of the network after mainnet</td></tr><tr><td>Was the 2014 launch a securities offering?</td><td>No. It was a public mining launch with no sale by the project.</td><td>Confident, if the project's records hold</td><td>Evidence of a presale or of coins sold by the founder with promises</td></tr><tr><td>Is the carry over to the new chain a securities offering?</td><td>No. Address owners pay nothing and get the same asset on a new ledger.</td><td>Fairly confident</td><td>A requirement to pay or do something for the project to receive coins</td></tr><tr><td>Are staking rewards securities?</td><td>No. They are protocol staking rewards paid by the rules.</td><td>Confident</td><td>A project run staking service that decides for customers when and how much to stake</td></tr><tr><td>Are jackpot blocks a lottery?</td><td>No. Nothing is paid to enter.</td><td>Fairly confident</td><td>Selling tickets, entries or "jackpot cards" for money</td></tr><tr><td>Is the project a money transmitter?</td><td>No, as long as it never holds or moves other people's coins.</td><td>Fairly confident</td><td>Running the Base bridge or any custodial service itself</td></tr><tr><td>Can THC be listed in the EU?</td><td>Yes, with a MiCA white paper notified by a legal person or by the exchange.</td><td>Confident about the rule; the filer is open</td><td>Project has no legal entity today</td></tr><tr><td>Did the old website's payment pitch outside hemp create risk?</td><td>Yes. Adult use sales above the hemp limit are still federally illegal outside state medical programs, so offering payments to those sellers invites money laundering questions.</td><td>Confident</td><td>Removing the pitch, or limiting it to lawful hemp and medical licensees with a lawyer's review</td></tr><tr><td>Biggest open legal risk</td><td>The 55.8M THC from the old Bittrex exchange wallet that the snapshot spreads to everyone. The owner has decided to keep the spread (J.10); notice sent to Bittrex's estates, no objection as of December 17, 2026.</td><td>Moderate, lowered by the written notice</td><td>A claim from a Bittrex estate or its former customers</td></tr></table></div>
+<p>The rest of this appendix explains each answer and shows the work.</p>
+<h3 id="j-2-facts-relied-on">J.2 Facts relied on</h3>
+<ol><li><strong>Launch.</strong> HempCoin was created in November 2013 and launched publicly on BitcoinTalk in March 2014 by mining. The project's records show no premine, no presale, no ICO and no outside funding. (Whitepaper, section 01; Appendix C.7.)</li><li><strong>History.</strong> THC later moved to a PIVX based proof of stake chain with the same supply, then in May 2019 to a Komodo asset chain where owners imported their old keys. Komodo's notaries last recorded that chain on January 7, 2026, at block 3,031,350. The snapshot is block 3,031,022, a block Komodo itself notarized (Appendix M).</li><li><strong>The new chain.</strong> A fork of Qtum 30.3 (Bitcoin Core 30 based), adding post quantum vault addresses. Public testnet since December 2026; mainnet not yet launched.</li><li><strong>Carry over.</strong> All 273,345,514.07657541 THC in the snapshot go to 690,127 addresses in blocks 1 to 229. Owners keep their own keys and claim by moving coins into a vault they control. No one is asked to pay, register or prove identity. (Snapshot file sha256 b7504fd3…b91a.)</li><li><strong>The pool.</strong> 71,553,543.69 THC (26.18% of the new supply) from four sources is spread across all other addresses in proportion to balance: the old exchange wallet (55,816,211.39), a rewards pool (9,448,315.91), a reserve wallet (3,747,740.50) and old contract balances (2,541,275.90). The founders reward wallet from the Komodo era is part of the pool. Seven locked deposits in old rewards contracts (3,700,010 THC) went back to their depositors instead.</li><li><strong>No allocation to anyone.</strong> No team, founder, investor, foundation or treasury allocation exists on the new chain. After the snapshot, new coins come only from block rewards to whoever stakes. (Appendix A.)</li><li><strong>Fixed rules.</strong> Supply cap 300M. No vote, key or person can ever raise the 300M cap. No admin key, no blacklist, no way for anyone to freeze or move a person's coins, except the published rule based freeze of unmoved old style coins (Appendix A.4), which applies to everyone equally.</li><li><strong>Rewards.</strong> 0.9 THC per staked block, halving every 7,884,000 blocks, plus jackpot blocks at fixed odds and caps. Staking needs no permission and no minimum beyond normal coin maturity. Fees go to stakers.</li><li><strong>Code.</strong> Open source (GPLv3 as distributed) at github.com/hempcoin-THC-project/hempcoin. Anyone can run a node, stake, or fork the code.</li><li><strong>The project.</strong> Led by its founder, Tim Renzetti. No legal entity is listed on the website today. The project does not sell THC, take money from buyers, run an exchange or hold user coins.</li><li><strong>Testnet block making.</strong> On the testnet the project's three servers make about 99.6% of blocks (Appendix E).</li><li><strong>Planned items.</strong> The whitepaper roadmap lists a phone wallet, wrapped THC on Base and Solana, "Exchange listings", and HempTRAC (hemp compliance records). The whitepaper states it is not an offer and makes no promise about the value of THC.</li></ol>
+<p>If any of these facts is wrong, the conclusions that rest on it may be wrong too.</p>
+<h3 id="j-3-united-states-securities-law">J.3 United States: securities law</h3>
+<h3 id="j-3-1-the-rules-that-apply-today">J.3.1 The rules that apply today</h3>
+<p>The test for an investment contract is still *SEC v. W.J. Howey Co.*, 328 U.S. 293 (1946): an investment of money, in a common enterprise, with an expectation of profits from the efforts of others.</p>
+<p>On March 17, 2026 the SEC published a Commission level interpretation of how the securities laws apply to crypto assets (Release No. 33-11412, file S7-2026-09), and the CFTC joined it. It sorts crypto assets into five groups: digital commodities, digital collectibles, digital tools, stablecoins and digital securities. Only the last group is a security by nature. It replaced the SEC staff's 2019 "Framework for Investment Contract Analysis of Digital Assets".</p>
+<p>Two limits matter:</p>
+<ul><li>It is an interpretation, not a rule or a statute. A later Commission can change it, and courts are not bound by it.</li><li>An asset in a non security group can still be sold as part of an investment contract. Classification looks at economic reality and can change as facts change.</li></ul>
+<p>Congress has not settled the question. The House passed the CLARITY Act in July 2025, but on September 15, 2026 the Senate failed to take it up, 49 to 50, short of the 60 votes needed. A new Congress starts in January 2027.</p>
+<h3 id="j-3-2-does-thc-fit-the-description-of-a-digital-">J.3.2 Does THC fit the description of a digital commodity?</h3>
+<p>The release describes a digital commodity as an asset that is tied to and gets its value from the programmatic operation of a functional crypto system, with no built in economic rights such as passive yield or a claim on a business's income, profits or assets.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Feature in the release</th><th>THC</th><th>Fits?</th></tr><tr><td>Tied to a crypto system's programmatic operation</td><td>THC is the native coin: it pays fees, is the stake that makes blocks and is the reward the rules create</td><td>Yes</td></tr><tr><td>The system is functional</td><td>The chain runs; the testnet makes blocks, moves coins and enforces every rule (Appendix E). Mainnet is not yet live</td><td>Yes for the design; mainnet must launch working</td></tr><tr><td>No right to a business's income, profits or assets</td><td>Holding THC gives no claim on anyone. There is no business revenue to share</td><td>Yes</td></tr><tr><td>No passive yield</td><td>Staking rewards come only from taking part in block making, which the SEC treats as protocol staking (J.3.5). Simply holding THC earns nothing</td><td>Yes</td></tr><tr><td>Value from the system and from supply and demand</td><td>No project revenue, buyback, burn by the project or treasury affects value. Supply follows fixed rules</td><td>Yes</td></tr></table></div>
+<p>Our view: THC fits the description of a digital commodity. The closest examples the SEC names in that group include Bitcoin and Dogecoin, both proof of work coins with fair launches. THC's launch history is of the same kind.</p>
+<h3 id="j-3-3-howey-one-transaction-at-a-time">J.3.3 Howey, one transaction at a time</h3>
+<p>The question is asked about transactions, not about a coin in the abstract. These are the transactions that matter.</p>
+<p><strong>(a) The 2014 launch.</strong> Coins were created by mining, by anyone who ran the software. The project's records show no sale of coins by the project and no money raised. With no investment of money paid to the project, the first Howey element fails. *Risk:* weak records from 2013 and 2014. Keep any archive of the BitcoinTalk launch thread and early announcements.</p>
+<p><strong>(b) Later trading on exchanges, 2014 to 2023.</strong> Buyers paid other sellers on exchanges, not the project. Under the release, statements count only if the issuer made or authorized them and buyers saw them before or when they bought. *Risk:* any old project statements that promised price growth, listings or profits. The project should collect and review its old announcements, social posts and website copies, and be ready to show them.</p>
+<p><strong>(c) The Komodo era rewards contracts, 2019 to 2026.</strong> Users locked THC in on chain contracts to earn rewards. Arrangements where people hand over coins to earn a return are the kind regulators look at most closely. What helps: the contracts were on chain programs, they are closed, all 7 locked deposits were returned in full, and the new chain has no such program. *Open:* who set the reward rates and who funded the rewards. A lawyer should look at this.</p>
+<p><strong>(d) The carry over to the new chain.</strong> Address owners pay nothing and do nothing for the project to receive their coins. Claiming means moving coins into a vault the owner controls, and the small network fee goes to stakers, not to the project. The release says an airdrop is outside the securities laws when recipients give the issuer no money, goods, services or other consideration, and it covers airdrops to holders of another specified asset. The carry over is closer still to a plain continuation: the same asset, the same balances in proportion, on a new ledger. No investment of money, so no investment contract.</p>
+<p><strong>(e) The pool spread.</strong> Every address receives the same proportional increase, about 1.355 times. No one pays for it, so it is not a sale. The securities question is easy here. The property question is not (J.10).</p>
+<p><strong>(f) Staking rewards.</strong> See J.3.5.</p>
+<p><strong>(g) Buying THC on an exchange after mainnet.</strong> The buyer pays a seller, not the project. The project does not sell THC, holds no treasury that profits from price, and promises no work that would make THC rise in value. The question left is whether buyers reasonably expect profits from the project's efforts. Section J.3.4 deals with that.</p>
+<h3 id="j-3-4-efforts-of-others-the-real-test">J.3.4 "Efforts of others": the real test</h3>
+<p>The release says expectations of profit come from explicit promises of essential managerial work by the issuer, and that detailed roadmaps with milestones and funding are more likely to create them, while vague plans likely will not. It also says an investment contract ends once the promised essential work is done or is plainly abandoned, though the issuer stays responsible for anything it did wrong before.</p>
+<p>What points away from "efforts of others":</p>
+<ul><li><strong>No one profits from the project's work except the people who own THC.</strong> The founder has no allocation. The Komodo era founders reward wallet is spread to every carried over address with the rest of the pool. No treasury exists.</li><li><strong>No one can steer the coin.</strong> No admin key, no vote that can raise the cap, no ability to freeze or seize, no fee that flows to the project. The rules run without the project.</li><li><strong>The essential work is done before mainnet.</strong> The chain, the wallet and the claim are built and tested. After launch the network runs by its rules; further work (a phone wallet, a Ledger app) improves convenience and is the sort of ongoing, non essential work the release says does not keep an investment contract alive.</li><li><strong>Open source.</strong> Anyone can run, stake, audit or fork it.</li><li><strong>Written disclaimers.</strong> The whitepaper says it is not an offer and makes no promise about value.</li></ul>
+<p>What points toward it, and must be fixed:</p>
+<ol><li><strong>Block making after mainnet.</strong> On the testnet the project's own servers make about 99.6% of blocks. If mainnet looks like that, a regulator could say the network depends on one team. Mainnet should launch with independent stakers, and the project should publish its own share of blocks and a plan to shrink it. (Finding N-1.)</li><li><strong>"Exchange listings" on the roadmap.</strong> In past SEC cases, promises to get a token listed were treated as a sign that buyers were told to expect profit. Remove it from the roadmap or reword it as a plain technical item ("exchange integration guide published").</li><li><strong>HempTRAC.</strong> A project run business service whose success is presented as a reason THC will be used or worth more looks like "efforts of others". Keep HempTRAC described as a separate service that uses the chain, never as a source of demand or value for THC.</li><li><strong>Commodity claims.</strong> The whitepaper says the launch is what regulators "read as a commodity style coin". A third party profile says THC is in an "exclusive commodity class". No regulator has classified THC. Remove both. Suggested wording: "The project believes THC fits the description of a digital commodity in the SEC's March 2026 interpretation. This is the project's own view; no regulator has ruled on THC."</li><li><strong>Word choice.</strong> Avoid "bonus" and "returned to holders" for the pool (say "spread to every carried over address in proportion to its balance"). Never talk about price, gains or returns in public copy, which is already a project rule.</li></ol>
+<h3 id="j-3-5-staking-and-cold-staking-vaults">J.3.5 Staking and cold staking vaults</h3>
+<p>In May 2025 SEC staff said protocol staking is not a securities transaction, and the 2026 release adopted that view at the Commission level. It covers self staking with one's own coins, staking through a third party where the owner keeps the keys, and custodial staking where the custodian does not decide whether, when or how much to stake.</p>
+<p>THC staking fits:</p>
+<ul><li><strong>Self staking.</strong> Owners stake their own coins in their own wallet. The rules, not the project, set the reward.</li><li><strong>thc19 cold staking vaults.</strong> The owner keeps the spending key and gives a staking key to a staking node. The staking node cannot move the coins. This is staking through a third party with the owner keeping control.</li><li><strong>Jackpot blocks.</strong> They are part of the reward schedule in the rules, with fixed odds and caps, paid only for making blocks. They do not change the analysis.</li></ul>
+<p>*Limit:* if the project, or anyone, runs a staking service that takes custody and decides when and how much to stake for customers, that service falls outside the release and needs its own review. The project runs none today.</p>
+<h3 id="j-4-united-states-commodity-law">J.4 United States: commodity law</h3>
+<p>Because THC fits the SEC's digital commodity description, it is most likely a commodity under the Commodity Exchange Act, and the CFTC joined the 2026 release. Practical effects: the CFTC's fraud and manipulation powers apply to THC markets. Anyone running a futures or leveraged THC market needs CFTC compliance. The project must never make false or misleading statements about THC, which would be fraud under either law.</p>
+<h3 id="j-5-united-states-money-transmission-fincen">J.5 United States: money transmission (FinCEN)</h3>
+<p>FinCEN's 2019 guidance (FIN-2019-G001) says the person who accepts value from one person and moves it to another is a money transmitter, and that this is judged by activity, not labels. Under it:</p>
+<ul><li><strong>Writing and publishing the software</strong> does not make the project a money transmitter.</li><li><strong>Wallets where users hold their own keys</strong> (unhosted wallets) are not money transmission. The THC wallet is one.</li><li><strong>Staking with one's own coins</strong> is use for one's own account, not transmission.</li><li><strong>The faucet</strong> hands out testnet coins with no value.</li></ul>
+<p>*Open item, the Base bridge.* Wrapped THC on Base is run by a relayer and a cosigner (bridge/base threat model). Each redemption costs the user 0.05 THC. In the code (bridge/base/relayer/bridge.js) that amount pays the HempCoin network fee for the release, which goes to stakers; any unused part stays in the bridge vault as savings for larger fees later. The operator is never paid from it. The bridge page does not name the operator. A bridge operator that accepts THC from users and sends wrapped tokens back may be a money transmitter, and state money transmission laws may apply too, even with no fee. The owner's decision (December 17, 2026): the operator keeps nothing, and savings above a small working amount are burned, so no one earns from the bridge; the bridge stays closed to the public until its operator and registration question is reviewed. The wrapped token itself is a redeemable receipt for THC, which the SEC's 2026 release treats as outside the securities laws when the underlying asset is not a security. Before the bridge carries mainnet coins, a lawyer should review who operates it and whether registration is needed. Until then the project should not operate it for the public.</p>
+<h3 id="j-6-lottery-and-gambling">J.6 Lottery and gambling</h3>
+<p>A lottery needs three things: a prize, chance and consideration (payment to enter). Jackpot blocks have a prize and chance, but no one pays to enter: a staker's coins are not spent or put at risk, and stakers who do not win lose nothing. With no consideration, it is not a lottery under the usual U.S. test.</p>
+<p>*Care points:* never sell entries, tickets or anything tied to jackpot odds. The roadmap item "jackpot cards" must not involve payment for a chance at a prize. Some app stores and countries treat the words "jackpot", "lucky" and "mega" as gambling marketing; public copy can say "bonus blocks" where that matters. The consensus rule names do not need to change.</p>
+<h3 id="j-7-sanctions">J.7 Sanctions</h3>
+<p>The chain cannot block addresses, the same as Bitcoin. Sanctions duties fall on people and businesses, not on code: exchanges screen their customers, and the project must not knowingly deal with sanctioned persons in anything it runs (the website, faucet, any future bridge). The public ledger lets analytics firms trace THC once they support it (Appendix C.5).</p>
+<h3 id="j-8-hemp-cannabis-and-the-thc-name">J.8 Hemp law and the "THC" name</h3>
+<p><strong>Hemp law changed this year.</strong> The 2018 Farm Bill made hemp (the plant with no more than 0.3% delta 9 THC) legal to grow federally. Congress narrowed that definition in November 2025. The ban on synthetic and artificial THC type compounds in hemp goods took effect November 12, 2026, and a later law moved the new total THC limit and the 0.4 mg per container cap to December 11, 2026. Hemp grown for fiber, grain and lawful products is still legal; most intoxicating "hemp derived" THC products are not. HempTRAC, which keeps records for licensed growers, should be described only for lawful hemp.</p>
+<p><strong>Products above the hemp limit are still federally controlled.</strong> Since April 2026 only FDA approved drugs and products under a qualifying state medical license are in Schedule III; adult use products above the hemp limit remain in Schedule I. A broader rescheduling hearing has been held but no final decision has followed.</p>
+<p><strong>What this means for the website.</strong> The old home page invited payment processors to offer a low cost payment option to sellers outside lawful hemp, showed a payment gateway for that trade, and named six large companies in it as prospective partners. It did not claim any of them used THC. The December 17 redesign removed all of it. Payments to state licensed adult use sellers are proceeds of activity that is still federally illegal. Exchanges and banks treat that as a money laundering risk, and an exchange's compliance team may refuse to list a coin marketed for it. Recommended, and done on December 17: remove the payment pitch and the company names, or limit it to lawful hemp businesses and say so plainly. Never name a company as a user or partner without its written agreement.</p>
+<p><strong>The name.</strong> THC (the coin) is not a drug and the project sells no plant products. The ticker shares letters with tetrahydrocannabinol, so some exchanges, banks and app stores may ask. The answer: THC is a general purpose coin with a 2014 history; the project sells nothing that grows or that anyone consumes.</p>
+<h3 id="j-9-european-union-mica">J.9 European Union: MiCA</h3>
+<p>Under MiCA, THC is a crypto asset other than an asset referenced token or e money token (Title II).</p>
+<ul><li>Seeking admission to trading in the EU requires a MiCA white paper, notified to a national regulator, by a legal person. A trading platform can also seek admission on its own initiative, and then the platform takes on those duties.</li><li>New form and content rules for these white papers apply from December 23, 2025, and EU exchanges expect them.</li><li>ESMA has said that where a crypto asset has no identifiable issuer, no white paper is required. THC began as a community launch, but the upgrade is led by an identifiable person, so the safe course is to assume one is needed.</li></ul>
+<p>What the project can do now, at no cost: draft a MiCA format white paper from the whitepaper and this audit, so an EU exchange or a future project entity can notify it. The project has no legal entity, so it cannot notify one itself today.</p>
+<h3 id="j-10-open-legal-risks-most-serious-first">J.10 Open legal risks, most serious first</h3>
+<p><strong>1. The old Bittrex exchange wallet (55,816,211.39 THC, 20.4% of the new supply). Serious.</strong> An exchange wallet normally holds its customers' coins. Bittrex's U.S. company went through bankruptcy in 2023 (District of Delaware, case 23-10598); its customer claim deadline passed on August 31, 2023, and unclaimed customer funds were to pay other claims and regulatory fines. Bittrex Global wound down from December 2023. Its Liechtenstein company is still processing withdrawals and charging monthly fees on unclaimed accounts in 2026, and it converted smaller coins into ETH claims for its customers from January 2024. Its Bermuda company is in a separate court run liquidation. So the Bittrex companies have wound down, but their estates still exist and still act for former customers. Any of them, or former customers, could say the coins in that wallet were theirs.</p>
+<p><strong>Owner's decision (December 17, 2026): keep the spread.</strong> The owner's reasons: Bittrex has wound down and the wallet has not moved since then; and leaving one address with about 20% of all THC, held by a party no one can identify or reach, would cast a shadow over the project, because buyers and exchanges would always ask who controls it and whether it could be sold all at once. That second point is a real listing concern too: exchanges look at how concentrated a coin is, and a dormant 20% address with no known owner is hard to explain.</p>
+<p>The remaining risk is a civil claim to the coins, not a securities issue. Steps that lower it, all at little or no cost:</p>
+<ul><li><strong>Written notice before mainnet</strong> to the Bittrex Inc. plan administrator (through the Delaware case), Bittrex Global GmbH in liquidation (Liechtenstein) and the joint liquidators of Bittrex Global (Bermuda). The notice gives the address, the balance, what the snapshot will do, the mainnet date, and a date by which to reply. Keep every reply, or proof that no reply came. <strong>Status: sent December 17, 2026, with replies requested by January 8, 2027. As of December 17, 2026 no estate has objected, and the project is proceeding with the spread. The notice commits the project not to start mainnet before January 9, 2027.</strong></li><li><strong>Full public disclosure:</strong> the address, the balance and the reason, on the Numbers page and in this audit.</li><li><strong>Accurate words:</strong> say "untouched since Bittrex wound down" and "spread to every carried over address in proportion to its balance". Do not say the coins were abandoned or that Bittrex is "gone": its estates still exist.</li><li><strong>Plan of record: the spread goes ahead.</strong> If a Bittrex estate objects before mainnet, the project will reconsider; leaving the coins at their own address is free only before genesis.</li></ul>
+<p><strong>2. The payment pitch outside hemp on the old website (removed December 17). High for listings.</strong> See J.8. Easy to fix: it is website text.</p>
+<p><strong>3. The rewards pool, reserve wallet and contract balances (16.3M THC). Moderate.</strong> Spreading project controlled wallets to everyone, including the founders reward wallet, helps the securities analysis because it leaves no treasury. The risk is that someone was promised part of them. The project should confirm from its records that no person or group has a claim to these coins, and write that down.</p>
+<p><strong>4. Block making concentration after mainnet. Moderate (securities and reputation).</strong> See J.3.4 item 1.</p>
+<p><strong>5. Old public statements. Moderate until checked.</strong> Collect and review old announcements for promises about price, listings or profits (J.3.3 b and c).</p>
+<p><strong>6. The freeze of unmoved old style coins. Low to moderate.</strong> About ten years' notice, a fixed date no earlier than January 1, 2037, and a published reason (quantum risk) make this defensible. It still takes away the use of coins. Notice should be repeated widely and well before each stage (Appendix B).</p>
+<p><strong>7. No legal entity. Practical.</strong> Exchanges need someone to sign listing agreements, and MiCA needs a legal person. Forming an entity limits personal liability but makes the project more identifiable as an issuer. This is a choice for the owner with a lawyer.</p>
+<p><strong>8. No terms of use or privacy policy. Practical.</strong> The website, explorer, faucet and wallet have none. Exchanges and EU users expect both. The faucet logs IP addresses to limit abuse, which an EU privacy policy must disclose.</p>
+<p><strong>9. Tax. Unknown.</strong> Every carried over address receives about 1.355 times its old balance. Whether any of that is income for its owner depends on each country's rules. The project should not give tax advice and should say so.</p>
+<h3 id="j-11-answers-to-the-questions-listing-teams-ask">J.11 Answers to the questions listing teams ask</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Question</th><th>Answer</th></tr><tr><td>Was there an ICO, presale or private sale?</td><td>No, according to the project's records. Launched by public mining in 2014.</td></tr><tr><td>Team, founder or investor allocation?</td><td>None. The Komodo era founders reward wallet is spread to every carried over address.</td></tr><tr><td>Treasury or foundation that holds THC?</td><td>None after the snapshot.</td></tr><tr><td>Who receives new coins?</td><td>Only stakers who make blocks, by fixed rules.</td></tr><tr><td>Can anyone raise the supply?</td><td>No. No vote, key or person can ever raise the 300M cap.</td></tr><tr><td>Admin key, freeze, blacklist, upgrade key?</td><td>None. The only freeze is the published rule for unmoved old style coins.</td></tr><tr><td>Does holding THC pay anything?</td><td>No. Rewards are earned only by staking.</td></tr><tr><td>Does the project earn fees or revenue from THC?</td><td>No. Network fees go to stakers. The planned Base bridge charges 0.05 THC per redemption to pay the network fee; the operator keeps nothing and excess savings are burned (J.5).</td></tr><tr><td>Does the project promise price, returns or listings?</td><td>No. Public copy has no price or returns talk; the roadmap wording is being cleaned up.</td></tr><tr><td>Who runs the network?</td><td>Anyone with THC can stake. Testnet is concentrated on the project's servers; mainnet launches with outside stakers.</td></tr><tr><td>Is the code open and audited?</td><td>Open source, GPLv3. In house audit published (this report); outside audit planned.</td></tr><tr><td>Is the ledger traceable?</td><td>Yes. Fully public, no privacy features (Appendix C).</td></tr><tr><td>Known legal risks?</td><td>Listed in J.10, including the old exchange wallet.</td></tr><tr><td>EU white paper?</td><td>Draft available on request; filer to be agreed.</td></tr></table></div>
+<h3 id="j-12-actions-before-mainnet-in-order">J.12 Actions before mainnet, in order</h3>
+<ol><li>Send the written notices about the old exchange wallet to the three Bittrex estates and keep the replies (J.10 item 1).</li><li>Confirm in writing that no one holds a claim to the rewards pool, reserve wallet or contract balances.</li><li>Remove the commodity claims and change the roadmap and pool wording (J.3.4 items 2 to 5). On the website: the "Pool Coins Go Back to Holders" heading, "returned" in the FAQ, "exchange listings" in the roadmap and the "Where should THC trade first?" poll. On the Buy page, describe swapping on Base with any wallet rather than "the Coinbase app", so it does not read as a Coinbase listing.</li><li>Remove the payment pitch outside hemp and the company names from the home page (J.8, done December 17), and the "Industry Validation" list of food companies that "have already invested billions": it borrows other companies' names and reads as a reason to expect THC to grow.</li><li>Line up independent stakers for launch and publish the project's own block share.</li><li>Collect the project's old public statements from 2014 to 2026 and keep them on file.</li><li>Keep the Base bridge closed to the public until its operator and registration question is reviewed.</li><li>Draft a MiCA format white paper.</li><li>Publish terms of use and a privacy policy for the site, explorer, faucet and wallet.</li><li>When money allows, ask a U.S. lawyer to review this appendix. Reviewing a finished analysis costs far less than writing one.</li></ol>
+<h3 id="j-13-what-this-analysis-does-not-cover">J.13 What this analysis does not cover</h3>
+<ul><li><strong>Countries other than the U.S. and the EU.</strong> The UK, Singapore, Japan, South Korea, Hong Kong, Dubai and others each have their own rules, and an exchange based there will apply them. Proof of work and proof of stake coins with no issuer sales are usually treated like Bitcoin in those places, but that has not been checked here.</li><li><strong>State securities and money transmission laws</strong> in each U.S. state, including New York, where an exchange needs state approval to list a coin.</li><li><strong>Tax</strong> for the project or for anyone who owns THC.</li><li><strong>The game (Bud Empire).</strong> Its credits are play credits, not THC, and it is limited to ages 21 and up. If credits could ever be bought or cashed out, it would need its own gambling and consumer law review.</li></ul>
+<h3 id="j-14-sources">J.14 Sources</h3>
+<ul><li>SEC, "SEC Clarifies the Application of Federal Securities Laws to Crypto Assets", press release 2026-30, March 17, 2026: sec.gov/newsroom/press-releases/2026-30-sec-clarifies-application-federal-securities-laws-crypto-assets</li><li>SEC, Commission interpretation, Release No. 33-11412, file S7-2026-09: sec.gov/files/rules/interp/2026/33-11412.pdf</li><li>SEC Division of Corporation Finance, Statement on Protocol Staking Activities, May 29, 2025, and Commissioner Peirce's statement: sec.gov/newsroom/speeches-statements/peirce-statement-protocol-staking-052925</li><li>SEC v. W.J. Howey Co., 328 U.S. 293 (1946)</li><li>DLA Piper, "Senate fails to advance the CLARITY Act", September 22, 2026</li><li>Orrick, "The CLARITY Act Stalls in the Senate", October 2, 2026, and "SEC Issues Interpretive Guidance on Crypto Asset Classification", April 3, 2026</li><li>Davis Polk via Columbia Law School Blue Sky Blog, April 6, 2026</li><li>FinCEN, FIN-2019-G001, "Application of FinCEN's Regulations to Certain Business Models Involving Convertible Virtual Currencies", May 9, 2019</li><li>Regulation (EU) 2023/1114 (MiCA), Articles 5, 6 and 8, and ESMA questions and answers on white papers (esma.europa.eu)</li><li>Coinbase, "Asset legal review" (help.coinbase.com)</li><li>Federal Register 91 FR 22714 (April 28, 2026), DEA final rule on the Schedule III move; American Bar Association, rescheduling status update</li><li>Vicente LLP, note on the federal hemp definition change (effective dates November 12 and December 11, 2026); Congressional Research Service Insight IN12620</li><li>Axios, "Crypto customers leave money on the table in Bittrex bankruptcy", September 15, 2023; The Block, "Bittrex Global to wind down operations", November 20, 2023</li><li>Project records: whitepaper, snapshot data, Appendices A to I of this audit</li></ul>
+</div></div></section>
+<section class="band" id="appendix-k"><div class="in"><div class="head"><div><h2>Appendix K. Listing fact sheet</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 17, 2026. One place for the answers an exchange's listing form asks for. Mainnet figures are the rules in the code; mainnet has not launched yet.</p>
+<h3 id="k-1-the-asset">K.1 The asset</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Answer</th></tr><tr><td>Name and ticker</td><td>HempCoin, THC</td></tr><tr><td>Type</td><td>Native coin of its own layer 1 chain (not a token on another chain)</td></tr><tr><td>History</td><td>Fair launched by mining in March 2014; moved to its own layer 1 in 2026 with every address carried over one to one</td></tr><tr><td>Consensus</td><td>Proof of stake, open to anyone; 32 second blocks</td></tr><tr><td>Code base</td><td>Fork of Qtum 30.3, built on Bitcoin Core 30; open source, GPLv3 as distributed</td></tr><tr><td>Repository</td><td>github.com/hempcoin-THC-project/hempcoin</td></tr><tr><td>Explorer and API</td><td>explorer.hempcoin.org</td></tr><tr><td>Smart contracts</td><td>Yes (Ethereum style, from Qtum). Tokens others issue there are not THC</td></tr><tr><td>Privacy features</td><td>None. Fully public ledger (Appendix C)</td></tr><tr><td>Admin key, freeze, blacklist</td><td>None. Only the published rule based freeze of unmoved old style coins (Appendix A.4)</td></tr><tr><td>Contact</td><td>info@hempcoin.org; security reports with the subject "Security"</td></tr></table></div>
+<h3 id="k-2-supply">K.2 Supply</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Answer</th></tr><tr><td>Maximum supply</td><td>300,000,000 THC, enforced by every node. No vote, key or person can ever raise the 300M cap.</td></tr><tr><td>Supply at launch</td><td>273,345,514.07657541 THC (the snapshot), in blocks 1 to 229</td></tr><tr><td>Expected final supply</td><td>About 298.5M THC with the per period jackpot caps counted (298.77M if the caps are ignored, the figure in section 1). Rewards halve every 8 years, so issuance approaches about 25.2M on top of the snapshot. In 2,000 simulated futures of the jackpot draws none reached the cap; the highest reached 25.72M of the room, which is now 26.65M with the new snapshot</td></tr><tr><td>New coins</td><td>Block rewards to stakers only, from block 730</td></tr><tr><td>Team, investor, foundation or treasury allocation</td><td>None</td></tr><tr><td>Vesting or unlock schedule</td><td>None. No locked allocations exist</td></tr><tr><td>Coins burned by the protocol</td><td>None. Fees go to the block maker</td></tr><tr><td>Total supply API</td><td>explorer.hempcoin.org/api/supply/total (plain number)</td></tr><tr><td>Circulating supply API</td><td>explorer.hempcoin.org/api/supply/circulating (plain number)</td></tr></table></div>
+<p><strong>Issuance schedule.</strong> Expected values, from the reward rules: 0.9 THC per block, lucky blocks (1 in 200) pay 3 times, wild blocks (1 in 2,700) add 1,000 THC, mega blocks (1 in 27,000) add 9,000 THC, all halving together every 7,884,000 blocks (about 8 years), with caps per period. Expected reward per block in the first era: 1.596 THC.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Year after launch</th><th>Expected supply at year end</th><th>Issued that year</th><th>Yearly inflation</th></tr><tr><td>1</td><td>275.72M</td><td>1.57M</td><td>0.57%</td></tr><tr><td>2</td><td>277.29M</td><td>1.57M</td><td>0.57%</td></tr><tr><td>4</td><td>280.44M</td><td>1.57M</td><td>0.57%</td></tr><tr><td>8</td><td>286.73M</td><td>1.57M</td><td>0.55%</td></tr><tr><td>10</td><td>288.31M</td><td>0.79M</td><td>0.27%</td></tr><tr><td>16</td><td>293.02M</td><td>0.78M</td><td>0.27%</td></tr><tr><td>24</td><td>296.17M</td><td>0.39M</td><td>0.13%</td></tr><tr><td>32</td><td>297.74M</td><td>0.20M</td><td>0.07%</td></tr><tr><td>40</td><td>298.53M</td><td>0.10M</td><td>0.03%</td></tr></table></div>
+<p>Actual issuance in any year varies with the jackpot draws. On the live testnet the minted total matched the rules to the coin (Appendix E).</p>
+<p><strong>Circulating supply method, to fix before mainnet.</strong> Today both endpoints return the same number: everything ever minted. That is right until old style coins can freeze. From the backstop (block 9,860,000 and never before January 1, 2037), or earlier if the canary coin is ever spent, frozen coins can never move and should be left out of circulating supply. The endpoint should subtract them then, and the method should be published.</p>
+<h3 id="k-3-distribution-at-launch">K.3 Distribution at launch</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Balance range</th><th>Addresses</th><th>THC</th></tr><tr><td>Over 1M</td><td>41</td><td>120.6M</td></tr><tr><td>100K to 1M</td><td>367</td><td>104.0M</td></tr><tr><td>10K to 100K</td><td>912</td><td>43.0M</td></tr><tr><td>1K to 10K</td><td>1,036</td><td>3.57M</td></tr><tr><td>100 to 1K</td><td>949</td><td>0.337M</td></tr><tr><td>1 to 100</td><td>685,296</td><td>1.82M</td></tr><tr><td>Under 1</td><td>1,526</td><td>420 THC</td></tr></table></div>
+<p>The largest 10 addresses hold 25.40% and the largest 100 hold 58.06%. 8,896 addresses holding 64.0M THC (23.41%) have not moved since 2019. One address is not one person: many small addresses can belong to one owner, and one exchange address can hold coins for many people. Details: Appendix A.</p>
+<p><strong>The old exchange wallet.</strong> The 55.8M THC in the old Bittrex exchange wallet is spread to every other carried over address in proportion to its balance, so no single unknown address holds about 20% of supply (Appendix J.10).</p>
+<h3 id="k-4-deposits-and-withdrawals">K.4 Deposits and withdrawals</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Answer</th></tr><tr><td>Recommended confirmations</td><td>60 (about 32 minutes); 200 for very large deposits</td></tr><tr><td>Deepest possible reorganization</td><td>2,000 blocks, enforced by every node</td></tr><tr><td>Coin maturity for staked rewards</td><td>500 blocks</td></tr><tr><td>Replace by fee</td><td>On, as in Bitcoin Core: never credit unconfirmed deposits (Appendix I)</td></tr><tr><td>Address formats</td><td>Legacy (T...), script (b...) and post quantum vaults (thc1z, thc1r, thc1y, thc19). Exchanges can use vaults for hot and cold storage</td></tr><tr><td>Custody without the node wallet</td><td>Byte level signing spec, worked example and 38 address test vectors (Appendix D)</td></tr><tr><td>Node requirements</td><td>Appendix I</td></tr><tr><td>Integration guide</td><td>Exchange integration guide, on the website under Developers</td></tr></table></div>
+<h3 id="k-5-security-and-review">K.5 Security and review</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Answer</th></tr><tr><td>Audit</td><td>In house audit published (this report, Appendices A to K). Outside audit planned before mainnet</td></tr><tr><td>Bug bounty</td><td>Live since December 18, 2026: rules, scope and rewards at hempcoin.org/bounty.html. Rewards in THC, set case by case, paid after mainnet</td></tr><tr><td>Known open findings</td><td>Listed in the findings table, each marked fixed or open</td></tr><tr><td>Incident and upgrade policy</td><td>Appendix B</td></tr><tr><td>Release process</td><td>Built only on GitHub from public source; checksums published; actions pinned (Appendix G)</td></tr><tr><td>Analytics coverage</td><td>Chainalysis, Elliptic and TRM Labs not yet contacted (Appendix C.5)</td></tr></table></div>
+<h3 id="k-6-legal-and-compliance">K.6 Legal and compliance</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Answer</th></tr><tr><td>Securities classification</td><td>Project's own analysis: fits the SEC's March 2026 description of a digital commodity. Not a legal opinion (Appendix J)</td></tr><tr><td>Sale of THC by the project</td><td>None, ever, according to the project's records</td></tr><tr><td>Legal entity</td><td>None today</td></tr><tr><td>EU (MiCA) white paper</td><td>Not yet drafted</td></tr><tr><td>Terms of use and privacy policy</td><td>Not yet published</td></tr><tr><td>Listing fees or market maker agreements</td><td>None. The project has no budget for listing fees and no market maker agreement</td></tr><tr><td>Known legal risks</td><td>Appendix J.10</td></tr></table></div>
+</div></div></section>
+<section class="band" id="appendix-l"><div class="in"><div class="head"><div><h2>Appendix L. Platform readiness and the audit plan after launch</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit, December 18, 2026. What exchanges, wallets, trackers, custodians, analytics firms and app platforms each check, where this audit answers them, what is still open, and the checks that can only be done once mainnet is live. Most of the chain was audited before launch; this appendix is the plan for the rest.</p>
+<h3 id="l-1-who-checks-what">L.1 Who checks what</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Platform</th><th>What they check</th><th>Where it is answered</th><th>Status</th></tr><tr><td>Large exchanges (security and listing teams)</td><td>Supply cap, emission, genesis, attacks, review, fuzzing, deposits, node needs, release integrity</td><td>Sections 1 to 12, Appendices A, D, E, F, G, I, K</td><td>Done before launch; mainnet numbers after launch (L.6)</td></tr><tr><td>Large exchanges (legal and compliance)</td><td>Securities classification, sales history, team, sanctions, traceability</td><td>Appendices C and J, L.5</td><td>Done; findings J-1 to J-5 open</td></tr><tr><td>Large exchanges (outside review)</td><td>A report from an outside audit firm</td><td>Not yet. Self audited, every check reproducible, live bug bounty</td><td>OPEN (P-1)</td></tr><tr><td>CoinMarketCap and CoinGecko</td><td>Supply links, explorer, migration notice, dates</td><td>Appendix K, L.3</td><td>Kit ready; notice to send before launch (P-2)</td></tr><tr><td>Software and hardware wallets</td><td>Coin type, address formats, signing spec, test vectors</td><td>Appendix D, L.4</td><td>Coin type 113 registered; address prefix not yet registered (P-3)</td></tr><tr><td>Custodians</td><td>Signing without the node wallet, cold storage, key handling</td><td>Appendix D, section 10</td><td>Spec and test vectors done; no custodian supports post quantum signing yet (P-4)</td></tr><tr><td>Analytics firms (Chainalysis, Elliptic, TRM Labs)</td><td>Public ledger, address formats, snapshot mapping</td><td>Appendix C</td><td>Ready; outreach not yet made</td></tr><tr><td>Independent explorers and node runners</td><td>A second view of the chain the project does not run</td><td>L.5</td><td>One explorer today (P-5)</td></tr><tr><td>App stores, banks, payment platforms</td><td>Gambling words, drug references, money transmission</td><td>Appendix J.5, J.6, J.8</td><td>Website wording fixes pending (J-2, J-3)</td></tr></table></div>
+<h3 id="l-2-cost-of-attack-model-before-launch">L.2 Cost of attack (model before launch)</h3>
+<p>Proof of stake security depends on how much THC is staking. To take over block making, an attacker needs more staking weight than all honest stakers together, and every coin used must first be claimed into a vault on chain, where anyone can see it, and wait 500 blocks before it can stake.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Share of supply staking honestly</th><th>THC an attacker needs to stake (more than)</th></tr><tr><td>5%</td><td>13.7M</td></tr><tr><td>10%</td><td>27.4M</td></tr><tr><td>25%</td><td>68.5M</td></tr><tr><td>50%</td><td>137.1M</td></tr></table></div>
+<p>Limits that hold whatever the attacker holds:</p>
+<ul><li>No chain switch deeper than 2,000 blocks (about 17.8 hours) is ever accepted, so finished history cannot be rewritten (section 6).</li><li>Long range rewrites from old keys are refused (section 6).</li><li>A majority staker can delay or leave out transactions and steer which blocks it wins. It cannot create coins, pass the 300M cap, or spend anyone else's coins.</li></ul>
+<p>What this means at launch: the largest 100 addresses hold 58% of supply (Appendix A), so if only a small share of supply stakes, a few large holders staking together could hold most of the weight. That is why mainnet needs independent launch stakers (finding N-1), and why staking participation and the cost of attack are measured with real numbers in the first 30 days (L.6).</p>
+<h3 id="l-3-kit-for-coinmarketcap-and-coingecko">L.3 Kit for CoinMarketCap and CoinGecko</h3>
+<p>Send at least 14 days before launch, with the launch date announcement:</p>
+<ol><li><strong>Migration notice:</strong> THC moved from its Komodo asset chain (last notarized by Komodo on January 7, 2026; the snapshot is block 3,031,022, a block Komodo notarized) to its own layer 1. Every address is carried over one to one. Total supply at launch is 273,345,514.07657541 THC; balances of ordinary addresses grow about 1.355 times because the old pool wallets are spread across them (Appendix A).</li><li><strong>Launch date and time,</strong> and the block at which rewards start (730).</li><li><strong>New links:</strong> explorer.hempcoin.org, explorer.hempcoin.org/api/supply/total and explorer.hempcoin.org/api/supply/circulating, the repository, the whitepaper and this audit.</li><li><strong>Maximum supply:</strong> 300,000,000. No vote, key or person can ever raise the 300M cap.</li><li><strong>Wrapped THC:</strong> the contract addresses on Base and Solana, listed separately, only once the bridge is open.</li><li><strong>After launch:</strong> confirm the supply links return the right numbers and ask both sites to switch the explorer.</li></ol>
+<h3 id="l-4-wallet-registries-and-hardware-wallets">L.4 Wallet registries and hardware wallets</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Status</th></tr><tr><td>SLIP-0044 coin type</td><td>113, registered to THC (Hempcoin)</td></tr><tr><td>SLIP-0173 address prefixes thc (mainnet), tthc (testnet), qcrt (regtest)</td><td>Not registered. No other coin uses thc. Register with a short pull request to the SatoshiLabs registry</td></tr><tr><td>Address formats and signing</td><td>Fully specified with test vectors (Appendix D)</td></tr><tr><td>Hardware wallets (Ledger, Trezor)</td><td>Can not sign post quantum vault payments today. Old style addresses use the usual elliptic curve keys until they are retired (Appendix A.4). A hardware wallet app is on the roadmap</td></tr><tr><td>Software wallets</td><td>The HempCoin wallet supports every address type. Other wallets need ML-DSA-44 (FIPS 204) signing for thc1z vaults</td></tr></table></div>
+<h3 id="l-5-explorers-and-people">L.5 Explorers and people</h3>
+<ul><li><strong>A second explorer.</strong> The project runs explorer.hempcoin.org. Its source is in the repository (explorer/), so anyone can run their own. Anyone with a node can also check supply and balances directly (gettxoutsetinfo, getblock). Goal before launch: at least one explorer run by someone outside the project.</li><li><strong>Who runs the project.</strong> HempCoin is led by its founder, Tim Renzetti. Contacts: info@hempcoin.org, the security contact in hempcoin.org/.well-known/security.txt, and the bug bounty page. There is no legal entity today (Appendix J.10). Exchanges that need identity checks on the team get them directly and privately, not on this page.</li></ul>
+<h3 id="l-6-audit-plan-after-launch">L.6 Audit plan after launch</h3>
+<p>Most of the chain was audited before launch. These checks need the live mainnet and will be published here.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>When</th><th>What gets checked</th><th>Published as</th></tr><tr><td>Before launch</td><td>Final build: full test suite rerun, full fuzzing run, cross platform sync, checksums, launch rehearsal</td><td>Update to sections 8, 9 and 12</td></tr><tr><td>Launch day</td><td>Genesis: blocks 1 to 229 match the committed txids; supply at block 729 equals the snapshot (273,345,514.07657541 THC). Bootstrap fairness: every claim in blocks 230 to 729 against the memory pool (launch procedure)</td><td>Launch report</td></tr><tr><td>First 7 days</td><td>Block times, rescue blocks, chain tips and reorg depth, staking participation, how many addresses make blocks, supply against the schedule</td><td>Weekly update</td></tr><tr><td>First 30 days</td><td>Everything above, plus: share of coins and addresses claimed, harvest block counts against their odds, cost of attack with the real staking share (L.2), node count and versions, a real exchange style deposit and withdrawal test, coinstatsindex on mainnet</td><td>First 30 days of mainnet report</td></tr><tr><td>Every new build</td><td>Full test suite and fuzzing on the release, release checksums, inherited security advisories</td><td>Sections 9 and F</td></tr><tr><td>Every 3 months</td><td>Bitcoin Core and Qtum advisories, library updates, outside scans of servers and websites, supply check against the rules, decentralization numbers</td><td>Quarterly update</td></tr><tr><td>Block 1,480,000 (about 18 months)</td><td>Phase A: no new old style outputs. Checked on testnet first</td><td>Upgrade report</td></tr><tr><td>Never before January 1, 2037</td><td>Backstop freeze at block 9,860,000; circulating supply leaves frozen coins out (K-1). The canary coin is watched all along</td><td>Upgrade report</td></tr><tr><td>January 8, 2027</td><td>Replies from the Bittrex estates to the December 17 notice (J-1)</td><td>Update to Appendix J.10</td></tr></table></div>
+<h3 id="l-7-open-before-mainnet">L.7 Open before mainnet</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Finding</th></tr><tr><td>Independent launch stakers and published block share</td><td>N-1</td></tr><tr><td>Bitcoin Core 30.4 and 30.5 patches</td><td>S-3</td></tr><tr><td>Release branch protection</td><td>G-1</td></tr><tr><td>Newer expat and FreeType in the Linux wallet</td><td>G-4</td></tr><tr><td>Security headers on the explorer and play servers</td><td>W-1</td></tr><tr><td>Website wording, payment pitch, terms and privacy</td><td>J-2, J-3, J-5</td></tr><tr><td>Bridge fee burn and operator review</td><td>J-4</td></tr><tr><td>Circulating supply after the freeze</td><td>K-1</td></tr><tr><td>Outside review, tracker kit, address prefix registration, hardware wallets, a second explorer</td><td>P-1 to P-5</td></tr></table></div>
+<h3 id="l-8-keeping-this-audit-current">L.8 Keeping this audit current</h3>
+<ul><li>Sources: doc/hempcoin/audit/ in the repository (the report and Appendices A to L).</li><li>Every finding has its own ID, used once. Prefixes in use: H, A, M, L, I, X (code review), S (inherited advisories), N (network), G (supply chain), W (websites), J (legal), K (listing data), P (platform readiness).</li><li>Nothing is removed from this page. Fixed findings stay, marked fixed, with the date.</li></ul>
+</div></div></section>
+<section class="band" id="appendix-m"><div class="in"><div class="head"><div><h2>Appendix M. Proof of the old chain at the snapshot</h2></div><div></div></div><div class="bx audit">
+<p>Part of the HempCoin (THC) chain audit. First published December 18, 2026, and rewritten the same evening, when the snapshot was moved to a block Komodo itself notarized. This appendix sets out what anyone can check without trusting the project: records written by Komodo's notaries into the KMD chain, which no one can change, and published copies of the old chain's data.</p>
+<h3 id="m-1-what-is-claimed">M.1 What is claimed</h3>
+<p>The 229 opening blocks of the new chain pay out exactly the coins that existed on the old Komodo era THC chain at block 3,031,022 (hash 01be54d10337c4516a081e999bf7be3b2e60ee61349b12951d9b325ce8b6de54, December 20, 2025), a block that Komodo's notaries wrote into the KMD chain. Every address is carried over one to one. Nothing was added, dropped or changed, except that the coins in the old pool wallets were spread across every carried over address in proportion to its balance and the 7 rewards contract locks went back to the addresses that made them (Appendix A).</p>
+<h3 id="m-2-why-the-snapshot-moved-finding-p-8-closed">M.2 Why the snapshot moved (finding P-8, closed)</h3>
+<p>The first snapshot, at block 3,296,715, came from the project's own old node. On December 18 the node's block files were compared with Komodo's records. Every one of the 9,384 notary records up to THC block 2,974,010 (March 13, 2025) matches the node's blocks; every one of the 333 records after it names a different block. KMD transaction 46efc80ec3582582a2f16dee999b0d259304c78ef85381e2a6fca7d92dc08173 (KMD block 4,349,550) records block 2,974,010 as 0327b2e2...d527, the node's block. Thirty minutes later, KMD transaction fb928daaaed5f41c638c4cd1b4141c3a1072f8d83149fefd5e8da11abcbfe2c6 (KMD block 4,349,577) records block 2,974,014 as 060648a9...fc9a; the node has 07793b6b...68f8 there.</p>
+<p>So the node had followed a side branch for ten months. Komodo never recorded anything on it after March 13, 2025: 322,705 blocks, about 290,000 THC of block rewards paid to fresh addresses by whoever ran it, and the transfers made on it. A snapshot built on that branch could not be backed by any outside record. The snapshot was therefore moved to the chain Komodo notarized. Nobody chose the side branch on purpose; the node followed the longer branch when it synced.</p>
+<h3 id="m-3-the-new-source-and-the-snapshot-block">M.3 The new source and the snapshot block</h3>
+<ul><li><strong>Source.</strong> The public dexstats THC bootstrap (https://eu.bootstrap.dexstats.info/THC-bootstrap.tar.gz; the copy downloaded on December 18, 2026 has SHA256 A068309A5E3C9ADEF19A68EAE4F9F6B434BE3D834C4894B1F708B09EC757BE4F; the listing on dexstats.info describes an older build of the file). dexstats ran THC's explorer and Komodo Wallet servers next to Komodo's notaries.</li><li><strong>It is the notarized chain.</strong> Its main chain runs to block 3,031,030 (December 21, 2025). Of the 7,773 notary records in its block files, 7,772 name exactly its blocks. The one exception is block 2,974,010, which Komodo first recorded on the side branch and left thirty minutes later. Eleven notarizations fetched live from the KMD chain, from February to December 2025, also match.</li><li><strong>The snapshot block.</strong> The last block in it that Komodo notarized is 3,031,022: KMD transaction c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b, KMD block 4,749,596, December 21, 2025, 15:54 UTC. Its OP_RETURN holds that block's hash, the height and "THC".</li><li><strong>The last 8 blocks.</strong> Blocks 3,031,023 to 3,031,030 were undone with the bootstrap's own undo file: 129 outputs removed, 90 restored, net 7.2 THC, which is 8 block rewards of 0.9. They held only block rewards, notary bookkeeping and staking.</li><li><strong>After the snapshot.</strong> Komodo's notaries recorded THC for the last time on January 7, 2026, at block 3,031,350 (KMD transaction 4d2374a7c7e7750f2dd2986622a14f604d7e91cf452a55e6cc1e5ba1f9dcda54). The 328 blocks between the snapshot and that date are in no copy the project could find; any transfers made in them are not carried over.</li></ul>
+<h3 id="m-4-checks-all-passed">M.4 Checks, all passed</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Check</th><th>Result</th></tr><tr><td>Two independent sources: the project's old node and the dexstats bootstrap, at the last block both branches share (2,974,009)</td><td>Total supply 273,174,502.3771454 THC from both, a difference of 0 satoshis</td></tr><tr><td>Address by address, the two sources</td><td>93.36% of all coins sit in identical balances; every large difference is a holder moving coins after the split, and the amounts add up exactly</td></tr><tr><td>The chain rules</td><td>After that block both copies grow by exactly 0.9 THC per block plus the founders contract payment every 150th block, to the satoshi</td></tr><tr><td>Komodo, fetched live</td><td>11 of 11 notarizations name exactly the bootstrap's blocks</td></tr><tr><td>Founders reward</td><td>6,145 payments (blocks 2,109,300 to 3,030,900), all 6,145 unspent at the snapshot, 2,482,724.99 THC, all in the returned pool</td></tr><tr><td>Rebuild with the Verify Genesis kit from the published coin database</td><td>Snapshot fingerprint b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a, total 273,345,514.07657541 THC and 229 of 229 payouts: MATCH</td></tr></table></div>
+<p>Not covered: a full replay of every block since the chain began; the node code with the new snapshot is tested in build 20, before anything is published.</p>
+<h3 id="m-5-what-the-snapshot-holds">M.5 What the snapshot holds</h3>
+<div style="overflow-x:auto"><table class="jt"><tr><th>Item</th><th>Result</th></tr><tr><td>Total at launch</td><td>273,345,514.07657541 THC (27,334,551,407,657,541 satoshis)</td></tr><tr><td>Carried over addresses</td><td>690,127, in 229 snapshot blocks</td></tr><tr><td>Rewards contract locks</td><td>7, all returned to the addresses that made them (3,700,010 THC)</td></tr><tr><td>Pool spread</td><td>71,553,543.69 THC spread across 201,791,970.38 THC of ordinary balances, a factor of 1.3545906389</td></tr><tr><td>Founders reward</td><td>never spent; in the pool, shared with every address</td></tr></table></div>
+<p><strong>The largest transfer before the snapshot.</strong> On August 6, 2025, at block 3,016,047, address RUGkaVv5ifAxBQwidy7AYEY5KpmGm96qqH sent its whole balance, 800,000.50 THC in five coins it had held since late 2024, to RAEUWNEC5JrrHUJVf2E7asZn1hskKHEaKw: transactions 68a5675cb6fdec7eb3c844650cf84f9f56fb6ce33c5cf723bfd9d82653dd5b1f, 0e7c6919052d616985ec777cfdf2aae60d063b56272fec97b7b66742151aceff and d29ad81b74e11de136e4891a707c079853f08d73b3728ec4f818c4ff515548b0 (799,979.50 THC plus 11 THC). Every spend is signed with the holder's own key, on the notarized chain. The new address then staked the coins, which last moved at block 3,031,011. The same signed transactions also appear on the side branch, at block 3,136,747. The project does not know who holds these addresses, as with any other holder. At launch the address receives 1,083,659.64 THC, the same 1.3546 times every address gets.</p>
+<h3 id="m-6-proof-files-second-host">M.6 Proof files (second host)</h3>
+<p>Published on GitHub, separate from hempcoin.org, in the claude/genesis-proof branch: github.com/hempcoin-THC-project/hempcoin/tree/claude/genesis-proof. Check downloads with sha256sum -c SHA256SUMS.txt.</p>
+<div style="overflow-x:auto"><table class="jt"><tr><th>File</th><th>What it is</th><th>SHA256</th></tr><tr><td>THC_chainstate_3031030_dexstats.tar.gz</td><td>The coin database of the dexstats bootstrap, as downloaded</td><td>663da47124fc5f882dc84f8fa559680c96224abfccce946ede2b0bb684455f68</td></tr><tr><td>rollback_3031030_to_3031022.json</td><td>Undo of its last 8 blocks, from the bootstrap's undo file</td><td>2909621a2753504fa4131fae593b2cf0130647ad65a1816edba6b348cc8c7eb7</td></tr><tr><td>thc_snapshot.txt</td><td>Every opening balance on the new chain (block, satoshis, script)</td><td>b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a</td></tr><tr><td>snapshot_summary.json</td><td>Totals, pool, multiplier and the 7 lock refunds</td><td>690ebb71bf36d39d0932ae848d6a64870f018cbdf1ef1c677635c1a915f1bce9</td></tr><tr><td>kmd_records_notarized_snapshot.json</td><td>The KMD transactions above, the split evidence and the live checks</td><td>d96032250dffe2eac0183c4d60fe9fba1336a10ca874471b52181249c655dd86</td></tr><tr><td>kmd_thc_notarizations.json</td><td>THC notarizations found in the KMD chain in January 2026 and in monthly samples</td><td>923b3a896338461c35ef0dd8b50eb0dacf7948376e12b78108d6b64111e0cfe2</td></tr><tr><td>stress_test_dec18.txt</td><td>The checks in M.4, with figures</td><td>acaca2c0e9fa757a0ce7970da27823ba3430fc6c23a9f79cbdb6f5aa2028c2db</td></tr><tr><td>side_branch_superseded/</td><td>The earlier snapshot's files, kept for the record and not used</td><td>listed in its own SHA256SUMS.txt</td></tr></table></div>
+<p>The tools are in the repository under tools/verify-genesis/ and tools/verify-genesis/kmd_check/: the genesis checker (which refuses any coin database that is not at block 3,031,022 or the bootstrap tip), a LevelDB reader with its own Snappy decoder, and the analysis scripts.</p>
+<h3 id="m-7-how-to-check-it-yourself">M.7 How to check it yourself</h3>
+<ol><li>Download the coin database and the undo file and confirm their SHA256.</li><li>Run python3 tools/verify-genesis/verify_genesis.py --chainstate /path/to/chainstate and confirm the three MATCH lines. The kit undoes the last 8 blocks for you.</li><li>Open KMD transaction c7e2ef4a...051b on any KMD explorer and read the THC height and hash in its OP_RETURN output.</li><li>Anyone with their own old THC node on the notarized chain can roll it back to block 3,031,022 (invalidateblock on block 3,031,023) and run step 2 on their own coin database: a match proves the same balances independently.</li></ol>
+<h3 id="m-8-the-largest-wallet-and-why-it-is-spread">M.8 The largest wallet and why it is spread</h3>
+<p>The largest single balance in the old coin database, 55,816,211.39 THC, sat in the wallet of Bittrex, the exchange where THC traded from March 2014. Bittrex has since wound down, and according to the project's records the wallet has not moved since. Rather than carry over one address holding about 20% of all THC with no owner anyone can identify or reach, the project spreads those coins across every carried over address in proportion to its balance, together with the old rewards pool, reserve wallet and contract balances. Bittrex's estates were notified in writing on December 17, 2026, with replies requested by January 8, 2027, before mainnet starts (Appendix J.10).</p>
+<h3 id="m-9-why-trackers-show-a-different-total">M.9 Why trackers show a different total</h3>
+<p>CoinMarketCap shows about 267.6M THC for the old chain, the same figure as the dexstats richlist; that figure stopped updating when THC left its last exchange, so it predates the snapshot. The launch total above comes from the chain data itself. Finding P-7 is closed with this note, and the migration notice to the trackers (Appendix L.3) gives the final total.</p>
+</div></div></section>
+
+
+<section class="band alt rec" id="earlier-record"><div class="in"><div class="head"><div><span class="kick">December 11 to 16</span><h2>The earlier testing record</h2></div><div><p>Everything checked on the builds leading up to the audit above: test suites, review rounds, the genesis match, a mainnet dress rehearsal, the bridge reviews and launch testing.</p><p><strong>Note, December 18, 2026:</strong> the genesis figures in this record (1,027,968 addresses, 274,142,817.77391741 THC, snapshot fingerprint 02019b93…f201) belong to the first snapshot. It came from a side branch and was replaced by the snapshot at block 3,031,022, a block Komodo notarized (appendix M). The genesis checks are repeated on build 20.</p></div></div></div></section>
+<section class="band" id="early-tests"><div class="in"><div class="head"><div><h2>First build test suites</h2></div><div><p>Run against the node and wallet code on the first builds, December 11 to 13. All passing.</p></div></div><div class="bx audit"><div class="tw"><table class="jt"><thead><tr><th>Suite</th><th>Result</th><th>What it covers</th></tr></thead><tbody><tr><td>test_script_cold_canary</td><td><span class="st ok">64 of 64</span></td><td>Script vaults, cold staking vaults, the quantum canary block, Phase A rules</td></tr><tr><td>test_fuzz_script_cold</td><td><span class="st ok">5 of 5</span></td><td>2,000 random corruptions of script and witness data: nothing bad accepted</td></tr><tr><td>test_vault_wallet</td><td><span class="st ok">33 of 33</span></td><td>Key derivation, 24 word backup, vault change, watch only and PSBT</td></tr><tr><td>test_vault_staking</td><td><span class="st ok">31 of 31</span></td><td>Staking from vault coins and the attacks against it</td></tr><tr><td>test_hash_vault_precompile</td><td><span class="st ok">28 of 28</span></td><td>The hash vault (FIPS 205) and the precompile that checks FIPS 204 signatures</td></tr><tr><td>test_quantum_vault</td><td><span class="st ok">21 of 21</span></td><td>The default ML DSA 44 vault from genesis</td></tr><tr><td>test_badges</td><td><span class="st ok">16 of 16</span></td><td>The OG badges</td></tr><tr><td>test_stress</td><td><span class="st ok">13 of 13</span></td><td>Load and edge conditions</td></tr><tr><td>test_anchor_tools</td><td><span class="st ok">4 of 4</span></td><td>The Bitcoin anchored checkpoint tools</td></tr><tr><td>feature_thc_guarded</td><td><span class="st ok">pass</span></td><td>Guarded vaults: owner key plus approver, then guardians</td></tr><tr><td>feature_thc_messaging</td><td><span class="st ok">pass</span></td><td>Encrypted wallet to wallet messaging (FIPS 203)</td></tr><tr><td>Qtum functional tests</td><td><span class="st ok">pass</span></td><td>The inherited base: proof of stake, header spam, segwit, wallet basics, encryption, backup, keypool</td></tr><tr><td>test_rescue_cap</td><td><span class="st ok">13 of 13</span></td><td>The 5 minute stall rescue rule and the 300M cap check</td></tr><tr><td>test_old_wallet_sweep</td><td><span class="st ok">10 of 10</span></td><td>Reading old wallet files and sweeping coins into a vault</td></tr></tbody></table></div><p>The first build ran about 215 automated checks plus 3,800 random corruptions, and 23 more were added in December.</p><p><b>Cryptography cross checked against outside code.</b> Every post quantum signature the code makes was also verified by separate, unrelated reference code: FIPS 204 signatures with the dilithium-py library and FIPS 205 signatures with the slh-dsa package. The signing is not just checked against itself.</p></div></div></section>
+<section class="band alt" id="early-review"><div class="in"><div class="head"><div><h2>First review rounds</h2></div><div><p>Two in house review rounds before the testnet. Every issue was fixed and retested.</p></div></div><div class="bx audit"><ul><li>A node crash from an assert that did not know the new script mode.</li><li>The mempool treated the canary as already spent. Fixed by tracking the spent height properly.</li><li>The canary was first placed at block 230, which would have stalled staking at block 730. Moved to block 729.</li><li>R1, denial of service: one signature could be checked many times over. Fixed with a signature check budget.</li><li>R2, cold stake reward theft. Fixed with a rule that the whole reward must return to the vault.</li><li>R3, witness malleability: a fuzzer found 28 of 1,500 corruptions wrongly accepted. Fixed with the empty slot rule.</li><li>R4, a deep database check could misjudge old blocks as frozen. Fixed by saving the canary spend height to disk.</li><li>Wrong length vault outputs could be taken by anyone. Fixed with a 32 byte policy rule.</li><li>The custom script template refused the quantum opcodes. Fixed.</li><li>Phase A did not block one of the old output types (P2TR). Fixed.</li><li>R9, vault coins vanished from the balance after a wallet restart. Fixed by loading vault records first.</li><li>The carried over coin filter hid coins from listunspent. Fixed.</li></ul></div></div></section>
+<section class="band" id="genesis-check"><div class="in"><div class="head"><div><h2>Genesis matched to the old chain</h2></div><div><p>Every launch balance matches the old Komodo chain, so nobody is shorted or overpaid.</p></div></div><div class="bx audit"><ul><li>The snapshot file fingerprint (SHA256 <code>02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201</code>) is the one written into the code: 1,027,968 addresses, 274,142,817.77391741 THC exactly.</li><li>verify_genesis against a running node: the genesis hash matches, all 229 snapshot blocks match, and the tool reported that every balance matches the old chain.</li><li><b>Rebuilt independently from a full copy of the old Komodo chain database (December 12)</b>: the rebuilt snapshot fingerprint matched, the total matched to the satoshi, and all 229 block payouts matched. It also confirmed the total held by addresses (202,031,094.08 THC before the pool split), the pool coins (72,111,723.69 THC), the multiplier (1.35693x per address), all 7 reward lock refunds, and zero nonstandard outputs.</li><li>The website launch balance checker was verified exact against 420 random addresses.</li><li>The <a href="downloads/THC_Verify_Genesis.zip">Verify Genesis kit</a> is published, so anyone can rebuild every balance and check it themselves.</li></ul></div></div></section>
+<section class="band alt" id="rehearsal"><div class="in"><div class="head"><div><h2>Mainnet dress rehearsal</h2></div><div><p>December 12: a full private run of the real mainnet settings with the real snapshot, connected to nothing.</p></div></div><div class="bx audit"><ul><li>Blocks 1 to 229 (the snapshot payout) were all accepted, so every block matched the payout fixed in the code.</li><li>At block 729 the total was exactly 274,142,817.77391741 THC. The canary block was correct, and getquantumstatus reported the canary alive with Phase A and the backstop at the right heights.</li><li>A second fresh node synced the whole launch chain from the first in about 3 seconds over a local link, using 204 MB of memory and under 100 MB of disk. Its coin set fingerprint matched the first node to the last satoshi.</li><li>Over the internet a new node downloads about 50 MB for the launch blocks, so an ordinary PC or a small server can run it.</li></ul></div></div></section>
+<section class="band" id="premainnet"><div class="in"><div class="head"><div><h2>Pre mainnet code review</h2></div><div><p>December 12: a fresh read of the consensus and launch code, looking for anything that could fail at or after launch.</p></div></div><div class="bx audit"><h3>Fixed in code (Build 13)</h3><ul><li>Launch staking weight measured: about 1.4 million THC keeps 32 second blocks at the easiest difficulty, so the launch target is at least 2 million THC across at least 2,000 coins.</li><li>The 300M cap is enforced in code: block rewards shrink and stop at the cap. A simulation of 200,000 full reward schedules showed the cap only matters decades out, and now it is guaranteed.</li><li>Inherited governance contracts with no admin are ignored by THC, with the values fixed in code. No vote or key can change the rules.</li><li>A seed node list was added so new wallets can find peers.</li><li>A chain race window before the launch checkpoint ships is addressed in the launch order.</li><li>The wallet no longer checks Qtum's download page for updates.</li><li>The wallet has its own settings name, separate from the Qtum wallet.</li><li>The smart contract chain ID is a unique THC value.</li><li>The stall rescue rule was added (see Build 13 below).</li></ul><h3>Handled in the wallet or the launch plan</h3><ul><li>Leftover Qtum wording in help text, cleaned up.</li><li>Big wallets moving many coins hit a transaction size limit. The wallet now splits the move automatically.</li><li>Launch congestion if everyone claims at once: there is no rush to claim.</li><li>A home staker with a clock a few seconds fast would lose blocks silently. The wallet now warns.</li></ul><h3>Checked and found fine</h3><p>The reorg limit, message signing, the currency unit, the single amount money limit, ports and address prefixes, the halving schedule, the minimum fee, and dust (only 243 addresses hold under 0.01 THC, so almost nobody is priced out of claiming).</p></div></div></section>
+<section class="band alt" id="build13"><div class="in"><div class="head"><div><h2>Build 13 verification</h2></div><div><p>December 12 to 13: the build that carries the fixes above.</p></div></div><div class="bx audit"><ul><li>The rescue rule and the cap check: 13 of 13 new tests. The rescue rule only makes a block after 5 minutes of silence, pays nothing, and can not outrun a healthy staking chain. Rewards stop exactly at the cap.</li><li>Reading old wallets and sweeping to a vault: 10 of 10. A 50,000 key test wallet read in about 6 seconds, a wrong password refused, the original file untouched, a carried over coin can only be sent to a vault, and no old key is stored in the new wallet.</li><li>All 149 earlier tests still pass on the new build.</li><li>A full click through of the wallet on a private chain: moving coins into a vault, the backup box, the 24 word check, the password offer, opening an old wallet, combining coins, and restoring from the 24 words.</li><li>Released for Windows, Mac and Linux with published SHA256 checksums.</li></ul></div></div></section>
+<section class="band" id="bridge"><div class="in"><div class="head"><div><h2>Base bridge reviews</h2></div><div><p>The bridge is separate from the chain. Three review rounds plus a professional tool kit; every high and medium finding of 44 fixed and retested. Full details on the <a href="security.html">Security page</a>.</p></div></div><div class="bx audit"><ul><li>Round 1: 15 findings. Minting on Base now needs two independent keys, not one.</li><li>Round 2: 11 more, two high. Stronger vault recovery rules, large deposits wait 500 confirmations, finality checked on two providers.</li><li>Round 3: a separate reviewer that had never seen the code or the earlier findings found 17 issues, including one critical (the cosigner did not check who the vault's other approvers were). All fixed and tested.</li><li>Slither static analysis: clean, no medium or high findings. Test coverage: 100% of lines, branches and functions.</li><li>Mutation testing: 67 of 71 planted bugs caught; the other 4 provably can not change behavior.</li><li>Fuzzing: 50,000 random actions across many seeds, no rule broken.</li><li>Formal proof (Z3): 21 of 21 properties proven for every possible sequence of calls, including that supply can never pass 300M, minting never exceeds the daily rate, and the keys stay separate.</li><li>Attack tests: every forged mint, inflated mint, fake refund, replay and theft attempt was refused, and reserves stayed fully backed.</li></ul></div></div></section>
+<section class="band alt" id="launch"><div class="in"><div class="head"><div><h2>Launch testing, December 13 to 16</h2></div><div><p>A full test pass on the release build found four problems in the chain rules. All were fixed and retested before mainnet.</p></div></div><div class="bx audit"><div class="tw"><table class="jt"><thead><tr><th>Finding</th><th>Status</th><th>What changed</th></tr></thead><tbody><tr><td>Harvest blocks could be steered</td><td><span class="st ok">Fixed</span></td><td>The staker of an earlier block could try versions to force a harvest moon later. The old draw was steered 20 of 20 times in testing. The new draw uses the stake modifier, skips rescue blocks and has hard caps; it matched an independent copy on 220 blocks.</td></tr><tr><td>Nodes stuck after time offline</td><td><span class="st ok">Fixed</span></td><td>Wallets and brand new nodes could stall after a few hours behind, including on launch day. After the fix they catch up in seconds.</td></tr><tr><td>Long network splits never healed</td><td><span class="st ok">Fixed</span></td><td>A split longer than about 4 hours stayed split. The limit is now 2,000 blocks: 600 and 1,500 block splits heal by themselves.</td></tr><tr><td>Clock sensitivity</td><td><span class="st ok">Fixed</span></td><td>A node a few seconds off fell a block behind. The wallet now warns in plain words, and setup tells users to turn on automatic time.</td></tr></tbody></table></div><h3>Also passed</h3><ul><li>Every old address type can claim, including 2014 style wallets and multisig, and claimed coins can only go to a vault.</li><li>The new build synced the live testnet from block 0 (7,010 blocks) and ended with exactly the same coin set as the running network.</li><li>Nodes survive a hard kill while staking, a restart and a full reindex with no lost data.</li><li>Memory error checks (ASan and UBSan): the wallet tests ran clean, and the unit tests run so far found no memory error in HempCoin code.</li><li>A restore gap that could miss coins was found and fixed; restores now pass 6 of 6.</li><li>The one to one claim rule, where every old address gets its own vault address and nothing is combined: 12 of 12.</li></ul></div></div></section>
+<section class="band" id="ops"><div class="in"><div class="head"><div><h2>Infrastructure checks</h2></div><div><p>The accounts and servers around the code.</p></div></div><div class="bx audit"><ul><li>Code repository review (December 12): no outside collaborators, no deploy keys, and two factor login is on. Only the owner and one connected build app can change the code.</li><li>Testnet health check: 18 checks run on a node, all passing. The public testnet has run since December 11 at a steady 32 second block time.</li></ul></div></div></section>
+<section class="band alt" id="mainnet"><div class="in"><div class="head"><div><h2>Before mainnet</h2></div><div><p>What is still to run before THC goes live. Each item is ticked off here, with its results, as it is done.</p></div></div><div class="bx audit"><div class="tw"><table class="jt"><thead><tr><th>Item</th><th>Status</th><th>What it covers</th></tr></thead><tbody><tr><td>Network stress tests</td><td><span class="st warm">To do</span></td><td>Full blocks under heavy load, stakers going offline so the rescue rule fires, the network splitting and rejoining, node crashes and bad clocks, and a version upgrade drill</td></tr><tr><td>Long soak</td><td><span class="st warm">To do</span></td><td>Several nodes running for a week or more, staying in sync with no memory growth</td></tr><tr><td>Hedged signing</td><td><span class="st warm">To do</span></td><td>Add randomness to ML DSA signing, then rerun the full test suite</td></tr><tr><td>Open retests</td><td><span class="st warm">To do</span></td><td>The exchange crash fix (finding A 1, coinstatsindex) and the old wallet sweep test</td></tr><tr><td>Full fuzzing run</td><td><span class="st warm">To do</span></td><td>Every fuzz target run to completion, past the first pass</td></tr><tr><td>Reproducible builds</td><td><span class="st warm">To do</span></td><td>Two separate machines build the same code and get matching checksums</td></tr><tr><td>Signed downloads</td><td><span class="st warm">To do</span></td><td>Code signed Windows builds and notarized macOS builds</td></tr><tr><td>Bridge checks</td><td><span class="st warm">To do</span></td><td>Bytecode fuzz of the token contract and a test deploy on Base Sepolia</td></tr><tr><td>Website, explorer and faucet</td><td><span class="st ok">hempcoin.org done</span> <span class="st warm">Explorer to do</span></td><td><b>December 18, hempcoin.org:</b> HTTPS only with HSTS, a content security policy tested on all 17 pages, frame, sniffing, referrer, opener and permissions protections, folder listings closed, a security.txt contact, and no secrets, backups or config files reachable. <b>Explorer and faucet:</b> no code injection through crafted links, and the faucet refuses bad addresses. Still to do on the explorer server: the same security headers, hiding the server version, and a plain error for malformed faucet requests.</td></tr><tr><td>Final launch rehearsal</td><td><span class="st warm">To do</span></td><td>A private start to finish run of the final mainnet settings and snapshot, timed</td></tr><tr><td>Wallet restores</td><td><span class="st warm">To do</span></td><td>Restore from the 24 words on Windows, macOS and Linux with the final wallet</td></tr><tr><td>Final build rerun</td><td><span class="st warm">To do</span></td><td>Every suite, the fuzzing, the three platform sync check, the release file checks and the last 38 memory checked unit test suites rerun on the mainnet build, with new numbers posted here</td></tr><tr><td>Public bug bounty</td><td><span class="st ok">Live</span></td><td>December 18: rules, scope and rewards posted on the <a href="bounty.html">bug bounty page</a>. Rewards in THC, set case by case, paid after mainnet.</td></tr><tr><td>Open review call</td><td><span class="st warm">To do</span></td><td>An invitation on GitHub and BitcoinTalk to try to break the testnet, with findings credited here</td></tr></tbody></table></div></div></div></section>
+</main>
+<footer class="site"><div class="in">
+<div class="ft">
+<div><a class="brand" href="index.html"><img src="img/brand/logo.svg" alt="" width="36" height="36">HempCoin <small>THC · Since 2013</small></a><p class="cap">No vote, key or person can ever raise the 300M cap.</p></div>
+<div class="col" role="navigation" aria-label="Project"><h4>Project</h4><a href="thc-whitepaper.html">Whitepaper</a><a href="downloads/HempCoin_THC_Whitepaper.pdf">Whitepaper PDF</a><a href="numbers.html">Numbers</a><a href="index.html#roadmap">Roadmap</a><a href="about.html">About</a></div>
+<div class="col" role="navigation" aria-label="Use THC"><h4>Use THC</h4><a href="wallets.html">Wallets</a><a href="https://explorer.hempcoin.org">Explorer</a><a href="tools.html">Tools</a><a href="buy.html">Buy THC</a><a href="official.html">Official Address</a><a href="bridge.html">Bridge</a><a href="reserves.html">Reserves</a><a href="testnet.html">Testnet</a></div>
+<div class="col" role="navigation" aria-label="Build"><h4>Build</h4><a href="hemptrac.html">HempTRAC</a><a href="developers.html">Developers</a><a href="developers.html#exchanges">Exchanges</a><a href="security.html">Security</a><a href="audit.html">Chain audit</a><a href="bounty.html">Bug bounty</a><a href="about.html#builders">For builders</a></div>
+<div class="col" role="navigation" aria-label="Community"><h4>Community</h4><a href="community.html#say">Your Say</a><a href="community.html#partner">Partners</a><a href="community.html#contact">Contact</a><a href="https://x.com/thehempcoin">X</a><a href="https://t.me/HempCoinOfficial">Telegram</a><a href="https://play.hempcoin.org">Play Bud Empire</a></div>
+</div>
+<div class="socials" role="navigation" aria-label="HempCoin elsewhere"><a href="https://x.com/thehempcoin" rel="noopener">X<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://t.me/HempCoinOfficial" rel="noopener">Telegram<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://bitcointalk.org/index.php?topic=506320.0" rel="noopener">BitcoinTalk<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/hempcoin-THC-project/hempcoin" rel="noopener">GitHub (new chain)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/hempcoin-project/THC" rel="noopener">GitHub (2014)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://coinmarketcap.com/currencies/hempcoin/" rel="noopener">CoinMarketCap<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://www.coingecko.com/en/coins/hempcoin" rel="noopener">CoinGecko<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+<p class="legal">THC is The Hemp Coin. Grown in the open since 2014. · Fair Launch · No Premine · No ICO · No VC · © 2026 HempCoin · Nothing on this site is an offer, a solicitation or investment advice.</p>
+</div></footer>
+<script src="js/hc.js?v=20261218a" defer></script>
+</body>
+</html>

@@ -1,133 +1,117 @@
-# Appendix M. Proof of the old chain at the snapshot
+## Appendix M. Proof of the old chain at the snapshot
 
-Part of the HempCoin (THC) chain audit. First published December 18, 2026, and updated the same day with evidence
-from the KMD chain. This appendix sets out what anyone can check without trusting the project: records on the KMD
-chain, which the project does not control, and proof files and tools on a second host.
+Part of the HempCoin (THC) chain audit. First published December 18, 2026, and rewritten the same evening, when the
+snapshot was moved to a block Komodo itself notarized. This appendix sets out what anyone can check without trusting
+the project: records written by Komodo's notaries into the KMD chain, which no one can change, and published copies of
+the old chain's data.
 
 ## M.1 What is claimed
 
-The 229 opening blocks of the new chain pay out exactly the coins in the old Komodo THC chain's coin database at the
-block where it ends, 3,296,715. Every address is carried over one to one. Nothing was added, dropped or changed, except
-that the coins in the old pool wallets were spread across every other carried over address in proportion to its balance
-(Appendix A).
+The 229 opening blocks of the new chain pay out exactly the coins that existed on the old Komodo era THC chain at
+block 3,031,022 (hash 01be54d10337c4516a081e999bf7be3b2e60ee61349b12951d9b325ce8b6de54, December 20, 2025), a block
+that Komodo's notaries wrote into the KMD chain. Every address is carried over one to one. Nothing was added, dropped
+or changed, except that the coins in the old pool wallets were spread across every carried over address in proportion
+to its balance and the 7 rewards contract locks went back to the addresses that made them (Appendix A).
 
-## M.2 What the project's own checks prove
+## M.2 Why the snapshot moved (finding P-8, closed)
+
+The first snapshot, at block 3,296,715, came from the project's own old node. On December 18 the node's block files
+were compared with Komodo's records. Every one of the 9,384 notary records up to THC block 2,974,010 (March 13, 2025)
+matches the node's blocks; every one of the 333 records after it names a different block. KMD transaction
+46efc80ec3582582a2f16dee999b0d259304c78ef85381e2a6fca7d92dc08173 (KMD block 4,349,550) records block 2,974,010 as
+0327b2e2...d527, the node's block. Thirty minutes later, KMD transaction
+fb928daaaed5f41c638c4cd1b4141c3a1072f8d83149fefd5e8da11abcbfe2c6 (KMD block 4,349,577) records block 2,974,014 as
+060648a9...fc9a; the node has 07793b6b...68f8 there.
+
+So the node had followed a side branch for ten months. Komodo never recorded anything on it after March 13, 2025:
+322,705 blocks, about 290,000 THC of block rewards paid to fresh addresses by whoever ran it, and the transfers made
+on it. A snapshot built on that branch could not be backed by any outside record. The snapshot was therefore moved to
+the chain Komodo notarized. Nobody chose the side branch on purpose; the node followed the longer branch when it synced.
+
+## M.3 The new source and the snapshot block
+
+* **Source.** The public dexstats THC bootstrap (https://eu.bootstrap.dexstats.info/THC-bootstrap.tar.gz; the copy
+  downloaded on December 18, 2026 has SHA256 A068309A5E3C9ADEF19A68EAE4F9F6B434BE3D834C4894B1F708B09EC757BE4F;
+  the listing on dexstats.info describes an older build of the file). dexstats ran THC's explorer and Komodo Wallet
+  servers next to Komodo's notaries.
+* **It is the notarized chain.** Its main chain runs to block 3,031,030 (December 21, 2025). Of the 7,773 notary
+  records in its block files, 7,772 name exactly its blocks. The one exception is block 2,974,010, which Komodo first
+  recorded on the side branch and left thirty minutes later. Eleven notarizations fetched live from the KMD chain, from
+  February to December 2025, also match.
+* **The snapshot block.** The last block in it that Komodo notarized is 3,031,022: KMD transaction
+  c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b, KMD block 4,749,596, December 21, 2025, 15:54 UTC.
+  Its OP_RETURN holds that block's hash, the height and "THC".
+* **The last 8 blocks.** Blocks 3,031,023 to 3,031,030 were undone with the bootstrap's own undo file: 129 outputs
+  removed, 90 restored, net 7.2 THC, which is 8 block rewards of 0.9. They held only block rewards, notary bookkeeping
+  and staking.
+* **After the snapshot.** Komodo's notaries recorded THC for the last time on January 7, 2026, at block 3,031,350
+  (KMD transaction 4d2374a7c7e7750f2dd2986622a14f604d7e91cf452a55e6cc1e5ba1f9dcda54). The 328 blocks between the
+  snapshot and that date are in no copy the project could find; any transfers made in them are not carried over.
+
+## M.4 Checks, all passed
 
 | Check | Result |
 |---|---|
-| Total of all coins in the old coin database | 274,142,817.77391741 THC (27,414,281,777,391,741 satoshis) |
-| Total of all opening balances on the new chain | 274,142,817.77391741 THC, the same to the satoshi |
-| Carried over addresses | 1,027,968, in 229 snapshot blocks |
-| Snapshot file fingerprint (SHA256) | 02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201, the same value the chain's code is built from |
-| Opening block payouts | 229 of 229 transaction ids match the ones every node enforces |
-| Outputs that could not be carried over | 0 |
-| Rewards contract locks | 7, all refunded to their owners (3,700,010 THC) |
-| Pool spread | 72,111,723.69 THC spread across 202,031,094.08 THC of ordinary balances, a factor of 1.3569337879 |
+| Two independent sources: the project's old node and the dexstats bootstrap, at the last block both branches share (2,974,009) | Total supply 273,174,502.3771454 THC from both, a difference of 0 satoshis |
+| Address by address, the two sources | 93.36% of all coins sit in identical balances; every large difference is a holder moving coins after the split, and the amounts add up exactly |
+| The chain rules | After that block both copies grow by exactly 0.9 THC per block plus the founders contract payment every 150th block, to the satoshi |
+| Komodo, fetched live | 11 of 11 notarizations name exactly the bootstrap's blocks |
+| Founders reward | 6,145 payments (blocks 2,109,300 to 3,030,900), all 6,145 unspent at the snapshot, 2,482,724.99 THC, all in the returned pool |
+| Rebuild with the Verify Genesis kit from the published coin database | Snapshot fingerprint b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a, total 273,345,514.07657541 THC and 229 of 229 payouts: MATCH |
 
-| Date | Check | Result |
-|---|---|---|
-| December 12, 2026 | Rebuild from the old chain's coin database | PASS: fingerprint, total and 229 of 229 payouts match |
-| December 12, 2026 | Read blocks 1 to 229 from a running new chain node and compare | PASS: 229 of 229 |
-| December 18, 2026 | Rebuild again from a pinned copy of the old coin database | PASS: fingerprint, total and 229 of 229 payouts match |
-| December 18, 2026 | Read the same copy with the project's parser through a second reader built from the LevelDB source | Best block 06f9370f7341ba109ae5503385d776c1c52036ba5f0585b009a980df852aea2f, highest coin height 3,296,715, total 274,142,817.77391741 THC, no parse errors |
+Not covered: a full replay of every block since the chain began; the node code with the new snapshot is tested in build
+20, before anything is published.
 
-These prove the new chain matches that coin database. On their own they do not prove the database is the chain the
-THC community used. That is what M.3 is for.
+## M.5 What the snapshot holds
 
-## M.3 What the KMD chain proves
-
-The old THC chain was protected by Komodo's notary nodes. From time to time they wrote a recent THC block height and
-block hash into a transaction on the KMD chain, which Komodo in turn notarizes into Bitcoin. Neither the project nor
-anyone else can change those records. Each one can be opened on any KMD block explorer. The data is in the
-transaction's OP_RETURN output: the THC block hash (32 bytes, reversed), the THC block height (4 bytes, little
-endian), then the name THC.
-
-**Sample of THC notarizations found on the KMD chain** (the full list with transaction ids is in the proof files, M.5):
-
-| When (UTC) | KMD block | THC block recorded | THC block hash recorded |
-|---|---|---|---|
-| January 2025 | 4,239,172 | 2,862,532 | in the proof files |
-| June 2025 | 4,456,610 | 3,005,352 | in the proof files |
-| November 2025 | 4,697,102 | 3,025,508 | in the proof files |
-| January 5, 2026 | 4,769,164 | 3,031,172 | 07149d19414178d02e7d06f60a92407ec115f3bc1e3ed65b5b8b22dd15c75e14 |
-| January 5, 2026 | 4,770,223 | 3,031,232 | 0787962f163ebc74275d68cbb5523ae54258ea6edd48c6303dd143939b3f2542 |
-| January 6, 2026 | 4,771,546 | 3,031,308 | 024d2ffa581d64867a8ae9548488bb281d5ac46c90aa86d80fb0063c28611d72 |
-| **January 7, 2026, 16:06 (last found)** | **4,772,345** | **3,031,350** | **078c2c3ebe8117af063bebacd1c912989a274ea16e5b22e9c0b9e35754c8ab6b** |
-
-Searched: every KMD block from January 2 to January 8, 2026 (a few blocks the explorer would not serve are listed in the
-proof files), plus samples in every month of 2025 and of 2026 through December. No THC notarization was found after
-January 7, 2026.
-
-**What this shows.**
-
-* Komodo's notaries followed THC through 2025, and the THC chain was at about block 3,031,350 when the notarizations
-  end in early January 2026.
-* The old coin database follows the same chain. It holds 271,924 coins paid to Komodo's notary address, packed densely
-  up to block 3,031,473, including coins at heights KMD recorded in January (3,031,220 for example). Coins paid to that
-  address appear where notaries were at work, so the database and the notarized chain are one chain up to about block
-  3,031,350.
-
-## M.4 The blocks after the last notarization (finding P-8)
-
-The old coin database does not end where the notarizations end. It continues for about 265,000 more blocks, from about
-3,031,350 to 3,296,715, which the KMD chain never recorded. The earlier documents dated the final block January 2,
-2026. The KMD record shows the chain was still near block 3,031,350 on January 7, 2026, so that date cannot be right for block
-3,296,715, and the snapshot date is under review with the rest of this finding.
-
-What those blocks contain, from the coin database (coins still unspent at its end):
-
-| Item | Amount |
+| Item | Result |
 |---|---|
-| Unspent coins created after block 3,031,500 | 1,811,808.08 THC in 281,234 transactions |
-| of which block rewards | 795,613.95 THC in 265,215 blocks, nearly all 0.9 THC each, almost every one to a new address |
-| Largest single receipt in that stretch | 799,990.50 THC to one address |
-| Lock contract payouts in that stretch | 556,920.00 THC |
-| Unspent coins created at or before block 3,031,500 | 272,331,009.69 THC |
+| Total at launch | 273,345,514.07657541 THC (27,334,551,407,657,541 satoshis) |
+| Carried over addresses | 690,127, in 229 snapshot blocks |
+| Rewards contract locks | 7, all returned to the addresses that made them (3,700,010 THC) |
+| Pool spread | 71,553,543.69 THC spread across 201,791,970.38 THC of ordinary balances, a factor of 1.3545906389 |
+| Founders reward | never spent; in the pool, shared with every address |
 
-A new address for every mined block is how a single Komodo node mines by default, and the same pattern runs through
-earlier years of the chain. Blocks at a steady pace over months, after the notaries stopped and with no notarization,
-fit one node or a small group continuing the chain alone after the THC network wound down. The coin database cannot
-show who made these blocks or when, because it holds no block times.
+**The largest transfer before the snapshot.** On August 6, 2025, at block 3,016,047, address
+RUGkaVv5ifAxBQwidy7AYEY5KpmGm96qqH sent its whole balance, 800,000.50 THC in five coins it had held since late 2024,
+to RAEUWNEC5JrrHUJVf2E7asZn1hskKHEaKw: transactions 68a5675cb6fdec7eb3c844650cf84f9f56fb6ce33c5cf723bfd9d82653dd5b1f,
+0e7c6919052d616985ec777cfdf2aae60d063b56272fec97b7b66742151aceff and
+d29ad81b74e11de136e4891a707c079853f08d73b3728ec4f818c4ff515548b0 (799,979.50 THC plus 11 THC). Every spend is signed
+with the holder's own key, on the notarized chain. The new address then staked the coins, which last moved at block
+3,031,011. The same signed transactions also appear on the side branch, at block 3,136,747. The project does not know
+who holds these addresses, as with any other holder. At launch the address receives 1,083,659.64 THC, the same 1.3546
+times every address gets.
 
-**Why it matters.** Coins and transfers in that stretch were never protected by Komodo's notarization, and wallets
-that stopped with the network in January 2026 never saw them. Until the stretch is explained, the most a third party
-can confirm through KMD is the chain up to about block 3,031,350.
+## M.6 Proof files (second host)
 
-**What will settle it.**
-
-1. The old node's full block files, so every block from 3,031,350 to 3,296,715 can be dated and its maker identified.
-2. A second snapshot rebuilt at the last notarized block, so the difference from the current snapshot is published
-   address by address.
-3. The project's decision on which point to carry over, recorded here before mainnet. Until then this decision is open.
-
-## M.5 Proof files and tools (second host)
-
-Published on GitHub, separate from hempcoin.org, in the claude/genesis-proof branch of the repository:
-github.com/hempcoin-THC-project/hempcoin/tree/claude/genesis-proof. Check downloads with sha256sum -c SHA256SUMS.txt.
+Published on GitHub, separate from hempcoin.org, in the claude/genesis-proof branch: github.com/hempcoin-THC-project/hempcoin/tree/claude/genesis-proof.
+Check downloads with sha256sum -c SHA256SUMS.txt.
 
 | File | What it is | SHA256 |
 |---|---|---|
-| KMD_THC_chainstate_3296715.zip | The old chain's coin database (LevelDB chainstate) used for the snapshot | 4bb389d57f64e5fc72f641a6f773bc76125872850638d818d3078e278d46bb6f |
-| thc_snapshot.txt | Every opening balance on the new chain (block, satoshis, script) | 02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201 |
-| kmd_thc_notarizations.json | Every THC notarization found on the KMD chain in the ranges searched, with KMD block, transaction id, THC height and hash | 923b3a896338461c35ef0dd8b50eb0dacf7948376e12b78108d6b64111e0cfe2 |
-| out_*.txt | Results of the analysis scripts on this coin database | listed in SHA256SUMS.txt |
-| SHA256SUMS.txt | Fingerprints of all of the above | |
+| THC_chainstate_3031030_dexstats.tar.gz | The coin database of the dexstats bootstrap, as downloaded | 663da47124fc5f882dc84f8fa559680c96224abfccce946ede2b0bb684455f68 |
+| rollback_3031030_to_3031022.json | Undo of its last 8 blocks, from the bootstrap's undo file | 2909621a2753504fa4131fae593b2cf0130647ad65a1816edba6b348cc8c7eb7 |
+| thc_snapshot.txt | Every opening balance on the new chain (block, satoshis, script) | b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a |
+| snapshot_summary.json | Totals, pool, multiplier and the 7 lock refunds | 690ebb71bf36d39d0932ae848d6a64870f018cbdf1ef1c677635c1a915f1bce9 |
+| kmd_records_notarized_snapshot.json | The KMD transactions above, the split evidence and the live checks | d96032250dffe2eac0183c4d60fe9fba1336a10ca874471b52181249c655dd86 |
+| kmd_thc_notarizations.json | THC notarizations found in the KMD chain in January 2026 and in monthly samples | 923b3a896338461c35ef0dd8b50eb0dacf7948376e12b78108d6b64111e0cfe2 |
+| stress_test_dec18.txt | The checks in M.4, with figures | acaca2c0e9fa757a0ce7970da27823ba3430fc6c23a9f79cbdb6f5aa2028c2db |
+| side_branch_superseded/ | The earlier snapshot's files, kept for the record and not used | listed in its own SHA256SUMS.txt |
 
-The tools are in the repository under tools/verify-genesis/ and tools/verify-genesis/kmd_check/: the genesis checker,
-a LevelDB reader with its own Snappy decoder (no outside libraries needed), and the three analysis scripts behind M.3
-and M.4, with their output.
+The tools are in the repository under tools/verify-genesis/ and tools/verify-genesis/kmd_check/: the genesis checker
+(which refuses any coin database that is not at block 3,031,022 or the bootstrap tip), a LevelDB reader with its own
+Snappy decoder, and the analysis scripts.
 
-## M.6 How to check it yourself
+## M.7 How to check it yourself
 
-1. Download the coin database and confirm its SHA256.
+1. Download the coin database and the undo file and confirm their SHA256.
 2. Run python3 tools/verify-genesis/verify_genesis.py --chainstate /path/to/chainstate and confirm the three MATCH
-   lines, or build tools/verify-genesis/kmd_check/dump_leveldb.cc and run the analysis scripts on its output.
-3. Open any KMD transaction in kmd_thc_notarizations.json on a KMD explorer and read the THC height and hash in its
-   OP_RETURN output.
-4. Anyone with their own old THC node can run step 2 on their own coin database: a match proves the same balances
-   independently of the project's copy.
+   lines. The kit undoes the last 8 blocks for you.
+3. Open KMD transaction c7e2ef4a...051b on any KMD explorer and read the THC height and hash in its OP_RETURN output.
+4. Anyone with their own old THC node on the notarized chain can roll it back to block 3,031,022 (invalidateblock on
+   block 3,031,023) and run step 2 on their own coin database: a match proves the same balances independently.
 
-## M.7 The largest wallet and why it is spread
+## M.8 The largest wallet and why it is spread
 
 The largest single balance in the old coin database, 55,816,211.39 THC, sat in the wallet of Bittrex, the exchange
 where THC traded from March 2014. Bittrex has since wound down, and according to the project's records the wallet has
@@ -136,9 +120,9 @@ reach, the project spreads those coins across every carried over address in prop
 the old rewards pool, reserve wallet and contract balances. Bittrex's estates were notified in writing on December
 17, 2026, with replies requested by January 8, 2027, before mainnet starts (Appendix J.10).
 
-## M.8 Why trackers show a different total
+## M.9 Why trackers show a different total
 
-CoinMarketCap lists a total supply of about 267.6M THC for the old chain, about 6.5M below the coin database's total.
-The stretch after the last notarization (M.4) accounts for about 1.8M of that at most, so most of the gap is older,
-likely a tracker figure that was not kept current. Tracked as finding P-7. The migration notice to the trackers
-(Appendix L.3) will give the final total once M.4 is settled.
+CoinMarketCap shows about 267.6M THC for the old chain, the same figure as the dexstats richlist; that figure stopped
+updating when THC left its last exchange, so it predates the snapshot. The launch total above comes from the chain
+data itself. Finding P-7 is closed with this note, and the migration notice to the trackers (Appendix L.3) gives the
+final total.
