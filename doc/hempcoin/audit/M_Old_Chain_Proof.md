@@ -102,14 +102,15 @@ can confirm through KMD is the chain up to about block 3,031,350.
 
 ## M.5 Proof files and tools (second host)
 
-Published as a GitHub release, separate from hempcoin.org, at
-github.com/hempcoin-THC-project/hempcoin/releases/tag/genesis-proof-2026-12-18:
+Published on GitHub, separate from hempcoin.org, in the claude/genesis-proof branch of the repository:
+github.com/hempcoin-THC-project/hempcoin/tree/claude/genesis-proof. Check downloads with sha256sum -c SHA256SUMS.txt.
 
 | File | What it is | SHA256 |
 |---|---|---|
 | KMD_THC_chainstate_3296715.zip | The old chain's coin database (LevelDB chainstate) used for the snapshot | 4bb389d57f64e5fc72f641a6f773bc76125872850638d818d3078e278d46bb6f |
 | thc_snapshot.txt | Every opening balance on the new chain (block, satoshis, script) | 02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201 |
-| kmd_thc_notarizations.json | Every THC notarization found on the KMD chain in the ranges searched, with KMD block, transaction id, THC height and hash | listed in SHA256SUMS.txt |
+| kmd_thc_notarizations.json | Every THC notarization found on the KMD chain in the ranges searched, with KMD block, transaction id, THC height and hash | 923b3a896338461c35ef0dd8b50eb0dacf7948376e12b78108d6b64111e0cfe2 |
+| out_*.txt | Results of the analysis scripts on this coin database | listed in SHA256SUMS.txt |
 | SHA256SUMS.txt | Fingerprints of all of the above | |
 
 The tools are in the repository under tools/verify-genesis/ and tools/verify-genesis/kmd_check/: the genesis checker,
