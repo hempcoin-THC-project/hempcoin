@@ -56,10 +56,10 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | M-2 | Medium | After the quantum freeze, OP_SENDER still accepts elliptic curve signatures | FIXED: no transaction may carry OP_SENDER once old style signatures are frozen |
 | M-3 | Medium | After Phase A and the backstop, standard transactions can not call contracts | FIXED and tested (4 of 4): vault coins pay for contract calls, each vault has its own msg.sender, unused gas returns to the vault |
 | M-4 | Medium | The header proof of stake check is skipped whenever the tip is over 2 hours old | FIXED: the check runs whenever the staked coin is known; only headers whose coin is not yet known are deferred, so sync after time away still works |
-| L-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins | ACCEPTED by the owner on December 17, 2026, to avoid a 20% address of unknown control. Notice SENT to the three estates on December 17, 2026; no objection as of that date; replies due January 8, 2027; mainnet not before January 9, 2027; the spread goes ahead. Disclosure and wording OPEN (appendix J.10) |
+| L-1 | Low | Jackpot draw can be steered a little during rescue stalls and by choosing between coins | FIXED for rescue stalls: no jackpot seeded within 10 blocks after a rescue block, and rescue blocks do not use jackpot slots. Choosing between coins remains, bounded (section 2) |
 | L-2 | Low | A full message pool refused everything for a week | FIXED and tested: lowest scoring messages are evicted |
 | L-3 | Low | Peers with slow clocks were disconnected for relaying valid messages | FIXED: time failures no longer punish the peer |
-| L-4 | Medium | The Base bridge operator may need money transmitter review | DECIDED: the 0.05 THC redemption fee only pays the network fee, the operator keeps nothing, savings above a working amount are burned; bridge closed to the public until review. Code change for the burn OPEN (appendix J.5) |
+| L-4 | Low | Vault seed commands stayed in the console history | FIXED: kept out of history |
 | L-5 | Low | Whoever mines the launch bootstrap blocks picks whose claims stake first | ADDRESSED by the published launch procedure (doc/hempcoin/LAUNCH_BOOTSTRAP.md) |
 | I-4 | Info | A vault program wrapped in P2SH could be spent by anyone | FIXED: refused from the v2 switch |
 | I-7 | Info | The scam shield is advice only | FIXED: the wallet says so |
@@ -73,12 +73,12 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | N-1 | High (before mainnet) | Testnet block making is concentrated on the project's own 3 servers | OPEN: independent launch stakers (appendix E) |
 | G-1 | Medium | The release branch has no protection rule | OPEN: owner approval required for every change (appendix G) |
 | G-4 | Low | Old expat and FreeType in the Linux wallet window | OPEN: upgrade before mainnet |
-| H-1 | Low | Websites send no browser security headers | OPEN (appendix H) |
-| L-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; that exchange's estates or former customers may claim those coins | OPEN: owner decision; leaving them at their own address is free before genesis (appendix J.10) |
-| L-2 | Medium | Public wording: commodity claims, "Exchange listings" on the roadmap, "bonus" for the pool | OPEN: wording fixes listed in appendix J.3.4 |
-| L-3 | High (for listings) | The home page offers THC as a payment option for cannabis clients and names cannabis companies as prospective partners; adult use marijuana is still federally illegal | OPEN: remove or limit to lawful hemp (appendix J.8) |
-| L-4 | Medium | The Base bridge fee (up to 0.05 THC per redemption) has no named recipient, and the operator may need money transmitter review | OPEN: settle before the bridge opens (appendix J.5) |
-| L-5 | Low | No terms of use or privacy policy for the site, explorer, faucet or wallet | OPEN (appendix J.10) |
+| W-1 | Low | Websites send no browser security headers | OPEN (appendix H) |
+| J-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins | ACCEPTED by the owner on December 17, 2026, to avoid a 20% address of unknown control. Notice SENT to the three estates on December 17, 2026; no objection as of that date; replies due January 8, 2027; mainnet not before January 9, 2027; the spread goes ahead. Disclosure and wording OPEN (appendix J.10) |
+| J-2 | Medium | Public wording: commodity claims, "Exchange listings" on the roadmap, "bonus" for the pool | OPEN: wording fixes listed in appendix J.3.4 |
+| J-3 | High (for listings) | The home page offers THC as a payment option for cannabis clients and names cannabis companies as prospective partners; adult use marijuana is still federally illegal | OPEN: remove or limit to lawful hemp (appendix J.8) |
+| J-4 | Medium | The Base bridge operator may need money transmitter review | DECIDED: the 0.05 THC redemption fee only pays the network fee, the operator keeps nothing, savings above a working amount are burned; bridge closed to the public until review. Code change for the burn OPEN (appendix J.5) |
+| J-5 | Low | No terms of use or privacy policy for the site, explorer, faucet or wallet | OPEN (appendix J.10) |
 | K-1 | Low | The circulating supply endpoint will overstate supply once old style coins can freeze | OPEN: subtract frozen coins and publish the method (appendix K.2) |
 | A-5 | Low | The Linux downloads of builds 18 and 19 ship the node with full debug information (524 MB instead of about 29 MB), and the checksum list inside the Linux and macOS packages leaves the node out, because the file pattern hempcoin-* does not match hempcoind. The download's own checksum in SHA256SUMS.txt is correct | FIXED in the release workflow; ships with the next build |
 
@@ -608,9 +608,9 @@ Operating system security updates were installed on all five on December 16.
 
 | # | Finding | Status |
 |---|---|---|
-| H-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | OPEN: add to the web server settings (a few lines each) |
-| H-2 | The explorer and play servers show their web server version | OPEN: turn off the version banner |
-| H-3 | SSH is reachable from the whole internet (keys only) | Acceptable; a cloud firewall rule limiting SSH to known addresses would remove it |
+| W-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | OPEN: add to the web server settings (a few lines each) |
+| W-2 | The explorer and play servers show their web server version | OPEN: turn off the version banner |
+| W-3 | SSH is reachable from the whole internet (keys only) | Acceptable; a cloud firewall rule limiting SSH to known addresses would remove it |
 
 
 ## Appendix I. Deposit safety and running a node
