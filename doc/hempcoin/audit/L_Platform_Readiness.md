@@ -48,7 +48,7 @@ real numbers in the first 30 days (L.6).
 
 Send at least 14 days before launch, with the launch date announcement:
 
-1. **Migration notice:** THC moved from its Komodo asset chain (stopped at block 3,296,715 on January 2, 2026) to its
+1. **Migration notice:** THC moved from its Komodo asset chain (last notarized by Komodo on January 7, 2026; snapshot point under review, finding P-8) to its
    own layer 1. Every address is carried over one to one. Total supply is unchanged at 274,142,817.77391741 THC;
    balances of ordinary addresses grow about 1.357 times because the old pool wallets are spread across them
    (Appendix A).

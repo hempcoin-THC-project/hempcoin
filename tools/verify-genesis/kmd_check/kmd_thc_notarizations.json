@@ -1,0 +1,268 @@
+{
+ "what": "THC notarization transactions found on the KMD chain. Each KMD transaction has an OP_RETURN output: THC block hash (32 bytes, byte reversed), THC block height (4 bytes, little endian), then the bytes for \"THC\" and a zero byte.",
+ "source": "KMD blockchain, read through the public explorer kmdexplorer.gleec.com (insight API); any KMD explorer or node shows the same transactions",
+ "searched": "every KMD block dated 2026-01-02 to 2026-01-08 (5,069 blocks; about 200 could not be served by the explorer and were skipped), plus 120 to 300 block samples in January, June, September and November 2025 and in each month of 2026 through December",
+ "last_found": {
+  "kmd_block": 4772345,
+  "kmd_time_utc": "2026-01-07 16:06:21",
+  "thc_height": 3031350
+ },
+ "also_seen_not_listed": "KMD block 4769513 records THC 3,031,192 (transaction id not fetched)",
+ "notarizations": [
+  {
+   "kmd_block": 4239172,
+   "kmd_time_utc": null,
+   "kmd_txid": "a092589e021d199e295f30c3e5d213c981d0b072c954f07908a11c8bd80d941d",
+   "thc_height": 2862532,
+   "thc_block_hash": "0b44f8b08e1435b0284765dc94d70bc4dbb4238e28b9424b35fb22b997ed17a8",
+   "op_return_hex": "6a4c4ca817ed97b922fb354b42b9288e23b4dbc40bd794dc654728b035148eb0f8440bc4ad2b00544843009a6c58c774a02e89d0a7002493f2a46e8ab50b54734859d8325dddb0cbcb5ed60e000200"
+  },
+  {
+   "kmd_block": 4456610,
+   "kmd_time_utc": null,
+   "kmd_txid": "c2f274fa2dcce6cb1f887bbeb1b29e0fbef760f32c8c741f2830bfc4057988ba",
+   "thc_height": 3005352,
+   "thc_block_hash": "068bbc6533cf13357a011cf0e8eca9636e3e618cbc35f390fa941209de0d7405",
+   "op_return_hex": "6a4c4c05740dde091294fa90f335bc8c613e6e63a9ece8f01c017a3513cf3365bc8b06a8db2d005448430011088273eb1c463ff16404a1fc6dd93ec73c7cb1e0b8ee714e217d7aa501e53d18000200"
+  },
+  {
+   "kmd_block": 4697102,
+   "kmd_time_utc": null,
+   "kmd_txid": "195598e8ea501c7e5b92b3350870a706627e9ce7a5219538ecbad4c2a2c41f4c",
+   "thc_height": 3025508,
+   "thc_block_hash": "06ae40fa1fdd91694ca902240f277a26f93560d1918da159edb34a1166205fcf",
+   "op_return_hex": "6a4c4ccf5f2066114ab3ed59a18d91d16035f9267a270f2402a94c6991dd1ffa40ae06642a2e0054484300f10785c550acf95c1e02a0e191ed23c160e131d9f9fdee78b1f90bb462403bb404000200"
+  },
+  {
+   "kmd_block": 4768958,
+   "kmd_time_utc": "2026-01-05 00:05:47",
+   "kmd_txid": "31f172220fa8dd553037652cff30469e831ec7f839d4e77b4b439291350d1b67",
+   "thc_height": 3031164,
+   "thc_block_hash": "0215f58acf76ae05ce7e9d6fb8980ccccde2accadcbbfb8fa09302dfc473cfac"
+  },
+  {
+   "kmd_block": 4769060,
+   "kmd_time_utc": "2026-01-05 01:35:14",
+   "kmd_txid": "e5ab16929fbf21607a9768e471d1db783744131ecaea54ad00f2e7402a6c4d4e",
+   "thc_height": 3031168,
+   "thc_block_hash": "0c0ca04dce04e5076abccc231e5c274f47b7386805e54559b00c80e5307fa1f8"
+  },
+  {
+   "kmd_block": 4769164,
+   "kmd_time_utc": "2026-01-05 03:21:50",
+   "kmd_txid": "5cda5162756bc1e327058b9f60ed07a993e06ff68157c6b425cbad2b75c87b10",
+   "thc_height": 3031172,
+   "thc_block_hash": "07149d19414178d02e7d06f60a92407ec115f3bc1e3ed65b5b8b22dd15c75e14"
+  },
+  {
+   "kmd_block": 4769249,
+   "kmd_time_utc": "2026-01-05 04:54:57",
+   "kmd_txid": "da23cc05b9bf02fc206f60b592a79683cf440ae4f0d858506ca5a1f78c098cc4",
+   "thc_height": 3031176,
+   "thc_block_hash": "076e7c95975bb25bf1f11fc5221957e2ab26858ceb8925df467c9145265ab93b"
+  },
+  {
+   "kmd_block": 4769336,
+   "kmd_time_utc": "2026-01-05 06:39:14",
+   "kmd_txid": "67ae93bafa6a862adde9201aa0cfbf39e15ca20a95bfcb3a3546da4d0405bcd2",
+   "thc_height": 3031180,
+   "thc_block_hash": "086a65cfad98d84cf6df1bb6cd5cd8acf9465fe621f348cf08f69b5ce52b6c2f"
+  },
+  {
+   "kmd_block": 4769592,
+   "kmd_time_utc": "2026-01-05 11:43:39",
+   "kmd_txid": "a9aba8a3ea1145dab237768da128ff09bd810a2a7048f21494476601aaac0816",
+   "thc_height": 3031196,
+   "thc_block_hash": "0db6e2de6560b0531f561dfd0077bacafba96850525faf7b29414950c2200f8e"
+  },
+  {
+   "kmd_block": 4769617,
+   "kmd_time_utc": "2026-01-05 11:55:18",
+   "kmd_txid": "2c13cfda3e31180d1d5db816988096ee2be6ee2ae5110076e0ad1c1fddb96582",
+   "thc_height": 3031200,
+   "thc_block_hash": "0ca8b9dca0c4bb69716d11f0fab39bad6f0ba3ca7b3c70f9340adb24f9df0f52"
+  },
+  {
+   "kmd_block": 4769626,
+   "kmd_time_utc": "2026-01-05 11:59:12",
+   "kmd_txid": "cbd644d73ee53566958bd560c09cb2e27bf0e3aac3c67c70f23106107d72bf0a",
+   "thc_height": 3031202,
+   "thc_block_hash": "0d14b995844baf4b3919361ffbae357a5a1ca5311f9b0d45a69313ddd2eb4b9a"
+  },
+  {
+   "kmd_block": 4769691,
+   "kmd_time_utc": "2026-01-05 13:22:13",
+   "kmd_txid": "98546693a7a2a5ce49f69574286e6a7189c87562a7573f0b0be09b7c59073e5c",
+   "thc_height": 3031204,
+   "thc_block_hash": "0497678f6beccf223411647332f2bbc445d8cbd34ae9e2ad23b72054947485a9"
+  },
+  {
+   "kmd_block": 4769791,
+   "kmd_time_utc": "2026-01-05 15:01:02",
+   "kmd_txid": "69ad0f4bf34180d1ad563133610852a4afa7ae60c055fdc11ff67cafba69f5b9",
+   "thc_height": 3031212,
+   "thc_block_hash": "0764ef8888827c9515aeea1e198c087eb22d0a487fe753ff6383f8c66d8aead5"
+  },
+  {
+   "kmd_block": 4769892,
+   "kmd_time_utc": "2026-01-05 16:46:07",
+   "kmd_txid": "239f5b9d9d760c708f040958c5e17a16a6f248a8898e56d4033284556486a7a8",
+   "thc_height": 3031216,
+   "thc_block_hash": "0a636eb9f49a208d9e7c0dc1a1995f24689696d3dac052f6a17e13b8508ebeaa"
+  },
+  {
+   "kmd_block": 4769997,
+   "kmd_time_utc": "2026-01-05 18:20:54",
+   "kmd_txid": "6115164436fda622093c4accf68059531a3444fea89ca2f4a6fa117419302b63",
+   "thc_height": 3031220,
+   "thc_block_hash": "07636bd99960dfa0b0c1950a30059f80b49a51f0983c928000e11bc8b4d9f3e3"
+  },
+  {
+   "kmd_block": 4770088,
+   "kmd_time_utc": "2026-01-05 19:59:15",
+   "kmd_txid": "92ef4e3e8a1dd070256cefb16172e72b6e1445c5f42e1685910c4ce9228e3e14",
+   "thc_height": 3031224,
+   "thc_block_hash": "01b1b6a564842c43f82f04a02037ef0b706708c6e90a2a3e84ea4918e631bdf7"
+  },
+  {
+   "kmd_block": 4770100,
+   "kmd_time_utc": "2026-01-05 20:10:45",
+   "kmd_txid": "685c8655e2dc21c4c7f06ae6f30b40779f853d047ed8aaf1ebb8326a5a208e49",
+   "thc_height": 3031226,
+   "thc_block_hash": "0a287f5856c3c0465f5534fa72cfb6868faa689e5eb5a1ae627941c2ea00234b"
+  },
+  {
+   "kmd_block": 4770174,
+   "kmd_time_utc": "2026-01-05 21:48:16",
+   "kmd_txid": "da1230b0127b915eb41c4f6772cf1084279f5b9f0a396552f62645bc37b16c9c",
+   "thc_height": 3031228,
+   "thc_block_hash": "03b492aeb699aa91fbf68f66dd478278262046a15d545cbfbedb48bfc7199b71"
+  },
+  {
+   "kmd_block": 4770223,
+   "kmd_time_utc": "2026-01-05 23:32:56",
+   "kmd_txid": "b257431fcca9c54fbcea52579cfca0327b4ca5bf5420f558576d4ad1ea90e50f",
+   "thc_height": 3031232,
+   "thc_block_hash": "0787962f163ebc74275d68cbb5523ae54258ea6edd48c6303dd143939b3f2542"
+  },
+  {
+   "kmd_block": 4770350,
+   "kmd_time_utc": "2026-01-06 01:13:21",
+   "kmd_txid": "abb79a527b9bc306b0d0b0b3be8e3cedaa47bad398752fd5a39cbf0e9178c382",
+   "thc_height": 3031236,
+   "thc_block_hash": "047a8e8b0a6a456c34e97a91d6ee5a95401264c4838605a41ec080203df03f2b"
+  },
+  {
+   "kmd_block": 4770449,
+   "kmd_time_utc": "2026-01-06 02:54:16",
+   "kmd_txid": "6037370b35786e80af5f0e419d63edeb8a2c0c874f8af062aa29df110ea6786a",
+   "thc_height": 3031240,
+   "thc_block_hash": "0898351b95df2d527321ff8c75d037652dd2118752bb3556b7adc57cfff2b76d"
+  },
+  {
+   "kmd_block": 4770582,
+   "kmd_time_utc": "2026-01-06 06:18:20",
+   "kmd_txid": "e4aa493ff8cb5ba847df8eda8661d32286cc5eb4883dbedd2279da8d2c8ebbbe",
+   "thc_height": 3031248,
+   "thc_block_hash": "03ce623bb11fad11063271bea11da4b884813b1fa5f114896ce3df401e786091"
+  },
+  {
+   "kmd_block": 4770683,
+   "kmd_time_utc": "2026-01-06 08:00:02",
+   "kmd_txid": "38086df19c757e1f5af8bec7567c9f1a4ac7ce2dfffdb0da1feaa9eadba31a3f",
+   "thc_height": 3031252,
+   "thc_block_hash": "0c7d7fdcd59a6a73df2aebb6a67c5d0e142de41ed54f0119cab20c7c95bef872"
+  },
+  {
+   "kmd_block": 4770762,
+   "kmd_time_utc": "2026-01-06 09:40:36",
+   "kmd_txid": "6ab47924759445793bd111be5312d5024ab289c2c68dc4763cd4aaace9307f0a",
+   "thc_height": 3031262,
+   "thc_block_hash": "03e4b2e1641f5390176fcd32dceffb963d19bd4f4a61fffc9b3c16d5d2538646"
+  },
+  {
+   "kmd_block": 4770781,
+   "kmd_time_utc": "2026-01-06 10:21:44",
+   "kmd_txid": "c9116ac80252b0b5f6f57ba71389aff6958831134718baf156f6002018bdf7a2",
+   "thc_height": 3031266,
+   "thc_block_hash": "0417d4741cd1fdcf896c323e2281dee4fcb6123d2667646618e1acea27fa146e"
+  },
+  {
+   "kmd_block": 4770874,
+   "kmd_time_utc": "2026-01-06 11:54:27",
+   "kmd_txid": "d79ea2e5383331e4ddea846cee3dcb13a5be772fb6edd7c76c84a8ec0134f301",
+   "thc_height": 3031274,
+   "thc_block_hash": "0b5765f19aeeb07e89c9968d855b2652ec6c441445fe25405ac90dcae3b3f1e4"
+  },
+  {
+   "kmd_block": 4770963,
+   "kmd_time_utc": "2026-01-06 13:03:30",
+   "kmd_txid": "b26db7e6bc45a1701efe691f1c7682ce0736ff38405bdf1ef6a4e52ac8ee01dd",
+   "thc_height": 3031280,
+   "thc_block_hash": "0c47193ad4892d6d027dadcba659564bbe5803c358890041d00115e64366b54d"
+  },
+  {
+   "kmd_block": 4771057,
+   "kmd_time_utc": "2026-01-06 14:40:44",
+   "kmd_txid": "97f3922472e3236f691d7ecf962369b830c278f1d9e46ea7390bf9b37ceaf593",
+   "thc_height": 3031288,
+   "thc_block_hash": "09843baed481ad009531e4202e7e81dbc36a9f4adea6e9f4cf4efc24ae864368"
+  },
+  {
+   "kmd_block": 4771161,
+   "kmd_time_utc": "2026-01-06 16:23:09",
+   "kmd_txid": "f135980719711a00563571ec399080966c842acdbc2c62ebdaf18394cdb35cd2",
+   "thc_height": 3031292,
+   "thc_block_hash": "010e0417ea90040d73b9cadecbe01eb63a4304241f52ab4596de821c5dc9a769"
+  },
+  {
+   "kmd_block": 4771242,
+   "kmd_time_utc": "2026-01-06 18:08:21",
+   "kmd_txid": "6ce45760f0164a70f8fe1f87b61a0b79babc6315e1a50950ec5cef1822ebddcb",
+   "thc_height": 3031296,
+   "thc_block_hash": "01bb2018934c6e3a99c56b24927f59758a57a6cce6171181056391afe788a401"
+  },
+  {
+   "kmd_block": 4771353,
+   "kmd_time_utc": "2026-01-06 19:49:19",
+   "kmd_txid": "6eeb47c705986cb78c313290bf25d59e2d65fdfac811cb5326831d8401ee3516",
+   "thc_height": 3031300,
+   "thc_block_hash": "0e1d6bc6e9e6cf40291c2dec419ee9ab664d3f20132b8645ce09b7f1c8ad7fb3"
+  },
+  {
+   "kmd_block": 4771446,
+   "kmd_time_utc": "2026-01-06 21:34:33",
+   "kmd_txid": "e39b94b3c12f0a868e5767b53338901759c0cdf7815c63c69a976d5071648f2f",
+   "thc_height": 3031304,
+   "thc_block_hash": "0515f7ccf5f134ce50d9888111cb20910046086a103ffdc4df7fe5e8689f203a"
+  },
+  {
+   "kmd_block": 4771546,
+   "kmd_time_utc": "2026-01-06 23:14:42",
+   "kmd_txid": "2aa208317f743822abf913dfb582c190ec447614c4b288cfddc032bc50e99a08",
+   "thc_height": 3031308,
+   "thc_block_hash": "024d2ffa581d64867a8ae9548488bb281d5ac46c90aa86d80fb0063c28611d72"
+  },
+  {
+   "kmd_block": 4772245,
+   "kmd_time_utc": "2026-01-07 14:23:34",
+   "kmd_txid": "e441c992a31a32443c2190b34afce8f35988e7ba21b41f7ba17f137f3cc218ba",
+   "thc_height": 3031344,
+   "thc_block_hash": "0dac5c8afc8c96948f43decbda57d5ad6fa83bc7ac25e6d580a3178561e12bda"
+  },
+  {
+   "kmd_block": 4772342,
+   "kmd_time_utc": "2026-01-07 16:04:17",
+   "kmd_txid": "23e4859cc6834080e27bcc74e839d5c919aa12487c0c414baddd84f3d399c423",
+   "thc_height": 3031348,
+   "thc_block_hash": "0d437a5995730c29388a2a2bf5c351a6a75d4d42956abc180821f02108570bf5"
+  },
+  {
+   "kmd_block": 4772345,
+   "kmd_time_utc": "2026-01-07 16:06:21",
+   "kmd_txid": "4d2374a7c7e7750f2dd2986622a14f604d7e91cf452a55e6cc1e5ba1f9dcda54",
+   "thc_height": 3031350,
+   "thc_block_hash": "078c2c3ebe8117af063bebacd1c912989a274ea16e5b22e9c0b9e35754c8ab6b"
+  }
+ ]
+}

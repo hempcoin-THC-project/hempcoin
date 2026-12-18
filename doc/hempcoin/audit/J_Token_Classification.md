@@ -33,7 +33,7 @@ The rest of this appendix explains each answer and shows the work.
 1. **Launch.** HempCoin was created in November 2013 and launched publicly on BitcoinTalk in March 2014 by mining. The
    project's records show no premine, no presale, no ICO and no outside funding. (Whitepaper, section 01; Appendix C.7.)
 2. **History.** THC later moved to a PIVX based proof of stake chain with the same supply, then in May 2019 to a Komodo
-   asset chain where owners imported their old keys. That chain stopped at block 3,296,715 on January 2, 2026.
+   asset chain where owners imported their old keys. Komodo's notaries last recorded that chain on January 7, 2026, at block 3,031,350; the project's copy of its coin database ends at block 3,296,715 (finding P-8).
 3. **The new chain.** A fork of Qtum 30.3 (Bitcoin Core 30 based), adding post quantum vault addresses. Public testnet
    since December 2026; mainnet not yet launched.
 4. **Carry over.** All 274,142,817.77391741 THC in the snapshot go to 1,027,968 addresses in blocks 1 to 229. Owners

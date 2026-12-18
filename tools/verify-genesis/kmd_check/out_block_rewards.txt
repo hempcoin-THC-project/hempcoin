@@ -1,0 +1,14 @@
+2,700,001 to 3,031,500: 280,226 unspent block rewards, 266311 different receiving addresses
+   RLxfzJCBgU37EeAMupC9ioBEvwcW2vVCjt: 10,400 blocks (3.7%)
+   RKMaWLZMNRzg5GGqzCjEnJpykWGr6qbeo2: 2,799 blocks (1.0%)
+   RKR4UMVGKYTUXApV8W1q8nYC78qvPaGumf: 404 blocks (0.1%)
+   cc: 316 blocks (0.1%)
+   RP8xg2QzoxdfKB8cKG68MTJdjmHyC1aW76: 1 blocks (0.0%)
+   RWTgfzfH7ov2ZeN1cwTvsetaMEgno4UfwM: 1 blocks (0.0%)
+above 3,031,500: 265,215 unspent block rewards, 262459 different receiving addresses
+   RLxfzJCBgU37EeAMupC9ioBEvwcW2vVCjt: 2,757 blocks (1.0%)
+   RMUf4hoXyhfNgtyVkkRdrJUZFCj71NzLAV: 1 blocks (0.0%)
+   RN3matQD6aUJXFDdmU6F9bvDVBMWb6Pbg2: 1 blocks (0.0%)
+   RFtRBynTLKujEW2Ek5kq4vCYwz1yLNsdrf: 1 blocks (0.0%)
+   RCQk7ytyZTracLajJBvj3NkKvQZgHnSUHB: 1 blocks (0.0%)
+   RENrz8pxqULG7yo8HXKLj5CwVA13XRU4m2: 1 blocks (0.0%)
