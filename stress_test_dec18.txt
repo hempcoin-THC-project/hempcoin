@@ -1,0 +1,27 @@
+Stress test of the snapshot at THC block 3,031,022 (December 18, 2026)
+
+1. Two independent sources agree. Supply at THC block 2,974,009, the last block both branches share:
+   from the side branch copy at 3,011,716 (Tim's old node):  273,174,502.3771454 THC
+   from the dexstats bootstrap at 3,031,022:                 273,174,502.3771454 THC
+   difference: 0 satoshis. Each copy follows the chain rules exactly after that block:
+   0.9 THC per block plus the founders contract payment (314.9999985 THC) every 150th block.
+2. Address by address, the side branch copy at 3,011,716 and the bootstrap: 93.36% of all coins sit in
+   identical balances. Every large difference is a holder moving coins after the split, and they add up
+   exactly (for example RTDrbHiT2yqEteUQSxNa4jeJ4tcjopP3nG 191,449.94 THC on the notarized chain became
+   RNfMKpd8BVSnfuCyajkR19JAQM1vFJgkkj 121,449.94 + RWS7r15EAdpmVxyWucUazS3NhQck2faxJY 70,000.00).
+3. Komodo, fetched live: 11 of 11 notarizations, February to December 2025, name exactly the bootstrap's
+   blocks (kmd_records_notarized_snapshot.json). Of the 7,773 notary records inside the block files, 7,772
+   match the bootstrap's main chain; the one difference is block 2,974,010, which Komodo first notarized on
+   the side branch, then switched to this chain 30 minutes later.
+4. Founders reward on the notarized chain: 6,145 payments (blocks 2,109,300 to 3,030,900, every 150th
+   block), 6,145 unspent at the snapshot, 2,482,724.99 THC, all in the launch pool shared with every address.
+5. Switching from the old snapshot: 360,728 addresses that exist only on the side branch (almost all single
+   0.9 THC block rewards, 566,180.64 THC in all) drop out; only 5 real addresses hold over 1,000 THC less,
+   each because it moved those coins on the notarized chain itself.
+6. Undo of the bootstrap's last 8 blocks (3,031,023 to 3,031,030) from its own undo file: 129 outputs removed,
+   90 restored, net 7.20000000 THC = 8 block rewards of 0.9.
+
+Result: total at launch 273,345,514.07657541 THC to 690,127 addresses, 229 snapshot blocks,
+snapshot file sha256 b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a.
+Bootstrap download used: SHA256 A068309A5E3C9ADEF19A68EAE4F9F6B434BE3D834C4894B1F708B09EC757BE4F
+(https://eu.bootstrap.dexstats.info/THC-bootstrap.tar.gz; its listing on dexstats.info shows an older build).

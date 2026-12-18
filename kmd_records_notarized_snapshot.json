@@ -1,0 +1,92 @@
+{
+ "what": "Komodo (KMD) transactions that tie the new THC snapshot to the chain Komodo notarized. Each KMD transaction has an OP_RETURN output: THC block hash (32 bytes, reversed), THC height (4 bytes little endian), then 'THC'. Open any of them on a KMD explorer (for example kmdexplorer.gleec.com).",
+ "snapshot_block": {
+  "thc_height": 3031022,
+  "thc_block_hash": "01be54d10337c4516a081e999bf7be3b2e60ee61349b12951d9b325ce8b6de54",
+  "kmd_txid": "c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b",
+  "also": "cb830e09805ba9403c232a4d1dcf6d6a5386599f2b25d4ffe8289bb9023d981b",
+  "kmd_block": 4749596,
+  "kmd_time_utc": "2025-12-21 15:54:29"
+ },
+ "split_evidence": [
+  {
+   "thc_height": 2974010,
+   "thc_block_hash": "0327b2e26e685729801bd34e57a17240c5fb72aaad417441a4397f37bc32d527",
+   "kmd_txid": "46efc80ec3582582a2f16dee999b0d259304c78ef85381e2a6fca7d92dc08173",
+   "kmd_block": 4349550,
+   "kmd_time_utc": "2025-03-13 02:28:49",
+   "note": "the last record that matches the side branch the old snapshot came from"
+  },
+  {
+   "thc_height": 2974014,
+   "thc_block_hash": "060648a942381907c44de120f74824b78b015a20f1a2c4f0745733608b07fc9a",
+   "kmd_txid": "fb928daaaed5f41c638c4cd1b4141c3a1072f8d83149fefd5e8da11abcbfe2c6",
+   "kmd_block": 4349577,
+   "kmd_time_utc": "2025-03-13 02:58:41",
+   "note": "the side branch has 07793b6b62cc0fa7e3fc562d3be303e829c8caa160919b98b1c4c690d4d168f8 here; the dexstats bootstrap has this block"
+  }
+ ],
+ "live_checks_dec18": [
+  [
+   2933446,
+   "253bd6030d5db8378d3a5fa2a2e9be12c5459625e571c412ffc850d69ba9331a",
+   4309588
+  ],
+  [
+   2947234,
+   "089a844f08982a9713b477983127f73313123d87dccca3c47197b1f09f9469cf",
+   4323259
+  ],
+  [
+   2961774,
+   "851ac2ff7ab37dbd4717c139c565fd6b27a15aaf55348874ad4d03c51d8dda7c",
+   4337520
+  ],
+  [
+   2974740,
+   "eba5994144e6f5c5c525f16fe82084e8934e7111532ed4ab6f7ba64aaee8c553",
+   4358415
+  ],
+  [
+   2981942,
+   "72295a8b7b5ca7b3f211280506612ed6b226abefbef9d61be7d11799f28c1b71",
+   4388403
+  ],
+  [
+   2991046,
+   "982f339f0271940bd0c902eaa2f615419f79212a330e02f66f058843f1214231",
+   4415530
+  ],
+  [
+   2999876,
+   "a5ce99a79e7c3de19dfb3b68880b0076eb6fb8750800b1a6da58ac47c8b07305",
+   4436940
+  ],
+  [
+   3009228,
+   "6c91e80a5dd3165f8c472c12adbfdffc86434a71e6eab56a09ce7c213bd99251",
+   4465721
+  ],
+  [
+   3015426,
+   "b08d670e9af02aa877731264117b70009a4ffe7a6bc20fd5342b1a85882a0cec",
+   4547921
+  ],
+  [
+   3023744,
+   "feab534efda206e4124b0391fefa9aa109f9bf84d0049bf7c8b28572cd936ab2",
+   4653061
+  ]
+ ],
+ "live_checks_columns": [
+  "thc_height",
+  "kmd_txid",
+  "kmd_block"
+ ],
+ "last_thc_notarization": {
+  "thc_height": 3031350,
+  "kmd_txid": "4d2374a7c7e7750f2dd2986622a14f604d7e91cf452a55e6cc1e5ba1f9dcda54",
+  "kmd_block": 4772345,
+  "kmd_time_utc": "2026-01-07 16:06:21"
+ }
+}
