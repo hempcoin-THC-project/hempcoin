@@ -1,0 +1,13 @@
+unspent coins created above block 3,031,500: 281,234 transactions, 1,811,808.08093948 THC
+  of which block rewards (coinbase): 265,215 transactions, 795,613.95381319 THC
+unspent coins created at or below 3,031,500: 272,331,009.69297791 THC
+top receivers above the cut:
+  RAEUWNEC5JrrHUJVf2E7asZn1hskKHEaKw 799,990.49989780 THC in 2 outputs
+  cc 556,919.99734800 THC in 1,768 outputs
+  RLxfzJCBgU37EeAMupC9ioBEvwcW2vVCjt 134,719.20928072 THC in 2,761 outputs
+  RCQueY1saWYv5oxjKCBsq33K8tExKticPx 53,892.41029084 THC in 2 outputs
+  RKrkipUqx8LR18JcBVQUZWzuZsZh5eXqVC 4,958.71553437 THC in 1,975 outputs
+  RT9MpMyucqXiX8bZLimXBnrrn2ofmdGNKd 3,113.88633738 THC in 5 outputs
+  RXVZFcxLPbU2659H89fk83f1XwyPNjxRuC 983.04945141 THC in 1 outputs
+  RSzqu1ZmAbbM2WUNdqNtPLTcLB54kwLp6D 260.99434000 THC in 1 outputs
+most common block reward amounts: [(0.9, 261741), (314.9999985, 1768), (0.90013, 934), (0.90016, 656), (0.90001859, 392)]
