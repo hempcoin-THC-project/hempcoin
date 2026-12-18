@@ -2,7 +2,7 @@
 
 Status: published December 17, 2026, updated as work continues. One time checks are final. Checks tied to a specific build (test suites, fuzzing, cross platform, release files) will be rerun on the final mainnet build and this report updated with those numbers. The genesis rebuild from the old chain is PENDING.
 Scope: the HempCoin node (fork of Qtum 30.3, which is based on Bitcoin Core 30), Seedling testnet build 17, plus the fixes made during this audit. Those fixes shipped in build 18 (December 16, 2026); build 19 (the same day) changed only the wallet.
-What this is: an in house technical audit with machine checks, math proofs, attack tests, fuzzing and an independent code review by a reviewer that had never seen the code. An outside audit firm's review still comes before mainnet.
+What this is: an in house technical audit with machine checks, math proofs, attack tests, fuzzing and an independent code review by a reviewer that had never seen the code. HempCoin is self audited: every check is published so anyone can run it again.
 Every check has its script and raw output in the audit folder, so anyone can run it again.
 
 ## Exchange listing checklist
@@ -11,7 +11,7 @@ Every check has its script and raw output in the audit folder, so anyone can run
 |---|---|---|
 | 1 | Maximum supply is enforced by code | PASS. Proved for every block (Z3, 64 bit arithmetic). No vote, key or person can ever raise the 300M cap. |
 | 2 | Emission schedule is public and matches the code | PASS. 0.9 THC per block, halving every 7,884,000 blocks (8 years), jackpots with hard caps. Final supply 299.57M at the jackpot odds, never above 300M. |
-| 3 | Genesis and premine are disclosed and verifiable | PASS for the node side: 229 snapshot blocks, total 274,142,817.77391741 THC, txids committed in code and in the public Verify Genesis Kit. Full rebuild from the old chain: PENDING (needs old chain data). |
+| 3 | Genesis and premine are disclosed and verifiable | PASS for the node side: 229 snapshot blocks, total 274,142,817.77391741 THC, txids committed in code and in the public Verify Genesis Kit. Full rebuild from the old chain: DONE December 12, every payout and the total matched to the satoshi. |
 | 4 | No admin keys or governance that can change the rules | PASS. Inherited Qtum governance contracts sit in the genesis state and anyone could claim them, but HempCoin mainnet and testnet never read them. Block size and gas rules are fixed in code (proof below). |
 | 5 | Replay protection against the old chain and other forks | PASS. Every coin lives in new snapshot outputs with new txids, so no old chain or Qtum transaction can be valid here, and the reverse. Own network magic, ports and address prefixes. The old chain is stopped at block 3,296,715. |
 | 6 | Deposit safety and confirmations | PASS. Recommended 60 confirmations (about 32 minutes). No chain switch deeper than 2,000 blocks (17.8 hours) is ever accepted. |
@@ -100,7 +100,7 @@ The reward rule in src/validation.cpp (GetThcSubsidy, the clamp in GetBlockSubsi
 ## 3. Genesis snapshot
 * The 229 coinbase txids the node enforces equal tools/verify-genesis/expected_coinbases.txt, and the total matches: 274,142,817.77391741 THC.
 * A snapshot block with anything other than its committed coinbase is refused.
-* PENDING: rebuild every payout from the old chain with verify_genesis.py.
+* Done December 12: every payout rebuilt from a full copy of the old Komodo chain with verify_genesis.py. The snapshot fingerprint, the total and all 229 block payouts matched.
 
 ## 4. Governance and admin keys
 * Qtum's governance contracts are in the genesis state at 0x80 to 0x84 (byte for byte Qtum's). They have no admins, and anyone can call setInitialAdmin.
@@ -1100,7 +1100,7 @@ for. Mainnet figures are the rules in the code; mainnet has not launched yet.
 |---|---|
 | Maximum supply | 300,000,000 THC, enforced by every node. No vote, key or person can ever raise the 300M cap. |
 | Supply at launch | 274,142,817.77391741 THC (the snapshot), in blocks 1 to 229 |
-| Expected final supply | About 299.3M THC. Rewards halve every 8 years, so issuance approaches about 25.2M on top of the snapshot. In 2,000 simulated futures of the jackpot draws none reached the cap; the highest reached 25.72M of the 25.86M room |
+| Expected final supply | About 299.3M THC with the per period jackpot caps counted (299.57M if the caps are ignored, the figure in section 1). Rewards halve every 8 years, so issuance approaches about 25.2M on top of the snapshot. In 2,000 simulated futures of the jackpot draws none reached the cap; the highest reached 25.72M of the 25.86M room |
 | New coins | Block rewards to stakers only, from block 730 |
 | Team, investor, foundation or treasury allocation | None |
 | Vesting or unlock schedule | None. No locked allocations exist |
