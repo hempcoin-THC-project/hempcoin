@@ -15,3 +15,7 @@ Appendix M.4.
 
 Tools to rerun every check: tools/verify-genesis/ and tools/verify-genesis/kmd_check/ on the claude/next-build branch
 of this repository. Check downloads with: sha256sum -c SHA256SUMS.txt
+
+## Supply check between the two copies
+
+THC_chainstate_3011716.zip is a second copy of the old coin database at block 3,011,716. Dump each copy with the reader in tools/verify-genesis/kmd_check on branch claude/next-build, then run supply_total.py from that folder on each dump. Result: out_supply_between_copies.txt (growth equals the chain rules to the satoshi).
