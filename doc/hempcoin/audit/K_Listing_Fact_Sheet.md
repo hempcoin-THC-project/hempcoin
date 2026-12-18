@@ -25,7 +25,7 @@ for. Mainnet figures are the rules in the code; mainnet has not launched yet.
 |---|---|
 | Maximum supply | 300,000,000 THC, enforced by every node. No vote, key or person can ever raise the 300M cap. |
 | Supply at launch | 274,142,817.77391741 THC (the snapshot), in blocks 1 to 229 |
-| Expected final supply | About 299.3M THC. Rewards halve every 8 years, so issuance approaches about 25.2M on top of the snapshot. In 2,000 simulated futures of the jackpot draws none reached the cap; the highest reached 25.72M of the 25.86M room |
+| Expected final supply | About 299.3M THC with the per period jackpot caps counted (299.57M if the caps are ignored, the figure in section 1). Rewards halve every 8 years, so issuance approaches about 25.2M on top of the snapshot. In 2,000 simulated futures of the jackpot draws none reached the cap; the highest reached 25.72M of the 25.86M room |
 | New coins | Block rewards to stakers only, from block 730 |
 | Team, investor, foundation or treasury allocation | None |
 | Vesting or unlock schedule | None. No locked allocations exist |
