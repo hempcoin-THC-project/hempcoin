@@ -29,6 +29,6 @@ Operating system security updates were installed on all five on December 16.
 
 | # | Finding | Status |
 |---|---|---|
-| W-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | OPEN: add to the web server settings (a few lines each) |
+| W-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | FIXED on hempcoin.org on December 18, 2026 (HTTPS only with HSTS, a content security policy tested on all pages, and the frame, sniffing, referrer and permissions headers). OPEN on explorer.hempcoin.org and play.hempcoin.org |
 | W-2 | The explorer and play servers show their web server version | OPEN: turn off the version banner |
 | W-3 | SSH is reachable from the whole internet (keys only) | Acceptable; a cloud firewall rule limiting SSH to known addresses would remove it |

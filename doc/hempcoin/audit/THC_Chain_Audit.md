@@ -73,7 +73,7 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | N-1 | High (before mainnet) | Testnet block making is concentrated on the project's own 3 servers | OPEN: independent launch stakers (appendix E) |
 | G-1 | Medium | The release branch has no protection rule | OPEN: owner approval required for every change (appendix G) |
 | G-4 | Low | Old expat and FreeType in the Linux wallet window | OPEN: upgrade before mainnet |
-| W-1 | Low | Websites send no browser security headers | OPEN (appendix H) |
+| W-1 | Low | Websites send no browser security headers | FIXED on hempcoin.org December 18 (HSTS, content security policy and the other headers); OPEN on the explorer and play servers (appendix H) |
 | J-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins | ACCEPTED by the owner on December 17, 2026, to avoid a 20% address of unknown control. Notice SENT to the three estates on December 17, 2026; no objection as of that date; replies due January 8, 2027; mainnet not before January 9, 2027; the spread goes ahead. Disclosure and wording OPEN (appendix J.10) |
 | J-2 | Medium | Public wording: commodity claims, "Exchange listings" on the roadmap, "bonus" for the pool | OPEN: wording fixes listed in appendix J.3.4 |
 | J-3 | High (for listings) | The home page offers THC as a payment option for cannabis clients and names cannabis companies as prospective partners; adult use marijuana is still federally illegal | OPEN: remove or limit to lawful hemp (appendix J.8) |
@@ -608,7 +608,7 @@ Operating system security updates were installed on all five on December 16.
 
 | # | Finding | Status |
 |---|---|---|
-| W-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | OPEN: add to the web server settings (a few lines each) |
+| W-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | FIXED on hempcoin.org on December 18, 2026 (HTTPS only with HSTS, a content security policy tested on all pages, and the frame, sniffing, referrer and permissions headers). OPEN on explorer.hempcoin.org and play.hempcoin.org |
 | W-2 | The explorer and play servers show their web server version | OPEN: turn off the version banner |
 | W-3 | SSH is reachable from the whole internet (keys only) | Acceptable; a cloud firewall rule limiting SSH to known addresses would remove it |
 
@@ -1151,7 +1151,7 @@ address in proportion to its balance, so no single unknown address holds about 2
 | Item | Answer |
 |---|---|
 | Audit | In house audit published (this report, Appendices A to K). Outside audit planned before mainnet |
-| Bug bounty | Planned; not live |
+| Bug bounty | Live since December 18, 2026: rules, scope and rewards at hempcoin.org/bounty.html. Rewards in THC, set case by case, paid after mainnet |
 | Known open findings | Listed in the findings table, each marked fixed or open |
 | Incident and upgrade policy | Appendix B |
 | Release process | Built only on GitHub from public source; checksums published; actions pinned (Appendix G) |

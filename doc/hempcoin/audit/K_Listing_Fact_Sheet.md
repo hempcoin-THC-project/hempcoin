@@ -94,7 +94,7 @@ address in proportion to its balance, so no single unknown address holds about 2
 | Item | Answer |
 |---|---|
 | Audit | In house audit published (this report, Appendices A to K). Outside audit planned before mainnet |
-| Bug bounty | Planned; not live |
+| Bug bounty | Live since December 18, 2026: rules, scope and rewards at hempcoin.org/bounty.html. Rewards in THC, set case by case, paid after mainnet |
 | Known open findings | Listed in the findings table, each marked fixed or open |
 | Incident and upgrade policy | Appendix B |
 | Release process | Built only on GitHub from public source; checksums published; actions pinned (Appendix G) |
