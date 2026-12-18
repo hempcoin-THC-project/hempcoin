@@ -1,0 +1,15 @@
+Total coins in two copies of the old THC coin database (python3 supply_total.py dump.bin):
+  copy at block 3,011,716 (tip 0cfb804bf99b168688647f2d79971493d9a81dfa29bba9f1651fdec8678587aa): 27,328,781,867,676,741 sats = 273,287,818.67676741 THC
+  copy at block 3,296,715 (tip 06f9370f7341ba109ae5503385d776c1c52036ba5f0585b009a980df852aea2f): 27,414,281,777,391,741 sats = 274,142,817.77391741 THC
+  growth: 85,499,909,715,000 sats = 854,999.09715 THC
+
+What the chain rules create over blocks 3,011,717 to 3,296,715:
+  284,999 blocks x 0.9 THC reward                          = 256,499.10000 THC
+  1,900 contract payments (every 150th block) x 314.9999985 = 598,499.99715 THC
+  total                                                    = 854,999.09715 THC
+
+Result: growth equals the rule to the satoshi. No other coins were created in this stretch,
+so every other large payment in it (including 799,990.50 THC to RAEUWNEC5JrrHUJVf2E7asZn1hskKHEaKw
+at block 3,136,747) moved coins that already existed.
+The contract payments were never collected; every contract coin went into the launch pool and was
+spread across all 1,027,968 addresses (build_snapshot.py).
