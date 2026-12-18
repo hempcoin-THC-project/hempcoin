@@ -148,7 +148,7 @@ async function loadBalances() {
     let o = 4; for (let i = 0; i < n; i++, o += 6) keys[i] = ((((buf[o] * 256 + buf[o+1]) * 256 + buf[o+2]) * 256 + buf[o+3]) * 256 + buf[o+4]) * 256 + buf[o+5];
     for (let i = 0; i < n; i++) { let v = 0, mul = 1, b; do { b = buf[o++]; v += (b & 127) * mul; mul *= 128; } while (b & 128); sats[i] = v; }
     balances = { keys, sats, n };
-    $('#balinfo').innerHTML = `Built in: the THC every address holds at launch, from the old chain's final block (3,296,715). <span class="ok">${n.toLocaleString()} addresses.</span>`;
+    $('#balinfo').innerHTML = `Built in: the THC every address holds at launch, from the old chain snapshot (block 3,031,022, the last block Komodo notarized in the copy used). <span class="ok">${n.toLocaleString()} addresses.</span>`;
     render();
   } catch (e) { $('#balinfo').innerHTML = '<span class="bad">This browser could not open the built in balance list. Keys still work.</span>'; }
 }

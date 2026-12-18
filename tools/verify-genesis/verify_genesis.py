@@ -5,8 +5,10 @@ Two independent checks. Run either one or both.
 
 1. Rebuild the snapshot from the old chain:
      python3 verify_genesis.py --chainstate /path/to/old/THC/chainstate
-   Use a copy of the chainstate folder from any old Komodo THC node synced to
-   the final block 3,296,715. The script rebuilds every genesis payout and
+   Use a copy of the chainstate folder of the old THC chain that Komodo
+   notarized, at block 3,031,022 (or the dexstats bootstrap, which ends at
+   block 3,031,030: the script undoes its last 8 blocks with the published
+   undo file). The script rebuilds every genesis payout and
    compares all 229 snapshot block coinbase txids with the ones the THC chain
    enforces. Any change to any balance anywhere changes a txid.
 
@@ -21,8 +23,8 @@ import argparse, base64, hashlib, json, os, subprocess, sys, tempfile, urllib.re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GENESIS_HASH = '0000d95e460921b54e951618da2c37700c5799f120c725c98a3cfbe7a9711999'
-SNAPSHOT_SHA256 = '02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201'
-TOTAL_SATS = 27414281777391741
+SNAPSHOT_SHA256 = 'b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a'
+TOTAL_SATS = 27334551407657541
 OK, BAD = 'MATCH', 'MISMATCH'
 
 

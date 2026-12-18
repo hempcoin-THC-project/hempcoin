@@ -216,7 +216,7 @@ public:
         consensus.nThcMegaBonus = 9000 * COIN;
         consensus.nThcJackpotLookback = 100;
         consensus.nThcMaxSupply = 300000000 * COIN;
-        consensus.nThcSnapshotTotal = 27414281777391741; // 274,142,817.77391741 THC
+        consensus.nThcSnapshotTotal = 27334551407657541; // 273,345,514.07657541 THC
         consensus.nThcRescueHeight = THC_SNAPSHOT_LAST_BLOCK + 500 + 1; // first block after the last proof of work block
         // Quantum migration (985,500 blocks a year). Every migrated coin claims into a vault on its first move.
         // About 1.5 years in, ordinary transactions stop creating new old style single key outputs. Old style

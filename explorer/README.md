@@ -1,6 +1,6 @@
 # HempCoin (THC) Explorer
 
-This is a small explorer that runs next to a THC node. It's Python with SQLite and needs no other packages. A $5 server handles it. A full index of the snapshot chain (1.03M addresses) takes about 30 seconds.
+This is a small explorer that runs next to a THC node. It's Python with SQLite and needs no other packages. A $5 server handles it. A full index of the snapshot chain (690K addresses) takes about 30 seconds.
 
 ## Pages
 

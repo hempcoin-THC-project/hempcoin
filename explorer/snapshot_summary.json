@@ -1,11 +1,11 @@
 {
- "old_chain_total_thc": 274142817.7739174,
- "new_genesis_total_thc": 274142817.7739174,
- "holder_addresses": 1027968,
+ "old_chain_total_thc": 273345514.0765754,
+ "new_genesis_total_thc": 273345514.0765754,
+ "holder_addresses": 690127,
  "snapshot_blocks": 229,
  "pool_thc": {
   "rewards pool": 9448315.9135631,
-  "contract RReBp2WZqsKg9Z4upBArAWWtwvp55qtSiX": 3040905.9881245,
+  "contract RReBp2WZqsKg9Z4upBArAWWtwvp55qtSiX": 2482725.9907825,
   "contract RRzjYBvosQF1JawGpfR4L2ronX6HY7CAJk": 50534.9117065,
   "contract RXT7gAEt9YVX98XgEok1QJYz7Xxhb8aGx3": 7079.9977105,
   "contract RUKLFHgh7zey5LSkBu97dzmNdVJ2gPDDRC": 934.995192,
@@ -14,9 +14,9 @@
   "old exchange wallet": 55816211.38574469,
   "Reserve wallet": 3747740.5
  },
- "pool_total_thc": 72111723.6922413,
- "holders_balance_before_bonus_thc": 202031094.08167613,
- "bonus_multiplier": 1.3569337879400303,
+ "pool_total_thc": 71553543.69489929,
+ "holders_balance_before_bonus_thc": 201791970.3816761,
+ "bonus_multiplier": 1.354590638862193,
  "lock_refunds": [
   {
    "txid": "bb0db3b1c5de2b14a8fdf4d74281295c93fcf0a49905685501df37f0c8fbc51e",
@@ -62,6 +62,6 @@
   }
  ],
  "nonstandard_outputs": 0,
- "snapshot_file_sha256": "02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201",
+ "snapshot_file_sha256": "b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a",
  "address_prefix_byte": 65
 }

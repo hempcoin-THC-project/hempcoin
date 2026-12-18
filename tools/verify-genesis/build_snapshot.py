@@ -4,6 +4,12 @@
 Usage:
   python3 -I build_snapshot.py <chainstate dir> <out dir> [--locks locks.json] [--prefix 65]
 
+The chainstate must be the old THC chain (the chain Komodo notarized) at block 3,031,022, hash
+01be54d10337c4516a081e999bf7be3b2e60ee61349b12951d9b325ce8b6de54, the last block notarized in KMD
+transaction c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b. A chainstate at block
+3,031,030 (the dexstats bootstrap) is also accepted: the builder applies the published undo of the
+last 8 blocks (rollback_3031030_to_3031022.json) first. Any other chainstate is refused.
+
 Rules (agreed with the project owner):
   1:1 balances. Every normal address keeps exactly what it held.
   P2PK coins move to the P2PKH address of the same key, so the same private key spends them.
@@ -24,7 +30,11 @@ POOL_ADDRESSES = {
     'RA6WdYZoMYtuB2sbdDxnYGdaVzZ5gCEdU4': 'Reserve wallet',
 }
 LOCK_MARKER_FEE = 10000
-OUTPUTS_PER_BLOCK = 4500    # block sigop cost limit is 20000 (4 per P2PKH output) and block weight is 2M
+OUTPUTS_PER_BLOCK = 4500    # most outputs in one block: block sigop cost limit is 20000 (4 per P2PKH output), weight 2M
+SNAPSHOT_BLOCKS = 229       # the snapshot always fills blocks 1 to 229, so the launch heights never change
+SNAPSHOT_HEIGHT = 3031022
+SNAPSHOT_HASH = '01be54d10337c4516a081e999bf7be3b2e60ee61349b12951d9b325ce8b6de54'
+ROLLBACK_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rollback_3031030_to_3031022.json')
 
 
 def h160_from_old(addr):
@@ -69,8 +79,20 @@ def coinbase_txid(height, outs):
     return sha256d(tx)[::-1].hex()
 
 
-def scan(path):
+def scan(path, any_tip=False):
     db = plyvel.DB(path, create_if_missing=False)
+    best = (db.get(b'B') or b'')[::-1].hex()
+    rollback = None
+    if best != SNAPSHOT_HASH and not any_tip:
+        rb = json.load(open(ROLLBACK_FILE))
+        if best != rb['from_block']['hash']:
+            db.close()
+            raise SystemExit(f'This chainstate ends at block {best}. It must end at THC block {SNAPSHOT_HEIGHT} '
+                             f'({SNAPSHOT_HASH}) or at the bootstrap tip {rb["from_block"]["hash"]}.')
+        rollback = rb
+        print(f'Chainstate is at block {rb["from_block"]["height"]}: undoing blocks back to {SNAPSHOT_HEIGHT}', file=sys.stderr)
+    else:
+        print(f'Chainstate best block {best}', file=sys.stderr)
     utxos = []
     for k, v in db.iterator(prefix=b'c'):
         if len(k) != 33: continue
@@ -89,6 +111,15 @@ def scan(path):
                 kind, data = (k2, data if k2 in ('cc', 'other') else d2)
             utxos.append((txid, i, amt, kind, data, h))
     db.close()
+    if rollback:
+        gone = set(rollback['remove']); n0 = len(utxos)
+        utxos = [u for u in utxos if f'{u[0]}:{u[1]}' not in gone]
+        removed = n0 - len(utxos)
+        for r in rollback['restore']:
+            raw = bytes.fromhex(r['script'])
+            k2, d2 = p.classify_raw(raw)
+            utxos.append((r['txid'], r['vout'], r['amount'], k2, raw if k2 in ('cc', 'other') else d2, r['height']))
+        print(f'Undo applied: {removed} outputs removed, {len(rollback["restore"])} restored', file=sys.stderr)
     return utxos
 
 
@@ -97,11 +128,12 @@ def main():
     ap.add_argument('chainstate'); ap.add_argument('out')
     ap.add_argument('--locks', help='json {"txid:vout": "old R address of the locker"} for locks without a marker')
     ap.add_argument('--prefix', type=int, default=65)
+    ap.add_argument('--any-tip', action='store_true', help='analysis only: accept a chainstate at any block')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     extra_locks = json.load(open(a.locks)) if a.locks else {}
 
-    utxos = scan(a.chainstate)
+    utxos = scan(a.chainstate, a.any_tip)
     total_in = sum(u[2] for u in utxos)
     by_tx = collections.defaultdict(dict)
     for txid, i, amt, kind, data, h in utxos:
@@ -168,7 +200,10 @@ def main():
         outs.append((final[k], spk, k))
     outs.sort(key=lambda o: (-o[0], o[1]))
 
-    blocks = [outs[x:x + OUTPUTS_PER_BLOCK] for x in range(0, len(outs), OUTPUTS_PER_BLOCK)]
+    per_block = -(-len(outs) // SNAPSHOT_BLOCKS)
+    assert per_block <= OUTPUTS_PER_BLOCK, per_block
+    blocks = [outs[x:x + per_block] for x in range(0, len(outs), per_block)]
+    assert len(blocks) == SNAPSHOT_BLOCKS, len(blocks)
     txids = []
     with open(os.path.join(a.out, 'thc_snapshot.txt'), 'w') as f:
         for n, chunk in enumerate(blocks, start=1):

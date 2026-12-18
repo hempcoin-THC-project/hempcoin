@@ -167,7 +167,7 @@ class App:
         total_claimed = sum(claimed.values())
         sm = self.summary
         return {
-            'snapshot_height_old_chain': 3296715, 'snapshot_blocks': indexer.SNAPSHOT_LAST_BLOCK,
+            'snapshot_height_old_chain': 3031022, 'snapshot_blocks': indexer.SNAPSHOT_LAST_BLOCK,
             'migrated_thc': coins(snap_total[0]), 'migrated_addresses': snap_total[1],
             'claimed_thc': coins(total_claimed), 'claimed_addresses': len(claimed),
             'unclaimed_thc': coins((snap_total[0] or 0) - total_claimed), 'unclaimed_addresses': snap_total[1] - len(claimed),

@@ -16,7 +16,7 @@ from z3 import (BitVec, BitVecVal, If, And, Or, Not, Solver, ULE, sat, unsat, LS
 
 COIN = 100_000_000
 MAX = 300_000_000 * COIN
-SNAP = 27414281777391741                 # 274,142,817.77391741 THC (src/kernel/chainparams.cpp)
+SNAP = 27334551407657541                 # 273,345,514.07657541 THC (src/kernel/chainparams.cpp)
 BASE = 90_000_000                        # 0.9 THC
 HALVING = 7_884_000
 LUCKY_X, WILD_B, MEGA_B = 3, 1000 * COIN, 9000 * COIN

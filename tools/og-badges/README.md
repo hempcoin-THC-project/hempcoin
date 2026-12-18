@@ -2,7 +2,7 @@
 
 Free, soulbound badges on the THC chain for the people who carried THC forward.
 
-**Genesis Holder** goes to every address paid in the THC genesis snapshot (1,027,968 addresses). **Old Guard** goes to every address that held coins untouched since 2019 or earlier (8,897 addresses). Any badge claimed before the Day One block also shows "Day One".
+**Genesis Holder** goes to every address paid in the THC genesis snapshot (690,127 addresses). **Old Guard** goes to every address that held coins untouched since 2019 or earlier (8,896 addresses). Any badge claimed before the Day One block also shows "Day One".
 
 Badges can never be sold or moved (ERC-5192). Eligibility is fixed at deployment by a Merkle root built from the public genesis list, so nobody, including the deployer, can add or remove anyone afterward. Artwork and metadata live fully on chain.
 
@@ -10,7 +10,7 @@ Badges can never be sold or moved (ERC-5192). Eligibility is fixed at deployment
 
 `THCBadges.sol` is the contract. `compile.js` compiles it (`npm install solc@0.8.28`, then `node compile.js`). `THCBadges.json` is the compiled ABI and bytecode. `badge_tree.py` builds the tree and proofs. `badge_tree.bin` is the built tree.
 
-Merkle root: `0x8cbc092426ba2acf7e8624817dd6b022ec32206dba7a3cee4d8d56437f9f9917`
+Merkle root: `0x363a42d97dc2c574a2d8c3e948b82813f49693aca840e22c6da227ddbef19d08` (699,023 leaves, rebuilt December 18, 2026 for the notarized chain snapshot)
 
 Anyone can rebuild it from the published genesis list:
 
