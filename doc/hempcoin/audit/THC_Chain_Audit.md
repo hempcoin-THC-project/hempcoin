@@ -1,6 +1,6 @@
 # HempCoin (THC) chain audit, December 2026
 
-Status: published December 17, 2026, updated as work continues. One time checks are final. Checks tied to a specific build (test suites, fuzzing, cross platform, release files) will be rerun on the final mainnet build and this report updated with those numbers. The genesis rebuild from the old chain is PENDING.
+Status: published December 17, 2026, updated as work continues. One time checks are final. Checks tied to a specific build (test suites, fuzzing, cross platform, release files) will be rerun on the final mainnet build and this report updated with those numbers. The genesis rebuild from the old chain is done and matched to the satoshi (December 12).
 Scope: the HempCoin node (fork of Qtum 30.3, which is based on Bitcoin Core 30), Seedling testnet build 17, plus the fixes made during this audit. Those fixes shipped in build 18 (December 16, 2026); build 19 (the same day) changed only the wallet.
 What this is: an in house technical audit with machine checks, math proofs, attack tests, fuzzing and an independent code review by a reviewer that had never seen the code. HempCoin is self audited: every check is published so anyone can run it again.
 Every check has its script and raw output in the audit folder, so anyone can run it again.
