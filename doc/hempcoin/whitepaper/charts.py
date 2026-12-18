@@ -12,8 +12,8 @@ LUCKY_ODDS, LUCKY_MULT = 200, 3
 WILD_ODDS, WILD_EXTRA = 2700, 1000
 MEGA_ODDS, MEGA_EXTRA = 27000, 9000
 HALVING_YEARS = 8
-LAUNCH_SUPPLY = 274_142_817.77391741
-OLD_BALANCES = 202.03e6
+LAUNCH_SUPPLY = 273_345_514.07657541
+OLD_BALANCES = 201.79e6
 POOL_SPLIT = LAUNCH_SUPPLY - OLD_BALANCES
 CAP = 300e6
 
@@ -192,7 +192,7 @@ def stack_diagram(w=830):
 
 def genesis_flow(w=830, h=210):
     out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="How the carried over genesis is built and checked" style="{FONT}">', ARROW_DEF]
-    steps = [('Komodo chain', 'block 3,296,715', 'The THC Komodo asset chain stopped on January 2, 2026 at block 3,296,715.'),
+    steps = [('Komodo chain', 'block 3,031,022', 'The snapshot is block 3,031,022 of the THC chain Komodo notarized, recorded in KMD on December 21, 2025.'),
              ('Snapshot file', 'hashed, published', 'Every balance at that block, written to one file whose SHA256 is published.'),
              ('229 blocks', 'pay every address', 'Blocks 1 to 229 pay every address. Each block\'s payout is fixed in the code.'),
              ('Every node checks', 'no other payout', 'Every node rejects any opening block that differs by a single satoshi.'),

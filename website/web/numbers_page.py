@@ -64,9 +64,9 @@ CSS = '''<style>
 def body(hero):
     act_pct = ACTIVE / TOTAL * 100
     d_pct = DORM / TOTAL * 100
-    return CSS + hero('From the Komodo chain snapshot, block 3,296,715',
+    return CSS + hero('From the notarized Komodo chain snapshot, block 3,031,022',
                       'THC by the<br><span class="ac">numbers.</span>',
-                      'Every figure on this page comes from the final block of the Komodo chain, the same snapshot the new chain is built from. Check any old address, see where the coins sit, and verify it yourself.',
+                      'Every figure on this page comes from block 3,031,022 of the Komodo chain, a block Komodo itself notarized, the same snapshot the new chain is built from. Check any old address, see where the coins sit, and verify it yourself.',
                       '<a href="#check" class="btn-p">Check an Address</a><a href="#untouched" class="btn-o">Untouched Since 2019 →</a><a href="tools.html#verify" class="btn-o">Verify It Yourself</a>') + f'''
 <section class="partner-section" id="overview" style="text-align:left"><div class="s-label">At Launch</div>
 <h2>Where every coin <span class="ac">starts</span></h2>
@@ -100,7 +100,7 @@ def body(hero):
 <hr class="div">
 <section class="tech-section" id="holders"><div class="s-label">Holders</div>
 <h2>Who holds THC<br><span class="ac">at launch</span></h2>
-<p class="intro">Launch supply by wallet size. Over a million addresses hold small amounts; {S["ge1000"]:,} hold 1,000 THC or more. The median address holds {S["median"]:,.2f} THC.</p>
+<p class="intro">Launch supply by wallet size. Most of the 690,127 addresses hold small amounts; {S["ge1000"]:,} hold 1,000 THC or more. The median address holds {S["median"]:,.2f} THC.</p>
 {bars(S["tiers"], TOTAL)}
 <h3 style="font-family:Syne,sans-serif;color:#fff;font-size:1.15rem;margin-top:2.6rem">Concentration</h3>
 <p class="intro" style="max-width:none">Share of launch supply held by the largest addresses. {S["top100_dormant"]} of the top 100 are untouched since 2019, holding {m(S["top100_dormant_thc"])} THC.</p>
@@ -110,19 +110,19 @@ def body(hero):
 <section class="stable-section" id="genesis"><div class="s-label">How Launch Balances Were Set</div>
 <h2>One snapshot,<br><span class="gd">checked by every node</span></h2>
 <table class="jt"><tr><th>Item</th><th>Value</th></tr>
-<tr><td><b>Snapshot</b></td><td>Komodo chain block 3,296,715, January 2, 2026</td></tr>
+<tr><td><b>Snapshot</b></td><td>Komodo chain block 3,031,022, notarized by Komodo (KMD transaction c7e2ef4a…051b)</td></tr>
 <tr><td><b>Holder balances</b></td><td>{HOLD:,.8f} THC</td></tr>
 <tr><td><b>Returned pool coins</b></td><td>{POOL:,.8f} THC, split across every holder in proportion to what they held. Most of it sat in the old Bittrex exchange wallet, the largest THC wallet, frozen since Bittrex wound down. The rest came from reserve and rewards wallets.</td></tr>
 <tr><td><b>Result</b></td><td>Every holder gets {S["multiplier"]:.4f}x their Komodo balance</td></tr>
 <tr><td><b>Rewards contract locks</b></td><td>All 7 returned to their owners</td></tr>
 <tr><td><b>Total at launch</b></td><td>{TOTAL:,.8f} THC to {S["addresses"]:,} addresses in 229 blocks</td></tr>
-<tr><td><b>Snapshot file SHA256</b></td><td class="mono">02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201</td></tr></table>
+<tr><td><b>Snapshot file SHA256</b></td><td class="mono">b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a</td></tr></table>
 <p class="intro" style="max-width:none;margin-top:1.4rem">Don't trust this page. The <a href="tools.html#verify" style="color:var(--g300)">Verify Genesis kit</a> rebuilds every balance from the old chain and compares it with what the new chain enforces. The <a href="thc-whitepaper.html#tokenomics" style="color:var(--g300)">whitepaper</a> has the full supply schedule.</p>
 </section>
 <script>
 {{
 const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-const H=20203109408167612n, P=7211172369224129n;
+const H=20179197038167612n, P=7155354369489929n;
 function b58d(s){{let n=0n;for(const c of s){{const i=B58.indexOf(c);if(i<0)return null;n=n*58n+BigInt(i)}}let h=n.toString(16);if(h.length%2)h='0'+h;let b=[];for(let i=0;i<h.length;i+=2)b.push(parseInt(h.substr(i,2),16));let z=0;for(const c of s){{if(c==='1')z++;else break}}return new Uint8Array([...Array(z).fill(0),...b])}}
 function sha(m){{const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
 let h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];const l=m.length,L=((l+9+63)>>6)<<6,d=new Uint8Array(L);d.set(m);d[l]=0x80;const bl=l*8;for(let i=0;i<4;i++)d[L-1-i]=(bl>>>(8*i))&255;
@@ -143,7 +143,7 @@ window.look=async function(e){{e.preventDefault();const R=document.getElementByI
  const d=cache[sh],n=d.length/14;let lo=0,hi=n-1,f=-1;const key=h.slice(0,6);
  while(lo<=hi){{const mid=(lo+hi)>>1;let cmp=0;for(let i=0;i<6&&!cmp;i++)cmp=d[mid*14+i]-key[i];if(!cmp){{f=mid;break}}if(cmp<0)lo=mid+1;else hi=mid-1}}
  const oldA=enc(v===85?85:60,h),newA=enc(v===85?85:65,h);
- if(f<0){{R.innerHTML='<div class="res"><div class="row"><span>Address</span><b>'+esc(oldA)+'</b></div><div class="row"><span>At launch</span><b>0 THC</b></div><p style="margin:.8rem 0 0;color:var(--muted)">This address held no THC at Komodo block 3,296,715. Only Komodo chain balances carry over.</p></div>';return false}}
+ if(f<0){{R.innerHTML='<div class="res"><div class="row"><span>Address</span><b>'+esc(oldA)+'</b></div><div class="row"><span>At launch</span><b>0 THC</b></div><p style="margin:.8rem 0 0;color:var(--muted)">This address held no THC at Komodo block 3,031,022. Only Komodo chain balances carry over.</p></div>';return false}}
  let x=0n;for(let i=7;i>=0;i--)x=(x<<8n)|BigInt(d[f*14+6+i]);
  const dorm=(x>>63n)&1n,plus=(x>>62n)&1n,old=x&((1n<<62n)-1n),bonus=old*P/H+plus,neu=old+bonus;
  R.innerHTML='<div class="res"><div class="row"><span>Old address (Komodo chain)</span><b>'+oldA+'</b></div><div class="row"><span>New address</span><b>'+newA+'</b></div><div class="row"><span>Komodo chain balance</span><b>'+fmt(old)+' THC</b></div><div class="row"><span>Share of returned pool coins</span><b>+'+fmt(bonus)+' THC</b></div><div class="row big"><span>At launch</span><b>'+fmt(neu)+' THC</b></div>'+(dorm?'<span class="flag">Untouched since 2019</span>':'')+'<p style="margin:.9rem 0 0;color:var(--muted);font-size:.9rem">To claim after launch: import the private key in the HempCoin wallet and press Claim Old Coins. <a href="wallets.html#steps" style="color:var(--g300)">How it works</a>.</p></div>';

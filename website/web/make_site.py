@@ -151,7 +151,7 @@ WPBAND = '''<!-- WHITEPAPER -->
 '''
 TEASE = '''<!-- NUMBERS TEASER -->
 <section class="partner-section" style="text-align:left;padding-top:0"><div class="callx" style="display:flex;gap:1.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:0">
-<div><b style="font-family:Syne,sans-serif;font-size:1.6rem;color:#fff">23.4% of launch supply</b><br>sits in 8,897 wallets that have not moved since 2019. See every number from the snapshot, and check what any old address holds at launch.</div>
+<div><b style="font-family:Syne,sans-serif;font-size:1.6rem;color:#fff">23.4% of launch supply</b><br>sits in 8,896 wallets that have not moved since 2019. See every number from the snapshot, and check what any old address holds at launch.</div>
 <a href="numbers.html" class="btn-p">THC by the Numbers</a></div></section>
 '''
 b = sub(b, '<!-- THE PLAN -->', WPBAND + TEASE + '<!-- THE PLAN -->')
@@ -161,7 +161,7 @@ b = sub(b, 'Smart contracts, NFTs, HempTRAC and a future stablecoin all live on 
 b = sub(b, 'This is the plan as it stands today. Nothing is final until launch, and the questions at the bottom of this page are genuinely open.',
         'Built and tested in December 2026. The whitepaper has every detail, and the questions at the bottom of this page are genuinely open.')
 b = sub(b, '<h4>Pool Coins Go Back to Holders</h4><p>Coins in the old exchange, reserve and rewards wallets are split across every holder in proportion to what they hold.',
-        '<h4>Pool Coins Go Back to Holders</h4><p>About 72.1M THC from the old exchange and reserve wallets is split across every holder in proportion to what they hold.')
+        '<h4>Pool Coins Go Back to Holders</h4><p>About 71.6M THC from the old exchange and reserve wallets is split across every holder in proportion to what they hold.')
 # rewards
 b = sub(b, 'Total supply levels off near 299.7M, under the 300M hard cap.', 'Total supply levels off near 299.6M, always under the 300M hard cap.')
 
@@ -502,7 +502,7 @@ wallets_html = page('HempCoin (THC) Wallets | Post quantum vaults by default',
 # ================================================================ numbers.html
 import sys; sys.path.insert(0, os.path.join(ROOT, 'web')); import numbers_page
 numbers_html = page('THC by the Numbers | HempCoin launch supply, holders and wallets untouched since 2019',
-                    'Real figures from the Komodo chain snapshot: 274.1M THC to 1,027,968 addresses, 23.4% untouched since 2019, holders by size, concentration, and a launch balance checker for any old address.',
+                    'Real figures from the Komodo chain snapshot: 273.3M THC to 690,127 addresses, 23.4% untouched since 2019, holders by size, concentration, and a launch balance checker for any old address.',
                     'numbers.html', numbers_page.body(hero))
 
 # ================================================================ tools.html
@@ -510,8 +510,8 @@ t_head, t_body = tools_head, tools[len(tools_head):]
 t_body = t_body.replace(re.search(r'<div class="nav-links">.*?</div>', t_body, re.S).group(0), NAV_LINKS, 1)
 t_body = t_body.replace('<a href="#" class="nav-logo">', '<a href="index.html" class="nav-logo">')
 t_body = t_body.replace('handles wallets with tens of thousands of staking addresses.</p>', 'handles wallets with tens of thousands of staking addresses.</p>\n<div style="margin:1.2rem 0;padding:1rem 1.2rem;border:1px solid rgba(226,77,139,.55);background:rgba(90,20,45,.35);border-radius:14px;color:#ffd0e2;max-width:820px"><b style="color:#ff9cc3">Keep your keys to yourself.</b> HempCoin will never ask you to paste a private key into any website, form, chat or email, and there is no claim site. This tool runs offline and sends nothing. Your keys only ever go into your own HempCoin wallet.</div>', 1)
-t_body = sub(t_body, '8,897 wallets have not moved since 2019. If you ever held THC, your coins are waiting on the new chain under the same keys. These free tools help you get them.',
-             'If you held THC on the Komodo chain at its final block, block 3,296,715, your coins are waiting on the new chain under the same keys. 8,897 of those wallets have not moved since 2019. These free tools help you get them.')
+t_body = sub(t_body, '8,896 wallets have not moved since 2019. If you ever held THC, your coins are waiting on the new chain under the same keys. These free tools help you get them.',
+             'If you held THC on the Komodo chain at the snapshot block, block 3,031,022 (a block Komodo itself notarized), your coins are waiting on the new chain under the same keys. 8,896 of those wallets have not moved since 2019. These free tools help you get them.')
 t_body = sub(t_body, '<div class="btns"><a href="#keys" class="btn-p">Get Your Private Keys</a><a href="#verify" class="btn-o">Verify Genesis →</a></div>',
              '<div class="btns"><a href="#keys" class="btn-p">Get Your Private Keys</a><a href="#verify" class="btn-o">Verify Genesis →</a><a href="wallets.html" class="btn-o">The New Wallet</a></div>')
 QV = '''<section class="tech-section" id="quantum"><div class="s-label">Quantum Vault</div>

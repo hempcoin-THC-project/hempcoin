@@ -1,4 +1,4 @@
-## Appendix A. Supply and distribution at launch
+# Appendix A. Supply and distribution at launch
 
 Part of the HempCoin (THC) chain audit, December 2026. Revised December 18, 2026 for the snapshot at THC block
 3,031,022, the last block Komodo notarized in the copy used (Appendix M).
@@ -82,4 +82,3 @@ style coins are then frozen for good. The schedule is in the code and in doc/hem
   the explorer's open API lists every snapshot output.
 * tools/verify-genesis/verify_genesis.py rebuilds every payout from the old chain's coin database at block 3,031,022
   (published on the claude/genesis-proof branch) and compares all 229 payouts with the chain. Result: Appendix M.4.
-

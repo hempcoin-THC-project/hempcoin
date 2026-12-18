@@ -31,7 +31,7 @@ FAQ = [
      'HempCoin is a fair launch cryptocurrency created in November 2013 and launched on BitcoinTalk in March 2014, with no premine and no ICO. '
      'In 2026 it is upgrading from a Komodo asset chain to its own proof of stake layer 1 with smart contracts and NIST post quantum signatures from block 0.'),
     ('What happens to my THC from the Komodo chain?',
-     'Every address holding THC at Komodo era block 3,296,715 (January 2, 2026) carries over, plus a proportional share of coins returned from old exchange and reserve wallets. '
+     'Every address holding THC at Komodo era block 3,031,022 carries over, plus a proportional share of coins returned from old exchange and reserve wallets. '
      'Your old Komodo private key opens the same coins on the new chain. There is no swap portal.'),
     ('How do I claim my coins?',
      'Install the HempCoin wallet, import your Komodo era private key (it starts with U) with Import Old Keys, then press Claim Old Coins. '
@@ -64,7 +64,7 @@ PAGES = {
         desc='The HempCoin THC whitepaper: NIST post quantum vaults, the carried over genesis, a fixed 300M cap, staking, HempTRAC, risks and the roadmap.',
         kw='HempCoin whitepaper, THC whitepaper, post quantum blockchain whitepaper, ML DSA, SLH DSA, tokenomics, HempTRAC', crumb='Whitepaper'),
     'numbers.html': dict(path='numbers.html', og='numbers', title='THC by the Numbers | HempCoin Holders and Supply',
-        desc='Real HempCoin snapshot data: 1,027,968 addresses, holders by size, wallets untouched since 2019, and a checker for your launch balance.',
+        desc='Real HempCoin snapshot data: 690,127 addresses, holders by size, wallets untouched since 2019, and a checker for your launch balance.',
         kw='HempCoin holders, THC supply, THC rich list, dormant wallets, launch balance checker', crumb='THC by the Numbers'),
     'wallets.html': dict(path='wallets.html', og='wallets', title='HempCoin (THC) Wallet | Post Quantum Vaults by Default',
         desc='The HempCoin wallet: post quantum thc1z vaults by default, staking from a vault, encrypted messages, guarded savings, scam shield and old key import.',
@@ -198,8 +198,8 @@ def structured(name, cfg, url, img):
                       'keywords': cfg['kw']})
     if name == 'numbers.html':
         graph.append({'@type': 'Dataset', '@id': url + '#dataset', 'name': 'HempCoin (THC) launch snapshot statistics',
-                      'description': 'Balances of all 1,027,968 addresses at Komodo era block 3,296,715 (January 2, 2026) that carry over to the HempCoin layer 1: '
-                                     'holders by size, concentration, and 8,897 wallets untouched since 2019, with a per address launch balance checker.',
+                      'description': 'Balances of all 690,127 addresses at Komodo era block 3,031,022 that carry over to the HempCoin layer 1: '
+                                     'holders by size, concentration, and 8,896 wallets untouched since 2019, with a per address launch balance checker.',
                       'creator': {'@id': SITE + '#organization'}, 'temporalCoverage': '2014/2026-01-02', 'url': url,
                       'isAccessibleForFree': True, 'keywords': ['HempCoin', 'THC', 'blockchain snapshot', 'token holders', 'supply']})
     if name == 'tools.html':
@@ -286,7 +286,7 @@ Status: public testnet and an outside security audit come before mainnet. The co
 ## Facts
 - Ticker THC, 8 decimals, 32 second blocks, proof of stake from block 730
 - Address types: thc1z (ML DSA vault, the default), thc1r (SLH DSA hash vault), thc1y (script vault), thc19 (cold staking vault), legacy T addresses until the migration dates
-- Snapshot: Komodo era block 3,296,715, January 2, 2026, 1,027,968 addresses
+- Snapshot: Komodo era block 3,031,022, notarized by Komodo (KMD transaction c7e2ef4a…051b), 690,127 addresses
 - Source: https://github.com/hempcoin-THC-project/hempcoin (new chain); original code https://github.com/hempcoin-project/THC
 
 ## Questions

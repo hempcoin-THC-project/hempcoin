@@ -29,8 +29,8 @@ issuance_chart = C.hbar([(k.split(' (')[0], v, f'{k}: {v:,.0f} THC a year in yea
                         value_fmt=lambda v: f'{v/1e3:,.0f}K THC', title='Yearly new supply by source, years 1 to 8', label_w=200, color=C.G)
 
 launch_seg = C.segbar([
-    ('Komodo balances', C.OLD_BALANCES, C.G, 'Balances on the Komodo chain at its final block: about 202.03M THC'),
-    ('Pool split to holders', C.POOL_SPLIT, C.B, 'Coins in the old Bittrex exchange wallet and other reserve wallets, returned to every holder pro rata: about 72.11M THC'),
+    ('Komodo balances', C.OLD_BALANCES, C.G, 'Balances on the old chain at the snapshot block, a block Komodo notarized: about 201.79M THC'),
+    ('Pool split to holders', C.POOL_SPLIT, C.B, 'Coins in the old Bittrex exchange wallet and other reserve wallets, returned to every holder pro rata: about 71.55M THC'),
     ('Rewards over decades', limit - C.LAUNCH_SUPPLY, C.Y, f'Every block reward ever, halving every 8 years: about {(limit-C.LAUNCH_SUPPLY)/1e6:.2f}M THC'),
     ('Never issued', C.CAP - limit, C.M, f'Room under the cap that halvings never reach: about {(C.CAP-limit)/1e6:.2f}M THC'),
 ], C.CAP, title='Where all 300M THC come from')
@@ -40,7 +40,7 @@ history = C.timeline([
     ('Mar 2014', 'Fair launch', 'Launched on BitcoinTalk with zero premine, mined by its community', C.G),
     ('Before 2019', 'Proof of stake', 'Moved to a PIVX based proof of stake chain, same supply', C.B),
     ('May 2019', 'Komodo asset chain', 'Moved to its own Komodo asset chain, 100% proof of stake, old keys imported', C.B),
-    ('Jan 2026', 'Final Komodo block', 'The Komodo chain stopped at block 3,296,715; that block is the snapshot', C.M),
+    ('Dec 2025', 'Snapshot block', 'Block 3,031,022 of the chain Komodo notarized; Komodo notarized THC until January 7, 2026', C.M),
     ('2026', 'Post quantum layer 1', 'Upgrade to its own layer 1 with post quantum vaults from block 0', C.Y),
 ])
 
@@ -163,7 +163,7 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
   <p class="lead">HempCoin since 2013, fair launched in 2014, and now upgraded to its own post quantum layer 1. Every holder carried over. No premine, no admin key, and a supply cap no one can raise.</p>
   <div class="stats">
    <div class="stat"><b>2014</b><span>Fair launch, zero premine</span></div>
-   <div class="stat"><b>1,027,968</b><span>Addresses carried over</span></div>
+   <div class="stat"><b>690,127</b><span>Addresses carried over</span></div>
    <div class="stat"><b>300M</b><span>Hard cap, fixed in consensus</span></div>
    <div class="stat"><b>Block 0</b><span>Post quantum vaults live</span></div>
   </div>
@@ -185,7 +185,7 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <p class="big">HempCoin (THC) has lived through three blockchains, two market cycles and thirteen years. In 2026 it upgrades to its own layer 1, built on the most reviewed code in crypto, and becomes one of the few chains where coins can be protected by NIST standard post quantum signatures from the first block.</p>
 <div class="grid2">
  {card('Its own chain', 'THC runs its own proof of stake layer 1 with smart contracts, based on Bitcoin Core 30 and Qtum 30.3. It is not a token on someone else\'s network.')}
- {card('Every Komodo holder carried over', 'Balances from the final block of the Komodo era chain are paid to all 1,027,968 addresses in 229 opening blocks that every node enforces. Old Komodo era keys open the same coins.')}
+ {card('Every Komodo holder carried over', 'Balances at block 3,031,022 of the Komodo era chain, a block Komodo itself notarized, are paid to all 690,127 addresses in 229 opening blocks that every node enforces. Old Komodo era keys open the same coins.')}
  {card('Post quantum from block 0', 'Vault addresses use NIST FIPS 204 and FIPS 205 signatures. Vault coins stake, sign blocks, and can be shared, inherited or swapped across chains.')}
  {card('Rules nobody can bend', 'No admin key, no premine, no treasury, no presale. The 300M cap and the quantum migration dates are consensus rules with no switch behind them.')}
 </div>
@@ -199,13 +199,13 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <div class="grid3">
  {card('Fair launch', 'No ICO, no premine and no outside funding at launch. The kind of start exchanges and regulators read as a commodity style coin, like Bitcoin and Dogecoin.')}
  {card('Survived the cycles', 'THC outlasted the 2014, 2018 and 2022 downturns that ended most coins of its generation, with its community and its ticker intact.')}
- {card('A real holder base', 'Over one million addresses held THC at the final Komodo block. History like that cannot be manufactured.')}
+ {card('A real holder base', '690,127 addresses held THC at the snapshot block. History like that cannot be manufactured.')}
 </div>
 </section>
 
 <section id="why"><div class="num">03</div><h2>Why upgrade <em>now</em></h2>
 <p>Almost every blockchain today protects coins with elliptic curve signatures. A large enough quantum computer could forge them and take the coins of any address whose public key has been seen. Nobody knows when such a machine will exist, but the industry now treats the risk as real: Bitcoin merged its first quantum resistant address proposal, BIP 360, into its proposal repository in February 2026, and one of its authors estimates a full migration would take about seven years. Ethereum has set 2029 as its target for full post quantum protection.<sup><a href="#refs">1,2,3</a></sup></p>
-<p>Large chains move slowly because they must reach agreement among millions of users. THC can move now. Its upgrade was also necessary for a plainer reason: the Komodo era chain produced its last block on January 2, 2026. The upgrade turns that ending into a fresh start on stronger ground.</p>
+<p>Large chains move slowly because they must reach agreement among millions of users. THC can move now. Its upgrade was also necessary for a plainer reason: Komodo's notaries recorded the THC chain for the last time on January 7, 2026. The upgrade turns that ending into a fresh start on stronger ground.</p>
 <div class="callout"><b>Two kinds of math, on purpose.</b> In December 2026 new research described a theoretical quantum attack on the structured lattices behind FIPS 204. Its authors and outside cryptographers state that it is not practical against the standard parameters.<sup><a href="#refs">4</a></sup> THC still offers a second vault type, thc1r, whose security rests on SHA256 alone. Holders choose; the chain supports both.</div>
 </section>
 
@@ -253,7 +253,7 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <div class="cap">“No vote, key or person can ever raise the 300M cap.”</div>
 <div class="never"><div><b>0</b><span>Premine at the 2014 launch</span></div><div><b>0</b><span>Presale or ICO</span></div><div><b>0</b><span>Venture funding</span></div><div><b>0</b><span>Treasury or team pool</span></div><div><b>0</b><span>Admin keys</span></div></div>
 {figure(launch_seg, 'Where every possible THC comes from. About 91.4% exists at launch, held by the community; the rest arrives as block rewards over decades.',
-        [(r'Komodo balances', '202.03M'), ('Pool split to holders', '72.11M'), ('Rewards over decades', f'{(limit-C.LAUNCH_SUPPLY)/1e6:.2f}M'), ('Never issued', f'{(C.CAP-limit)/1e6:.2f}M'), ('Cap', '300.00M')], ['Part', 'THC'])}
+        [(r'Komodo balances', '201.79M'), ('Pool split to holders', '71.55M'), ('Rewards over decades', f'{(limit-C.LAUNCH_SUPPLY)/1e6:.2f}M'), ('Never issued', f'{(C.CAP-limit)/1e6:.2f}M'), ('Cap', '300.00M')], ['Part', 'THC'])}
 <h3>Rewards with a little luck in them</h3>
 <p>Stakers earn 0.9 THC per block. Some blocks pay more, drawn from the hash of the block 100 blocks earlier plus the height, so no one can choose them. Every reward halves every 8 years.</p>
 <table><thead><tr><th>Block</th><th>How often</th><th>Pays</th></tr></thead><tbody>
@@ -270,11 +270,11 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <p>No claim portal, no swap form, no third party. The new chain starts with every Komodo era balance already in place, and every node checks it.</p>
 {figure(C.genesis_flow(), 'How the opening supply is built and how anyone can prove it.')}
 <table><thead><tr><th>Item</th><th>Value</th></tr></thead><tbody>
-<tr><td>Snapshot block</td><td>Komodo era block 3,296,715, January 2, 2026</td></tr>
-<tr><td>Paid at launch</td><td>274,142,817.77391741 THC to 1,027,968 addresses</td></tr>
-<tr><td>Pool split</td><td>About 72.11M THC from the old Bittrex exchange wallet and other reserve wallets, split across every holder in proportion, about 1.357x each</td></tr>
+<tr><td>Snapshot block</td><td>Komodo era block 3,031,022, notarized by Komodo (KMD transaction c7e2ef4a…051b)</td></tr>
+<tr><td>Paid at launch</td><td>273,345,514.07657541 THC to 690,127 addresses</td></tr>
+<tr><td>Pool split</td><td>About 71.55M THC from the old Bittrex exchange wallet and other reserve wallets, split across every holder in proportion, about 1.355x each</td></tr>
 <tr><td>Rewards contract locks</td><td>All 7 returned to their owners</td></tr>
-<tr><td>Snapshot file SHA256</td><td class="mono">02019b93fd398915de507404999785fbfb442498ff3e232cc83af978f72ff201</td></tr>
+<tr><td>Snapshot file SHA256</td><td class="mono">b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a</td></tr>
 <tr><td>Genesis hash</td><td class="mono">0000d95e460921b54e951618da2c37700c5799f120c725c98a3cfbe7a9711999</td></tr>
 </tbody></table>
 <p>Most of the pool comes from one place. Bittrex listed THC in March 2014 and was its home market for years, one of the most trusted US exchanges of its day. Its THC wallet held a large share of all coins, and after Bittrex wound down those coins sat untouched. Rather than leave them idle, the upgrade returns them, along with the other reserve wallets, to every holder in proportion. That is why each holder starts the new chain with about 1.357x their Komodo era balance, and why no one, the founder included, receives any special allocation.</p>

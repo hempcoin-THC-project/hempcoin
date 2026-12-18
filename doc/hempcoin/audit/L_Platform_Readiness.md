@@ -48,9 +48,9 @@ real numbers in the first 30 days (L.6).
 
 Send at least 14 days before launch, with the launch date announcement:
 
-1. **Migration notice:** THC moved from its Komodo asset chain (last notarized by Komodo on January 7, 2026; snapshot point under review, finding P-8) to its
-   own layer 1. Every address is carried over one to one. Total supply is unchanged at 274,142,817.77391741 THC;
-   balances of ordinary addresses grow about 1.357 times because the old pool wallets are spread across them
+1. **Migration notice:** THC moved from its Komodo asset chain (last notarized by Komodo on January 7, 2026; the snapshot is block 3,031,022, a block Komodo notarized) to its
+   own layer 1. Every address is carried over one to one. Total supply at launch is 273,345,514.07657541 THC;
+   balances of ordinary addresses grow about 1.355 times because the old pool wallets are spread across them
    (Appendix A).
 2. **Launch date and time,** and the block at which rewards start (730).
 3. **New links:** explorer.hempcoin.org, explorer.hempcoin.org/api/supply/total and
@@ -85,7 +85,7 @@ Most of the chain was audited before launch. These checks need the live mainnet 
 | When | What gets checked | Published as |
 |---|---|---|
 | Before launch | Final build: full test suite rerun, full fuzzing run, cross platform sync, checksums, launch rehearsal | Update to sections 8, 9 and 12 |
-| Launch day | Genesis: blocks 1 to 229 match the committed txids; supply at block 729 equals the snapshot. Bootstrap fairness: every claim in blocks 230 to 729 against the memory pool (launch procedure) | Launch report |
+| Launch day | Genesis: blocks 1 to 229 match the committed txids; supply at block 729 equals the snapshot (273,345,514.07657541 THC). Bootstrap fairness: every claim in blocks 230 to 729 against the memory pool (launch procedure) | Launch report |
 | First 7 days | Block times, rescue blocks, chain tips and reorg depth, staking participation, how many addresses make blocks, supply against the schedule | Weekly update |
 | First 30 days | Everything above, plus: share of coins and addresses claimed, harvest block counts against their odds, cost of attack with the real staking share (L.2), node count and versions, a real exchange style deposit and withdrawal test, coinstatsindex on mainnet | First 30 days of mainnet report |
 | Every new build | Full test suite and fuzzing on the release, release checksums, inherited security advisories | Sections 9 and F |
@@ -103,7 +103,7 @@ Most of the chain was audited before launch. These checks need the live mainnet 
 | Release branch protection | G-1 |
 | Newer expat and FreeType in the Linux wallet | G-4 |
 | Security headers on the explorer and play servers | W-1 |
-| Website wording, cannabis pitch, terms and privacy | J-2, J-3, J-5 |
+| Website wording, payment pitch, terms and privacy | J-2, J-3, J-5 |
 | Bridge fee burn and operator review | J-4 |
 | Circulating supply after the freeze | K-1 |
 | Outside review, tracker kit, address prefix registration, hardware wallets, a second explorer | P-1 to P-5 |

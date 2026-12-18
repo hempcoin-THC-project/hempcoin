@@ -1,4 +1,4 @@
-## Appendix M. Proof of the old chain at the snapshot
+# Appendix M. Proof of the old chain at the snapshot
 
 Part of the HempCoin (THC) chain audit. First published December 18, 2026, and rewritten the same evening, when the
 snapshot was moved to a block Komodo itself notarized. This appendix sets out what anyone can check without trusting

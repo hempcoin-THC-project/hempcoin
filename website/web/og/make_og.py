@@ -4,7 +4,7 @@ coin = base64.b64encode(open('/home/claude/thc/brand/coin1000.png','rb').read())
 CARDS = {
  'home':       ('Since 2013', 'HempCoin is now its own<br>post quantum layer 1', 'NIST vaults from block 0 · Komodo holders carry over · 300M cap'),
  'whitepaper': ('Whitepaper v3.0', 'The HempCoin THC<br>Whitepaper', 'Post quantum design, carried over genesis, tokenomics, roadmap'),
- 'numbers':    ('THC by the Numbers', '1,027,968 addresses<br>carried over', '8,897 wallets untouched since 2019 · check your launch balance'),
+ 'numbers':    ('THC by the Numbers', '690,127 addresses<br>carried over', '8,896 wallets untouched since 2019 · check your launch balance'),
  'wallets':    ('The THC Wallet', 'Post quantum vaults<br>by default', 'Staking · encrypted messages · guarded savings · scam shield'),
  'developers': ('Exchanges and Developers', 'List THC,<br>step by step', 'Watch only vault deposits · offline signing · RPC · AI agents'),
  'buy':        ('How to buy THC', 'Buy THC with the app<br>you already use', 'Coinbase app · Coinbase Wallet · MetaMask · Phantom · Uniswap'),

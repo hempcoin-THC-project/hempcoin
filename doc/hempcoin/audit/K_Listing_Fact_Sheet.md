@@ -24,8 +24,8 @@ for. Mainnet figures are the rules in the code; mainnet has not launched yet.
 | Item | Answer |
 |---|---|
 | Maximum supply | 300,000,000 THC, enforced by every node. No vote, key or person can ever raise the 300M cap. |
-| Supply at launch | 274,142,817.77391741 THC (the snapshot), in blocks 1 to 229 |
-| Expected final supply | About 299.3M THC with the per period jackpot caps counted (299.57M if the caps are ignored, the figure in section 1). Rewards halve every 8 years, so issuance approaches about 25.2M on top of the snapshot. In 2,000 simulated futures of the jackpot draws none reached the cap; the highest reached 25.72M of the 25.86M room |
+| Supply at launch | 273,345,514.07657541 THC (the snapshot), in blocks 1 to 229 |
+| Expected final supply | About 298.5M THC with the per period jackpot caps counted (298.77M if the caps are ignored, the figure in section 1). Rewards halve every 8 years, so issuance approaches about 25.2M on top of the snapshot. In 2,000 simulated futures of the jackpot draws none reached the cap; the highest reached 25.72M of the room, which is now 26.65M with the new snapshot |
 | New coins | Block rewards to stakers only, from block 730 |
 | Team, investor, foundation or treasury allocation | None |
 | Vesting or unlock schedule | None. No locked allocations exist |
@@ -61,15 +61,15 @@ supply. The endpoint should subtract them then, and the method should be publish
 
 | Balance range | Addresses | THC |
 |---|---|---|
-| Over 1M | 41 | 120.9M |
-| 100K to 1M | 365 | 103.9M |
-| 10K to 100K | 914 | 43.2M |
-| 1K to 10K | 1,034 | 3.56M |
-| 100 to 1K | 946 | 0.337M |
-| 1 to 100 | 1,023,156 | 2.24M |
-| Under 1 | 1,512 | 422 THC |
+| Over 1M | 41 | 120.6M |
+| 100K to 1M | 367 | 104.0M |
+| 10K to 100K | 912 | 43.0M |
+| 1K to 10K | 1,036 | 3.57M |
+| 100 to 1K | 949 | 0.337M |
+| 1 to 100 | 685,296 | 1.82M |
+| Under 1 | 1,526 | 420 THC |
 
-The largest 10 addresses hold 25.37% and the largest 100 hold 58.02%. 8,897 addresses holding 64.1M THC (23.38%) have
+The largest 10 addresses hold 25.40% and the largest 100 hold 58.06%. 8,896 addresses holding 64.0M THC (23.41%) have
 not moved since 2019. One address is not one person: many small addresses can belong to one owner, and one exchange
 address can hold coins for many people. Details: Appendix A.
 
