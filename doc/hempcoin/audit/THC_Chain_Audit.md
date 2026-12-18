@@ -216,6 +216,24 @@ Several rule changes switch on at testnet block 20,000. Every project node was u
 
 Each server checked the download against the published checksum before installing it, kept its old program for a rollback, and installed operating system security updates with the same restart. Afterwards every node reported build 18 and all followed one chain, within a block or two of each other. The network kept making blocks throughout.
 
+## 12. Testing record, December 16 to 18, 2026
+
+Every run below used the published build or the work branch, on GitHub's servers or a clean test machine.
+
+| Date | What was tested | Result |
+|---|---|---|
+| Dec 16 | Build 19 wallet changes on GitHub (one to one claims, staking pieces, rest times, win estimate) | test_claim_pieces 16 of 16, test_one_to_one_claim 12 of 12, test_stake_split 7 of 7, test_wallet_buttons 35 of 35; the wallet starts and answers |
+| Dec 16 | Claim planner in the wallet checked against an independent reference | Same plan: 143 transactions, largest 89,942 virtual bytes, all under the 90,000 limit |
+| Dec 17 | Orphan inv stall (CVE-2026-117348), on build 19 and on the work branch fix | Build 19 fails as expected (worst wait 1.47 s); the fix passes (worst wait 0.00 s) |
+| Dec 17 | Full test list on the work branch with both security fixes (claims, staking, wallet buttons, messaging, bad blocks, long range attack) | All passed; the wallet starts and answers |
+| Dec 17 | Vault custody spec rebuilt from the written rules alone, with an independent verifier | 11 of 11; 38 address test vectors with the node's own verdicts (appendix D) |
+| Dec 17 | Unconfirmed deposits and replace by fee | 4 of 4 (appendix I) |
+| Dec 17 | Live testnet measured by an outside node | Supply exact; 31.9 s average block; lucky blocks exactly at their odds (appendix E) |
+| Dec 17 | Ports, TLS and certificates of every project server, from outside | Only expected ports open; RPC closed; TLS 1.2 and 1.3 only (appendix H) |
+| Dec 17 | Rules that switch on at testnet block 20,000, on the build 19 node | Jackpot draw 5 of 5, supply across the switch 8 of 8, rescue rule and caps 13 of 13, vault sender 4 of 4 |
+| Dec 17 | Issuance schedule, 2,000 simulated futures of the jackpot draws | The 300M cap was never reached; expected final supply about 299.3M (appendix K) |
+| Dec 18 | Live check before the block 20,000 switch | Tip 19,405, one chain, all four project nodes on build 18, 31.9 s average, supply matches the rules, every switch height set to 20,000 |
+
 
 ## Appendix A. Supply and distribution at launch
 
