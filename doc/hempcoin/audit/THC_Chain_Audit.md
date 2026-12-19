@@ -1322,6 +1322,12 @@ snapshot was moved to a block Komodo itself notarized. This appendix sets out wh
 the project: records written by Komodo's notaries into the KMD chain, which no one can change, and published copies of
 the old chain's data.
 
+> **Why this snapshot.** The launch balances come from the THC chain that Komodo's notaries recorded. Komodo's notaries regularly wrote the fingerprint of a recent THC block into the KMD chain, a public record that nobody, this project included, can change. That record is what lets anyone check the snapshot.
+>
+> In March 2025 the THC network split in two. Most of the mining moved to a branch that Komodo never recorded. The recorded chain kept going but slowed sharply: about 1,440 blocks a day before the split, about 200 a day after it, and under 100 a day in its last two months, until Komodo's final record on January 7, 2026. The project's old node had followed the unrecorded branch without anyone noticing, so its snapshot was replaced.
+>
+> The copy used is the public dexstats THC bootstrap, published by the team that ran THC's explorer and Komodo Wallet servers next to Komodo's notaries. Anyone can download the same file and rebuild every balance with the Verify Genesis kit. The snapshot block, 3,031,022, is the last block in that copy that Komodo recorded. The project's own old node and the bootstrap agree to the satoshi at the last block they share, and no balance was set by hand.
+
 ## M.1 What is claimed
 
 The 229 opening blocks of the new chain pay out exactly the coins that existed on the old Komodo era THC chain at
