@@ -57,6 +57,8 @@ the chain Komodo notarized. Nobody chose the side branch on purpose; the node fo
 | The chain rules | After that block both copies grow by exactly 0.9 THC per block plus the founders contract payment every 150th block, to the satoshi |
 | Komodo, fetched live | 11 of 11 notarizations name exactly the bootstrap's blocks |
 | Founders reward | 6,145 payments (blocks 2,109,300 to 3,030,900), all 6,145 unspent at the snapshot, 2,482,724.99 THC, all in the returned pool |
+| Transfers made only on the side branch (would a holder lose a payment?) | Of 332,877 ordinary transactions on the side branch after the split, 10,155 are also on the notarized chain and 313,003 only move coins between the sender's own addresses. The other 9,719 pay someone else: 19,803 THC in all, the largest 141 THC, 9 over 100 THC, none over 500 THC. No holder sent or received a large payment that exists only on the side branch |
+| Addresses that drop out | 360,728 addresses exist only on the side branch, almost all holding a single 0.9 THC block reward from a side branch block (566,180.64 THC in all) |
 | Rebuild with the Verify Genesis kit from the published coin database | Snapshot fingerprint b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a, total 273,345,514.07657541 THC and 229 of 229 payouts: MATCH |
 
 Not covered: a full replay of every block since the chain began; the node code with the new snapshot is tested in build
