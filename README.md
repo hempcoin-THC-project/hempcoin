@@ -33,3 +33,5 @@ Check downloads with `sha256sum -c SHA256SUMS.txt`.
    must print MATCH three times: snapshot fingerprint `b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a`,
    total 273,345,514.07657541 THC, and 229 of 229 opening block payouts.
 4. Open KMD transaction `c7e2ef4a…051b` on any KMD explorer and read its OP_RETURN: it names block 3,031,022 and the hash above.
+
+* genesis_balances.csv.gz: every carried over address with old balance, pool share and launch balance (gzip of genesis_balances.csv, sha256 9b7c54a8d121fa69b159d580de0f208415992a28eaa287f7270c26e1c080f9cf). Used by the explorer.
