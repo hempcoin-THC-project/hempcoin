@@ -1,0 +1,14 @@
+Launch test of HempCoin build 20 (seedling-build-20), December 18, 2026, 7:30 pm Central
+
+Binary: HempCoin-linux64.tar.gz from the release, sha256 804d54fa8eda333a714fee0675c4f74fd087dbecf8f354cf9a596f84126d2040
+(matches the release's SHA256SUMS.txt). hempcoind -version: v30.3.0 (HempCoin build 20).
+
+A private mainnet node (no peers) was started with -thcsnapshot=thc_snapshot.txt
+(sha256 b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a).
+
+1. Chain at start: main, height 0, genesis 0000d95e460921b54e951618da2c37700c5799f120c725c98a3cfbe7a9711999.
+2. Blocks 1 to 229 mined: coin total 273,345,514.07657541 THC in 690,127 outputs.
+3. verify_genesis.py --rpc: genesis hash MATCH, snapshot blocks 229 of 229 MATCH. "Genesis verified."
+4. Spot check: TPuPTuPJCpvhQHhAwNd9oGcbrUyVUTJJt9 holds 406,877.04754215 THC, the same as the hempcoin.org checker.
+5. Blocks 230 to 729 (proof of work, no reward): total unchanged at 273,345,514.07657541.
+6. A proof of work block at 730 is refused (reject-pow): from 730 only staked blocks are accepted, as designed.
