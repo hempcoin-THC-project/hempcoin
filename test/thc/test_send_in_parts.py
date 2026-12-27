@@ -41,9 +41,10 @@ def start():
     raise RuntimeError('node did not start')
 
 
-def plan_and_send(W, dest, amount, subtract=False, per_part=80):
+def plan_and_send(W, dest, amount, subtract=False, per_part=80, picked=None):
     """Same plan as SendCoinsDialog::sendInParts."""
-    coins = [c for c in W('listunspent', 1) if c['scriptPubKey'].startswith('5220') and c.get('spendable', True)]
+    coins = [c for c in W('listunspent', 1) if c['scriptPubKey'].startswith('5220') and c.get('spendable', True)
+             and (picked is None or (c['txid'], c['vout']) in picked)]
     coins.sort(key=lambda c: -sats(c['amount']))
     left, at, parts = sats(amount), 0, []
     while left > 0 and at < len(coins):
@@ -122,6 +123,17 @@ def main():
         got2 = sats(M('getreceivedbyaddress', dest, 1)) - before
         fees2 = sum(f for _, f, _ in parts2)
         check('subtract fee: recipient gets amount minus the fees', got2 == 100 * 10**8 - fees2, f'{got2 / 1e8} THC, fees {fees2 / 1e8}')
+
+        # Coin Control: only the picked coins are spent
+        M('sendmany', '', {v: 2 for v in vaults}); M('sendmany', '', {v: 2 for v in vaults})
+        M('sendmany', '', {v: 2 for v in vaults}); M('sendmany', '', {v: 2 for v in vaults})
+        rpc('generatetoaddress', 1, M('getnewaddress'))
+        avail = [c for c in W('listunspent', 1) if c['scriptPubKey'].startswith('5220')]
+        chosen_addrs = set(vaults[:15])
+        picked = {(c['txid'], c['vout']) for c in avail if c['address'] in chosen_addrs}
+        parts3, txids3 = plan_and_send(W, dest, 150, picked=picked)
+        used = {(i['txid'], i['vout']) for x in txids3 for i in rpc('getrawtransaction', x, True)['vin']}
+        check('coin control: split send spends only the picked coins', used and used <= picked, f'{len(used)} used of {len(picked)} picked, {len(parts3)} parts')
     finally:
         try: rpc('stop')
         except Exception: pass

@@ -847,6 +847,11 @@ void SendCoinsDialog::sendInParts(const SendCoinsRecipient& rcp)
     struct Part { UniValue ins{UniValue::VARR}; CAmount pay{0}; CAmount fee{0}; std::string hex; };
     std::vector<Coin> coins;
     std::vector<Part> parts;
+    // Coins picked in Coin Control are the only ones used; with none picked the wallet chooses.
+    std::set<std::pair<std::string, int>> picked;
+    if (m_coin_control && m_coin_control->HasSelected()) {
+        for (const COutPoint& o : m_coin_control->ListSelected()) picked.emplace(o.hash.GetHex(), (int)o.n);
+    }
     try {
         UniValue lp(UniValue::VARR);
         lp.push_back(1);
@@ -856,14 +861,17 @@ void SendCoinsDialog::sendInParts(const SendCoinsRecipient& rcp)
             if (c["spendable"].isBool() && !c["spendable"].get_bool()) continue;
             // thc1z vault coins only: carried over coins may only pay vaults, other vault kinds have their own screens.
             if (c["scriptPubKey"].get_str().rfind("5220", 0) != 0) continue;
+            if (!picked.empty() && !picked.count({c["txid"].get_str(), c["vout"].getInt<int>()})) continue;
             coins.push_back(Coin{c["txid"].get_str(), c["vout"].getInt<int>(), AmountFromValue(c["amount"])});
         }
         std::sort(coins.begin(), coins.end(), [](const Coin& a, const Coin& b) { return a.amount > b.amount; });
         CAmount total = 0;
         for (const Coin& c : coins) total += c.amount;
         if (total < rcp.amount) {
-            Q_EMIT message(tr("Send Coins"), tr("The amount exceeds your spendable vault balance (%1). Coins that just won a block rest before they can be sent.")
-                .arg(BitcoinUnits::formatWithUnit(unit, total)), CClientUIInterface::MSG_WARNING);
+            Q_EMIT message(tr("Send Coins"), picked.empty()
+                ? tr("The amount exceeds your spendable vault balance (%1). Coins that just won a block rest before they can be sent.").arg(BitcoinUnits::formatWithUnit(unit, total))
+                : tr("The coins picked in Coin Control hold %1, less than this amount. Pick more coins or lower the amount.").arg(BitcoinUnits::formatWithUnit(unit, total)),
+                CClientUIInterface::MSG_WARNING);
             return;
         }
         // Plan: largest coins first, at most 80 coins a part, until the amount is covered. Each part is funded by the
@@ -937,9 +945,10 @@ void SendCoinsDialog::sendInParts(const SendCoinsRecipient& rcp)
         }
     } catch (...) {}
     QString q = tr("This payment needs more coins than fit in one transaction, so it will go to the same address as %1 transactions.\n\n"
-                   "To: %2\nAmount received: %3\nTotal network fee: %4\n\nEach part uses its own coins; change returns to your vault. Send now?")
+                   "To: %2\nAmount received: %3\nTotal network fee: %4\n\nEach part uses its own coins%5; change returns to your vault. Send now?")
                     .arg(parts.size()).arg(rcp.address)
-                    .arg(BitcoinUnits::formatWithUnit(unit, pay), BitcoinUnits::formatWithUnit(unit, fees));
+                    .arg(BitcoinUnits::formatWithUnit(unit, pay), BitcoinUnits::formatWithUnit(unit, fees))
+                    .arg(picked.empty() ? QString() : tr(", only from the coins you picked in Coin Control"));
     if (!warn.isEmpty()) q = tr("Warning:\n%1\n").arg(warn) + q;
     if (QMessageBox::question(this, tr("Send in parts"), q, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
     WalletModel::UnlockContext ctx(model->requestUnlock());
