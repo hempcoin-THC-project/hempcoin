@@ -83,6 +83,8 @@ private:
     void processSendCoinsReturn(const WalletModel::SendCoinsReturn &sendCoinsReturn, const QString &msgArg = QString());
     // Format confirmation message
     bool PrepareSendText(QString& question_string, QString& informative_text, QString& detailed_text);
+    // THC: send one payment as several transactions when it needs more coins than one transaction holds.
+    void sendInParts(const SendCoinsRecipient& rcp);
     /* Sign PSBT using external signer.
      *
      * @param[in,out] psbtx the PSBT to sign

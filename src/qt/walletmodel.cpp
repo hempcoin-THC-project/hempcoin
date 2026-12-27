@@ -327,6 +327,11 @@ WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransact
             {
                 return SendCoinsReturn(AmountWithFeeExceedsBalance);
             }
+            // THC: a payment that needs more coins than fit in one transaction is offered as several transactions.
+            const std::string why = util::ErrorString(res).original;
+            if (why.find("(Transaction too large)") != std::string::npos || why.find("exceeds the maximum weight") != std::string::npos) {
+                return TransactionTooLarge;
+            }
             Q_EMIT message(tr("Send Coins"), QString::fromStdString(util::ErrorString(res).translated),
                 CClientUIInterface::MSG_ERROR);
             return TransactionCreationFailed;

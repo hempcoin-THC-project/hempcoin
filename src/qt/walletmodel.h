@@ -73,7 +73,8 @@ public:
         AmountWithFeeExceedsBalance,
         DuplicateAddress,
         TransactionCreationFailed, // Error returned when wallet is still locked
-        AbsurdFee
+        AbsurdFee,
+        TransactionTooLarge // THC: needs more coins than one transaction holds; the send screen offers to send in parts
     };
 
     enum EncryptionStatus

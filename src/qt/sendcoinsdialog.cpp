@@ -45,6 +45,10 @@
 #include <QTextDocument>
 #include <QTimer>
 #include <qt/thcnotify.h>
+#include <QCoreApplication>
+#include <QProgressDialog>
+#include <rpc/util.h>
+#include <algorithm>
 using common::PSBTError;
 using wallet::CCoinControl;
 using wallet::DEFAULT_PAY_TX_FEE;
@@ -307,6 +311,14 @@ bool SendCoinsDialog::PrepareSendText(QString& question_string, QString& informa
 
     if(prepareStatus.status != WalletModel::OK) {
         fNewRecipientAllowed = true;
+        if (prepareStatus.status == WalletModel::TransactionTooLarge) {
+            if (recipients.size() == 1) {
+                sendInParts(recipients.front());
+            } else {
+                Q_EMIT message(tr("Send Coins"), tr("This payment needs more coins than fit in one transaction. Send to one address at a time and the wallet will split it into parts for you."),
+                    CClientUIInterface::MSG_WARNING);
+            }
+        }
         return false;
     }
 
@@ -813,6 +825,159 @@ void SendCoinsDialog::refreshBalance()
     updateSmartFeeLabel();
 }
 
+void SendCoinsDialog::sendInParts(const SendCoinsRecipient& rcp)
+{
+    // THC: about 100 vault coins fit in one standard transaction (each carries a 3.7 KB post quantum signature and key).
+    // A payment that needs more is sent to the same address as several transactions, each using its own vault coins,
+    // with change back to a vault of this wallet. Nothing is sent until the person confirms the plan and total fee.
+    if (!model) return;
+    QByteArray enc = QUrl::toPercentEncoding(model->getWalletName());
+    const std::string uri = "/wallet/" + std::string(enc.constData(), enc.length());
+    auto call = [&](const std::string& m, const UniValue& p) { return model->node().executeRpc(m, p, uri); };
+    auto errText = [](const std::exception_ptr& e) -> QString {
+        try { std::rethrow_exception(e); }
+        catch (const UniValue& o) { const UniValue& m = o.find_value("message"); return m.isStr() ? QString::fromStdString(m.get_str()) : QString::fromStdString(o.write()); }
+        catch (const std::exception& ex) { return QString::fromStdString(ex.what()); }
+        catch (...) { return tr("Unknown error"); }
+    };
+    const auto unit = model->getOptionsModel()->getDisplayUnit();
+    const std::string dest = rcp.address.toStdString();
+    const bool subtract = rcp.fSubtractFeeFromAmount;
+    struct Coin { std::string txid; int vout; CAmount amount; };
+    struct Part { UniValue ins{UniValue::VARR}; CAmount pay{0}; CAmount fee{0}; std::string hex; };
+    std::vector<Coin> coins;
+    std::vector<Part> parts;
+    try {
+        UniValue lp(UniValue::VARR);
+        lp.push_back(1);
+        const UniValue u = call("listunspent", lp);
+        for (size_t i = 0; i < u.size(); ++i) {
+            const UniValue& c = u[i];
+            if (c["spendable"].isBool() && !c["spendable"].get_bool()) continue;
+            // thc1z vault coins only: carried over coins may only pay vaults, other vault kinds have their own screens.
+            if (c["scriptPubKey"].get_str().rfind("5220", 0) != 0) continue;
+            coins.push_back(Coin{c["txid"].get_str(), c["vout"].getInt<int>(), AmountFromValue(c["amount"])});
+        }
+        std::sort(coins.begin(), coins.end(), [](const Coin& a, const Coin& b) { return a.amount > b.amount; });
+        CAmount total = 0;
+        for (const Coin& c : coins) total += c.amount;
+        if (total < rcp.amount) {
+            Q_EMIT message(tr("Send Coins"), tr("The amount exceeds your spendable vault balance (%1). Coins that just won a block rest before they can be sent.")
+                .arg(BitcoinUnits::formatWithUnit(unit, total)), CClientUIInterface::MSG_WARNING);
+            return;
+        }
+        // Plan: largest coins first, at most 80 coins a part, until the amount is covered. Each part is funded by the
+        // wallet with only its own coins, so the fee is sized exactly for vault inputs.
+        const size_t per_part = 80;
+        CAmount left = rcp.amount;
+        size_t at = 0;
+        while (left > 0 && at < coins.size()) {
+            Part pt;
+            CAmount sum = 0;
+            for (size_t n = 0; n < per_part && at < coins.size() && sum < left + COIN; ++n, ++at) {
+                UniValue in(UniValue::VOBJ);
+                in.pushKV("txid", coins[at].txid);
+                in.pushKV("vout", coins[at].vout);
+                pt.ins.push_back(in);
+                sum += coins[at].amount;
+            }
+            // First pass with the fee taken from the output tells us the fee for these coins.
+            CAmount want = std::min(left, sum);
+            UniValue outs(UniValue::VOBJ);
+            outs.pushKV(dest, ValueFromAmount(want));
+            UniValue cp(UniValue::VARR); cp.push_back(pt.ins); cp.push_back(outs);
+            UniValue opt(UniValue::VOBJ);
+            opt.pushKV("add_inputs", false);
+            UniValue sub(UniValue::VARR); sub.push_back(0);
+            opt.pushKV("subtractFeeFromOutputs", sub);
+            UniValue fp(UniValue::VARR); fp.push_back(call("createrawtransaction", cp)); fp.push_back(opt);
+            UniValue funded = call("fundrawtransaction", fp);
+            const CAmount fee = AmountFromValue(funded["fee"]);
+            if (!subtract) {
+                // Second pass: exact amount, fee paid on top from the same coins.
+                // Leave a small margin when a part uses all its coins: the exact fee can differ by a few bytes, and
+                // anything left over returns as change.
+                want = std::min(left, sum - fee - fee / 4 - 10000);
+                if (want <= 0) break;
+                UniValue outs2(UniValue::VOBJ);
+                outs2.pushKV(dest, ValueFromAmount(want));
+                UniValue cp2(UniValue::VARR); cp2.push_back(pt.ins); cp2.push_back(outs2);
+                UniValue opt2(UniValue::VOBJ);
+                opt2.pushKV("add_inputs", false);
+                UniValue fp2(UniValue::VARR); fp2.push_back(call("createrawtransaction", cp2)); fp2.push_back(opt2);
+                funded = call("fundrawtransaction", fp2);
+            }
+            pt.fee = AmountFromValue(funded["fee"]);
+            pt.pay = subtract ? want - pt.fee : want;
+            pt.hex = funded["hex"].get_str();
+            left -= want;
+            parts.push_back(std::move(pt));
+        }
+        if (left > 0) {
+            Q_EMIT message(tr("Send Coins"), tr("Your vault coins cannot cover this amount plus its network fees. Try a smaller amount or tick \"Subtract fee from amount\"."),
+                CClientUIInterface::MSG_WARNING);
+            return;
+        }
+    } catch (...) {
+        Q_EMIT message(tr("Send Coins"), tr("Could not plan the payment: %1").arg(errText(std::current_exception())), CClientUIInterface::MSG_ERROR);
+        return;
+    }
+    CAmount pay = 0, fees = 0;
+    for (const Part& pt : parts) { pay += pt.pay; fees += pt.fee; }
+    // Scam shield for this recipient, as on the normal send path.
+    QString warn;
+    try {
+        UniValue p(UniValue::VARR);
+        p.push_back(dest);
+        p.push_back(ValueFromAmount(rcp.amount));
+        const UniValue r = call("checksend", p);
+        for (const UniValue& w : r["warnings"].getValues()) {
+            if (w["code"].get_str() == "own") continue;
+            warn += QString::fromStdString(w["message"].isStr() ? w["message"].get_str() : w["code"].get_str()) + "\n";
+        }
+    } catch (...) {}
+    QString q = tr("This payment needs more coins than fit in one transaction, so it will go to the same address as %1 transactions.\n\n"
+                   "To: %2\nAmount received: %3\nTotal network fee: %4\n\nEach part uses its own coins; change returns to your vault. Send now?")
+                    .arg(parts.size()).arg(rcp.address)
+                    .arg(BitcoinUnits::formatWithUnit(unit, pay), BitcoinUnits::formatWithUnit(unit, fees));
+    if (!warn.isEmpty()) q = tr("Warning:\n%1\n").arg(warn) + q;
+    if (QMessageBox::question(this, tr("Send in parts"), q, QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+    WalletModel::UnlockContext ctx(model->requestUnlock());
+    if (!ctx.isValid()) return;
+    QProgressDialog prog(tr("Sending in parts"), QString(), 0, (int)parts.size(), this);
+    prog.setWindowModality(Qt::WindowModal);
+    prog.setMinimumDuration(0);
+    int sent = 0;
+    CAmount sent_amt = 0;
+    QString err;
+    for (const Part& pt : parts) {
+        prog.setValue(sent);
+        prog.setLabelText(tr("Sending part %1 of %2").arg(sent + 1).arg(parts.size()));
+        QCoreApplication::processEvents();
+        try {
+            UniValue sp(UniValue::VARR); sp.push_back(pt.hex);
+            const UniValue st = call("signrawtransactionwithwallet", sp);
+            if (!st["complete"].get_bool()) throw std::runtime_error("a coin could not be signed");
+            UniValue snd(UniValue::VARR); snd.push_back(st["hex"].get_str());
+            call("sendrawtransaction", snd);
+            ++sent;
+            sent_amt += pt.pay;
+        } catch (...) {
+            err = errText(std::current_exception());
+            break;
+        }
+    }
+    prog.setValue((int)parts.size());
+    if (sent == 0) {
+        Q_EMIT message(tr("Send Coins"), tr("The payment did not go through: %1").arg(err), CClientUIInterface::MSG_ERROR);
+        return;
+    }
+    QString done = tr("Sent %1 to %2 in %3 transaction(s).").arg(BitcoinUnits::formatWithUnit(unit, sent_amt), rcp.address).arg(sent);
+    if (!err.isEmpty()) done += tr("\n\n%1 part(s) did not go through yet (%2). Check the amount received and send the rest again.").arg(parts.size() - sent).arg(err);
+    Q_EMIT message(tr("Send Coins"), done, err.isEmpty() ? CClientUIInterface::MSG_INFORMATION : CClientUIInterface::MSG_WARNING);
+    if (err.isEmpty()) clear();
+}
+
 void SendCoinsDialog::processSendCoinsReturn(const WalletModel::SendCoinsReturn &sendCoinsReturn, const QString &msgArg)
 {
     QPair<QString, CClientUIInterface::MessageBoxFlags> msgParams;
@@ -842,6 +1007,8 @@ void SendCoinsDialog::processSendCoinsReturn(const WalletModel::SendCoinsReturn 
         msgParams.first = tr("Transaction creation failed!");
         msgParams.second = CClientUIInterface::MSG_ERROR;
         break;
+    case WalletModel::TransactionTooLarge: // handled by the caller, which offers to send in parts
+        return;
     case WalletModel::AbsurdFee:
         msgParams.first = tr("A fee higher than %1 is considered an absurdly high fee.").arg(BitcoinUnits::formatWithUnit(model->getOptionsModel()->getDisplayUnit(), model->wallet().getDefaultMaxTxFee()));
         break;
