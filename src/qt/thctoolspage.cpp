@@ -1276,6 +1276,18 @@ void ThcToolsPage::restoreFromWords()
         QString(), &ok).simplified().toLower();
     if (!ok || words.isEmpty()) return;
     if (words.split(' ').size() != 24) { QMessageBox::warning(this, tr("Restore"), tr("That is not 24 words.")); return; }
+    // THC: finding coins from 24 words reads the whole chain. A wallet that saves disk space has deleted old blocks.
+    try {
+        const UniValue bi = node->executeRpc("getblockchaininfo", UniValue(UniValue::VARR), "");
+        if (bi["pruned"].isBool() && bi["pruned"].get_bool() && bi["pruneheight"].isNum() && bi["pruneheight"].getInt<int>() > 0) {
+            QMessageBox::information(this, tr("Restore"),
+                tr("This wallet saves disk space, so it no longer has the old blocks needed to find coins from 24 words.\n\n"
+                   "Open Settings, Options, Main, untick \"Prune block storage\", restart, and let the full chain download. "
+                   "Then restore again. Your words were not saved."));
+            return;
+        }
+    } catch (...) {
+    }
     const QString name = "restored-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmm");
     // Runs off the screen thread: loading a new wallet waits on the screen thread, so a call from here would freeze.
     QPointer<ThcToolsPage> guard(this);

@@ -62,7 +62,8 @@ static const int TOOLTIP_WRAP_THRESHOLD = 80;
 static constexpr uint64_t GB_BYTES{1000000000};
 
 // Default prune target displayed in GUI.
-static constexpr int DEFAULT_PRUNE_TARGET_GB{2};
+// THC: "Save disk space" keeps about 4 GB of recent blocks (months of history); staking needs only recent blocks.
+static constexpr int DEFAULT_PRUNE_TARGET_GB{4};
 
 /* Mainnet HempCoin explorer uri */
 #define QTUM_INFO_MAINNET "<a href='https://explorer.hempcoin.org/#/%1/%2'>%2</a>"

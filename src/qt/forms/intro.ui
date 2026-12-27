@@ -235,10 +235,10 @@
      <item>
       <widget class="QCheckBox" name="prune">
        <property name="text">
-        <string>Limit block chain storage to</string>
+        <string>Save disk space: keep only the latest</string>
        </property>
        <property name="toolTip">
-        <string>Reverting this setting requires re-downloading the entire blockchain. It is faster to download the full chain first and prune it later. Disables some advanced features.</string>
+        <string>Recommended for wallets. Staking and sending work the same. Restoring an old wallet or 24 words later needs the full chain, which means turning this off and downloading again. Servers and explorers should keep the full chain.</string>
        </property>
       </widget>
      </item>

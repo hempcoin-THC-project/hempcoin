@@ -186,7 +186,7 @@
             <string>Enabling pruning significantly reduces the disk space required to store transactions. All blocks are still fully validated. Reverting this setting requires re-downloading the entire blockchain.</string>
            </property>
            <property name="text">
-            <string>Prune &amp;block storage to</string>
+            <string>Save disk space: keep only the latest</string>
            </property>
           </widget>
          </item>

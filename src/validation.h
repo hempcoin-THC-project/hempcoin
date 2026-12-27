@@ -101,7 +101,9 @@ static const uint64_t ADD_DELEGATION_MIN_GAS_LIMIT = 2200000;
 static const bool DEFAULT_ADDRINDEX = false;
 static const bool DEFAULT_LOGEVENTS = false;
 /** Block files containing a block-height within MIN_BLOCKS_TO_KEEP of ActiveChain().Tip() will not be pruned. */
-static const unsigned int MIN_BLOCKS_TO_KEEP = 288;
+/** Block files a pruned node always keeps from the tip. THC: 2,100, above the 2,000 block rewrite limit, so a pruned
+ *  wallet can always undo a rewrite the network allows (Bitcoin Core keeps 288). About 16 MB of vault staked blocks. */
+static const unsigned int MIN_BLOCKS_TO_KEEP = 2100;
 static const signed int DEFAULT_CHECKBLOCKS = 6;
 static constexpr int DEFAULT_CHECKLEVEL{3};
 // Require that user allocate at least 550 MiB for block & undo files (blk???.dat and rev???.dat)

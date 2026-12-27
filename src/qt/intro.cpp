@@ -205,7 +205,8 @@ void Intro::setStatus(int status, const QString &message, quint64 bytesAvailable
     } else {
         m_bytes_available = bytesAvailable;
         if (ui->prune->isEnabled() && m_prune_checkbox_is_default) {
-            ui->prune->setChecked(m_bytes_available < (m_blockchain_size_gb + m_chain_state_size_gb + 10) * GB_BYTES);
+            // THC: "Save disk space" is on by default for wallets; untick it to keep the full chain (servers, explorers).
+            ui->prune->setChecked(true);
         }
         UpdateFreeSpaceLabel();
     }
