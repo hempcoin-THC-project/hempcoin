@@ -79,7 +79,7 @@ def main():
         for u in lu: by.setdefault(u['address'], []).append((u['txid'], u['vout'], sats(u['amount'])))
         before = {a: sum(c[2] for c in by[a]) for a in by}
         check('wallet sees 3 old addresses with coins', sorted(by) == sorted(own), f'{len(by)} addresses')
-        vault_for = {a: W('getnewvaultaddress', 'vault') for a in by}
+        vault_for = {a: W('getnewvaultaddress', f'from {a}') for a in by}   # label names the old address (build 21)
         groups = list(by.items())
         outs, left = plan_outputs(groups, vault_for, True)
         ins = [{'txid': c[0], 'vout': c[1]} for _, cs in groups for c in cs]
@@ -106,7 +106,8 @@ def main():
         by2 = {}
         for u in found: by2.setdefault(u['scriptPubKey'], []).append((u['txid'], u['vout'], sats(u['amount'])))
         check('sweep: scan finds both old addresses', len(by2) == 2, f'{len(found)} coins')
-        vault2 = {s: W('getnewvaultaddress', 'vault') for s in by2}
+        old_of = {s: rpc('decodescript', s)['address'] for s in by2}
+        vault2 = {s: W('getnewvaultaddress', f'from {old_of[s]}') for s in by2}
         groups2 = list(by2.items())
         outs2, left2 = plan_outputs(groups2, vault2, True)
         ins2 = [{'txid': c[0], 'vout': c[1]} for _, cs in groups2 for c in cs]
@@ -121,6 +122,9 @@ def main():
         check('sweep: two old addresses become two new vault addresses', len(v2) == 2 and len(set(d2)) == 2 and left2 == 0)
         check('sweep: new vault addresses belong to this wallet',
               all(o['scriptPubKey']['hex'].startswith('5220') and W('getaddressinfo', o['scriptPubKey']['address'])['ismine'] for o in v2))
+        labels_ok = all(vault_for[a] in W('getaddressesbylabel', f'from {a}') for a in vault_for) and \
+            all(vault2[s] in W('getaddressesbylabel', f'from {old_of[s]}') for s in vault2)
+        check('each claimed vault is labeled with the old address it came from', labels_ok)
         all_vault = set(dests + d2)
         check('no vault address is shared between old addresses', len(all_vault) == 5)
 

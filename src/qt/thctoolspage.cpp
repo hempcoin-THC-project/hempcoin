@@ -202,6 +202,19 @@ CAmount ClaimFee(size_t coins, int pieces, bool first_in_tx)
 }
 
 // One claim slice: coins of one old address that go into one transaction.
+// THC: label for a claimed vault, naming the old address it came from, so owners can see the one to one mapping.
+// The claim key is the old address (Protect your coins) or its script in hex (Open My Old Wallet).
+static std::string ClaimLabel(const std::string& key)
+{
+    std::string addr = key;
+    if (IsHex(key)) {
+        const std::vector<unsigned char> raw = ParseHex(key);
+        CTxDestination dest;
+        if (ExtractDestination(CScript(raw.begin(), raw.end()), dest)) addr = EncodeDestination(dest);
+    }
+    return "from " + addr;
+}
+
 struct ClaimSlice {
     std::string key;
     std::vector<size_t> idx;
@@ -1138,7 +1151,7 @@ void ThcToolsPage::protectCoins()
                 std::string& vaddr = vault_for[sl.key];
                 if (vaddr.empty()) {
                     UniValue lab(UniValue::VARR);
-                    lab.push_back("vault");
+                    lab.push_back(ClaimLabel(sl.key));
                     vaddr = rpc("getnewvaultaddress", lab).get_str();
                 }
                 for (size_t i : sl.idx) ins.emplace_back(coins[i].txid, coins[i].vout);
@@ -1615,7 +1628,7 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
                 std::string& vaddr = vault_for[sl.key];
                 if (vaddr.empty()) {
                     UniValue lab(UniValue::VARR);
-                    lab.push_back("vault");
+                    lab.push_back(ClaimLabel(sl.key));
                     vaddr = rpc("getnewvaultaddress", lab).get_str();
                 }
                 for (size_t i : sl.idx) {
