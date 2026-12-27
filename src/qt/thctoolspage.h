@@ -98,6 +98,7 @@ private:
     bool vaultStakingOn{false};
     //! Start or stop staking this wallet's vault coins. Returns an error text, empty on success.
     QString startVaultStaking();
+    void refreshStakingKeys();
     //! Move the given coins to addr with sendall, at most batch coins per transaction. Returns an error text, empty on success.
     QString sendAllInBatches(const UniValue& inputs, int batch, const std::string& addr, const QString& title, QStringList& txids);
     //! The backup box. afterMove marks a vault move so the reminder stays until a backup is saved.

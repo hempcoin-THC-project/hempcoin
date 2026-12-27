@@ -34,6 +34,8 @@
 #include <map>
 #include <thread>
 
+#include <set>
+
 namespace node {
 namespace {
 
@@ -353,10 +355,11 @@ bool StartVaultStaking(ChainstateManager& chainman, const CTxMemPool* mempool, c
     }
     {
         LOCK(g_mutex);
+        // THC: a set keeps adding keys fast for wallets with thousands of vault addresses (was a compare against every key).
+        std::set<CScript> have;
+        for (const auto& h : g_vaults) have.insert(h->script);
         for (auto& v : fresh) {
-            bool dup = false;
-            for (const auto& have : g_vaults) dup |= have->script == v->script;
-            if (!dup) {
+            if (have.insert(v->script).second) {
                 g_status.addresses.push_back(v->address);
                 g_vaults.push_back(std::move(v));
             }

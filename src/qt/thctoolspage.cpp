@@ -1056,6 +1056,17 @@ QString ThcToolsPage::startVaultStaking()
     }
 }
 
+void ThcToolsPage::refreshStakingKeys()
+{
+    // THC: new vault addresses made while staking runs (claims, protect, many receives) join the staker at once,
+    // without turning staking off and on. Startvaultstaking only adds keys it does not have yet.
+    try {
+        if (!rpc("getvaultstakinginfo", UniValue(UniValue::VARR), false)["running"].get_bool()) return;
+        startVaultStaking();
+    } catch (...) {
+    }
+}
+
 void ThcToolsPage::toggleStaking()
 {
     if (!walletModel) return;
@@ -1152,6 +1163,7 @@ void ThcToolsPage::protectCoins()
         if (txids.size() > 1) msg += tr("\n\nThis wallet had many coins, so they moved in %1 transactions.").arg(txids.size());
         if (left > 0) msg += tr("\n\n%1 address(es) hold less than their own network fee and were left where they are.").arg(left);
         if (!err.isEmpty()) msg += tr("\n\nSome coins did not move yet: %1\nPress the button again to move the rest.").arg(err);
+        refreshStakingKeys();
         QMessageBox::information(this, tr("Protect your coins"), msg);
         showBackupPrompt();
     } catch (...) {
@@ -1631,6 +1643,7 @@ void ThcToolsPage::sweepKeys(const QStringList& wifs, QLabel* status)
     if (left > 0) msg += tr("<br>%1 old address(es) hold less than their own network fee and were left where they are.").arg(left);
     if (!err.isEmpty()) msg += tr("<br>Some coins did not move yet (%1). Wait one block and run it again to move the rest.").arg(err);
     status->setText(msg);
+    refreshStakingKeys();
     showBackupPrompt(true);
     refresh();
 }
