@@ -50,6 +50,7 @@ private Q_SLOTS:
     void restoreFromWords();
     void toggleStaking();
     void vaultHelp();
+    void hashVault();
     void importOldKeys();
     void quantumVault();
     void jackpots();

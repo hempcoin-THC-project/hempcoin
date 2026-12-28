@@ -92,8 +92,10 @@ static std::optional<int64_t> MaxInputWeight(const Descriptor& desc, const std::
 }
 
 //! THC: signed weight of a thc1z vault input. Fixed: an ML-DSA-44 signature (2420) and public key (1312).
+//! A thc1r hash vault input: an SLH-DSA-SHA2-128s signature (7856) and public key (32).
 static std::optional<int64_t> ThcVaultInputWeight(const CScript& spk)
 {
+    if (spk.IsPayToHashVault()) return (32 + 4 + 4 + 1) * WITNESS_SCALE_FACTOR + 1 + (3 + 7856) + (1 + 32);
     if (!spk.IsPayToQuantumVault()) return {};
     return (32 + 4 + 4 + 1) * WITNESS_SCALE_FACTOR + 1 + (3 + 2420) + (3 + 1312);
 }
@@ -472,6 +474,10 @@ CoinsResult AvailableCoins(const CWallet& wallet,
         if (const auto* vault = wallet.GetVaultSPKM(); vault && vault->IsGuarded(output.scriptPubKey) && !(coinControl && coinControl->m_allow_guarded))
             continue;
 
+        // Hash vault coins (maximum safety storage) move only when picked: in Coin Control or by the hash vault screen.
+        if (const auto* vault = wallet.GetVaultSPKM(); vault && vault->IsHashVault(output.scriptPubKey) && !(coinControl && coinControl->m_allow_hash_vault))
+            continue;
+
         if (!allow_used_addresses && wallet.IsSpentKey(output.scriptPubKey)) {
             continue;
         }
@@ -583,6 +589,7 @@ std::map<CTxDestination, std::vector<COutput>> ListCoins(const CWallet& wallet)
     std::map<CTxDestination, std::vector<COutput>> result;
 
     CCoinControl coin_control;
+    coin_control.m_allow_hash_vault = true;   // THC: Coin Control lists hash vault coins so they can be picked
     CoinFilterParams coins_params;
     coins_params.skip_locked = false;
     for (const COutput& coin : AvailableCoins(wallet, &coin_control, /*feerate=*/std::nullopt, coins_params).All()) {

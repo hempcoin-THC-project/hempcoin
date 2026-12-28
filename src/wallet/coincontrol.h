@@ -94,6 +94,8 @@ public:
     mutable std::optional<bool> m_allow_carried_over;
     //! THC: let coin selection use guarded vault coins (only the guarded vault code sets this).
     bool m_allow_guarded{false};
+    //! THC: include hash vault (thc1r) coins. Coin lists set it; automatic coin selection leaves them out.
+    bool m_allow_hash_vault{false};
     //! If true, the selection process can add extra unselected inputs from the wallet
     //! while requires all selected inputs be used
     bool m_allow_other_inputs = true;

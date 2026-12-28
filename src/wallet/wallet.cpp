@@ -632,6 +632,8 @@ bool CWallet::Unlock(const SecureString& strWalletPassphrase)
             if (Unlock(plain_master_key)) {
                 // Now that we've unlocked, upgrade the descriptor cache
                 UpgradeDescriptorCache();
+                // THC: an encrypted wallet derives its vault pool (and, from build 22, its hash vault list) once the seed is readable.
+                if (auto* vault = GetVaultSPKM()) vault->TopUp();
                 return true;
             }
         }

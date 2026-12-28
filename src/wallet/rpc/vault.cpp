@@ -74,6 +74,34 @@ RPCHelpMan getnewvaultaddress()
     };
 }
 
+RPCHelpMan getnewhashvaultaddress()
+{
+    return RPCHelpMan{"getnewhashvaultaddress",
+        "Return a new hash vault address (thc1r) of this wallet, for maximum safety storage. The key is SLH-DSA-SHA2-128s\n"
+        "(NIST FIPS 205), whose security rests on SHA-256 alone, and comes from the same master seed as the wallet's 24 words,\n"
+        "so the words and any wallet backup cover it. Coins here count in the balance, but normal sends leave them out\n"
+        "(each one costs about twice a thc1z coin to spend): move them by picking them in Coin Control or with the\n"
+        "THC Tools hash vault screen. Hash vault coins do not stake. The wallet must be unlocked.\n",
+        {
+            {"label", RPCArg::Type::STR, RPCArg::Default{""}, "Label for the address"},
+        },
+        RPCResult{RPCResult::Type::STR, "address", "The new hash vault address"},
+        RPCExamples{HelpExampleCli("getnewhashvaultaddress", "") + HelpExampleCli("getnewhashvaultaddress", "\"savings\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+    if (!pwallet) return UniValue::VNULL;
+    LOCK(pwallet->cs_wallet);
+    const std::string label{LabelFromValue(request.params[0])};
+    VaultScriptPubKeyMan& vault = EnsureVault(*pwallet);
+    auto dest = vault.GetNewHashVaultDestination();
+    if (!dest) throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, util::ErrorString(dest).original);
+    pwallet->SetAddressBook(*dest, label, AddressPurpose::RECEIVE);
+    return EncodeDestination(*dest);
+},
+    };
+}
+
 RPCHelpMan getvaultinfo()
 {
     return RPCHelpMan{"getvaultinfo",

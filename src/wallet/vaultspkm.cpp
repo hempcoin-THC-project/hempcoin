@@ -3,6 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <wallet/vaultspkm.h>
+#include <crypto/slhdsa.h>
 
 #include <algorithm>
 
@@ -27,6 +28,12 @@ namespace wallet {
 
 namespace {
 const char* const KEY_TAG = "THC vault key v1";
+const char* const HASH_KEY_TAG = "THC hash vault key v1";
+
+CScript HashVaultScript(const uint256& program)
+{
+    return CScript() << OP_3 << std::vector<unsigned char>(program.begin(), program.end());
+}
 const char* const MASTER_TAG = "THC vault master v1";
 
 CScript VaultScript(const uint256& program)
@@ -71,6 +78,19 @@ bool VaultScriptPubKeyMan::DeriveKey(std::span<const unsigned char> master, bool
         .Write(master.data(), master.size()).Write(&chain, 1).Write(idx, 4).Finalize(key_seed);
     const bool ok = mldsa44::KeyFromSeed(std::span<const unsigned char>(key_seed, 32), pubkey, seckey);
     memory_cleanse(key_seed, sizeof(key_seed));
+    return ok;
+}
+
+bool VaultScriptPubKeyMan::DeriveHashKey(std::span<const unsigned char> master, uint32_t index, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seckey)
+{
+    if (master.size() != 32) return false;
+    unsigned char idx[4];
+    WriteLE32(idx, index);
+    std::vector<unsigned char> seed(32);
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(HASH_KEY_TAG), strlen(HASH_KEY_TAG))
+        .Write(master.data(), master.size()).Write(idx, 4).Finalize(seed.data());
+    const bool ok = slhdsa128s::KeyFromSeed(seed, pubkey, seckey);
+    memory_cleanse(seed.data(), seed.size());
     return ok;
 }
 
@@ -161,6 +181,7 @@ bool VaultScriptPubKeyMan::WriteMeta(WalletBatch& batch) const
 {
     AssertLockHeld(cs_vault);
     VaultMeta meta = m_meta;
+    meta.version = VaultMeta::CURRENT_VERSION;
     if (!meta.crypted) meta.secret = m_plain_seed;
     return batch.WriteVaultMeta(ID(), meta);
 }
@@ -222,6 +243,7 @@ void VaultScriptPubKeyMan::LoadMeta(const VaultMeta& meta)
         const CScript ws(g.begin(), g.end());
         m_guarded[GuardedSpk(ws)] = ws;
     }
+    for (uint32_t i = 0; i < meta.hash_programs.size(); ++i) m_hash[HashVaultScript(meta.hash_programs[i])] = i;
     if (!meta.crypted && !meta.watch_only) {
         m_plain_seed = meta.secret;
         m_meta.secret.clear();
@@ -239,8 +261,12 @@ void VaultScriptPubKeyMan::FinishLoad()
     std::set<CScript> spks;
     {
         LOCK(cs_vault);
+        // Hash vaults arrived in build 22. A wallet from an older build (or one that went back to one) has no hash
+        // vault list yet: derive it now when the seed is readable, so hash vault coins show at once.
+        if (!m_meta.watch_only && m_meta.hash_programs.empty() && !m_plain_seed.empty()) TopUpLocked(spks);
         for (const auto& [script, _] : m_scripts) spks.insert(script);
         for (const auto& [script, _] : m_guarded) spks.insert(script);
+        for (const auto& [script, _] : m_hash) spks.insert(script);
     }
     m_storage.TopUpCallback(spks, this);
 }
@@ -251,7 +277,8 @@ bool VaultScriptPubKeyMan::TopUpLocked(std::set<CScript>& new_spks, uint32_t loo
     if (m_meta.watch_only) return true;
     const uint32_t ahead = std::max(m_lookahead, lookahead);
     const uint32_t target[2] = {m_meta.next_external + ahead, m_meta.next_internal + ahead};
-    if (m_derived[0] >= target[0] && m_derived[1] >= target[1]) return true;
+    const uint32_t hash_target = m_meta.next_hash + HASH_LOOKAHEAD;
+    if (m_derived[0] >= target[0] && m_derived[1] >= target[1] && m_meta.hash_programs.size() >= hash_target) return true;
     std::vector<unsigned char> seed;
     if (!GetSeed(seed)) return false;
     WalletBatch batch(m_storage.GetDatabase());
@@ -269,7 +296,22 @@ bool VaultScriptPubKeyMan::TopUpLocked(std::set<CScript>& new_spks, uint32_t loo
             new_spks.insert(VaultScript(addr.program));
         }
     }
+    // Hash vaults: a short lookahead, so a restore from the 24 words finds the ones in use.
+    bool hash_added = false;
+    while (m_meta.hash_programs.size() < hash_target) {
+        std::vector<unsigned char> pk, sk;
+        if (!DeriveHashKey(seed, (uint32_t)m_meta.hash_programs.size(), pk, sk)) { memory_cleanse(seed.data(), seed.size()); return false; }
+        memory_cleanse(sk.data(), sk.size());
+        uint256 program;
+        CSHA256().Write(pk.data(), pk.size()).Finalize(program.begin());
+        const CScript script = HashVaultScript(program);
+        m_hash[script] = (uint32_t)m_meta.hash_programs.size();
+        m_meta.hash_programs.push_back(program);
+        new_spks.insert(script);
+        hash_added = true;
+    }
     memory_cleanse(seed.data(), seed.size());
+    if (hash_added && !WriteMeta(batch)) return false;
     return true;
 }
 
@@ -399,13 +441,39 @@ size_t VaultScriptPubKeyMan::PoolSize(bool internal) const
 bool VaultScriptPubKeyMan::IsMine(const CScript& script) const
 {
     LOCK(cs_vault);
-    return m_scripts.count(script) > 0 || m_guarded.count(script) > 0;
+    return m_scripts.count(script) > 0 || m_guarded.count(script) > 0 || m_hash.count(script) > 0;
 }
 
 bool VaultScriptPubKeyMan::IsGuarded(const CScript& script_pubkey) const
 {
     LOCK(cs_vault);
     return m_guarded.count(script_pubkey) > 0;
+}
+
+bool VaultScriptPubKeyMan::IsHashVault(const CScript& script_pubkey) const
+{
+    LOCK(cs_vault);
+    return m_hash.count(script_pubkey) > 0;
+}
+
+util::Result<CTxDestination> VaultScriptPubKeyMan::GetNewHashVaultDestination()
+{
+    std::set<CScript> new_spks;
+    CTxDestination dest;
+    {
+        LOCK(cs_vault);
+        if (m_meta.watch_only) return util::Error{Untranslated("A watch only wallet cannot make hash vaults")};
+        TopUpLocked(new_spks);
+        if (m_meta.next_hash >= m_meta.hash_programs.size()) return util::Error{Untranslated("Unlock the wallet to make a hash vault address")};
+        const uint256& program = m_meta.hash_programs[m_meta.next_hash];
+        dest = WitnessUnknown{3, std::vector<unsigned char>(program.begin(), program.end())};
+        ++m_meta.next_hash;
+        WalletBatch batch(m_storage.GetDatabase());
+        if (!WriteMeta(batch)) return util::Error{Untranslated("Could not save the vault state")};
+        TopUpLocked(new_spks);
+    }
+    if (!new_spks.empty()) m_storage.TopUpCallback(new_spks, this);
+    return dest;
 }
 
 std::vector<CScript> VaultScriptPubKeyMan::GetGuardedScripts() const
@@ -460,17 +528,29 @@ std::vector<WalletDestination> VaultScriptPubKeyMan::MarkUnusedAddresses(const C
     std::set<CScript> new_spks;
     {
         LOCK(cs_vault);
-        const auto it = m_scripts.find(script);
-        if (it == m_scripts.end()) return out;
-        const VaultAddress addr = it->second;
-        uint32_t& next = addr.internal ? m_meta.next_internal : m_meta.next_external;
-        if (addr.index >= next) {
-            next = addr.index + 1;
-            WalletBatch batch(m_storage.GetDatabase());
-            WriteMeta(batch);
-            TopUpLocked(new_spks);
+        if (const auto h = m_hash.find(script); h != m_hash.end()) {
+            // A payment to a hash vault (for example found by a rescan after a restore): move past it.
+            if (h->second >= m_meta.next_hash) {
+                m_meta.next_hash = h->second + 1;
+                WalletBatch batch(m_storage.GetDatabase());
+                WriteMeta(batch);
+                TopUpLocked(new_spks);
+            }
+            const uint256& program = m_meta.hash_programs[h->second];
+            out.push_back(WalletDestination{WitnessUnknown{3, std::vector<unsigned char>(program.begin(), program.end())}, false});
         }
-        out.push_back(WalletDestination{WitnessUnknown{2, std::vector<unsigned char>(addr.program.begin(), addr.program.end())}, addr.internal});
+        const auto it = m_scripts.find(script);
+        if (it != m_scripts.end()) {
+            const VaultAddress addr = it->second;
+            uint32_t& next = addr.internal ? m_meta.next_internal : m_meta.next_external;
+            if (addr.index >= next) {
+                next = addr.index + 1;
+                WalletBatch batch(m_storage.GetDatabase());
+                WriteMeta(batch);
+                TopUpLocked(new_spks);
+            }
+            out.push_back(WalletDestination{WitnessUnknown{2, std::vector<unsigned char>(addr.program.begin(), addr.program.end())}, addr.internal});
+        }
     }
     if (!new_spks.empty()) m_storage.TopUpCallback(new_spks, this);
     return out;
@@ -516,12 +596,31 @@ std::unordered_set<CScript, SaltedSipHasher> VaultScriptPubKeyMan::GetScriptPubK
     std::unordered_set<CScript, SaltedSipHasher> out;
     for (const auto& [script, _] : m_scripts) out.insert(script);
     for (const auto& [script, _] : m_guarded) out.insert(script);
+    for (const auto& [script, _] : m_hash) out.insert(script);
     return out;
 }
 
 bool VaultScriptPubKeyMan::SignInput(CMutableTransaction& tx, unsigned int n, const CTxOut& prev, std::vector<std::vector<unsigned char>>& witness, std::string& error) const
 {
     LOCK(cs_vault);
+    if (const auto h = m_hash.find(prev.scriptPubKey); h != m_hash.end()) {
+        std::vector<unsigned char> seed;
+        if (!GetSeed(seed)) { error = m_meta.watch_only ? "watch only vault wallet: sign this on the offline signing wallet" : "wallet is locked"; return false; }
+        std::vector<unsigned char> pk, sk;
+        const bool derived = DeriveHashKey(seed, h->second, pk, sk);
+        memory_cleanse(seed.data(), seed.size());
+        if (!derived) { error = "hash vault key derivation failed"; return false; }
+        uint256 program;
+        CSHA256().Write(pk.data(), pk.size()).Finalize(program.begin());
+        if (program != m_meta.hash_programs[h->second]) { memory_cleanse(sk.data(), sk.size()); error = "hash vault key does not match the address"; return false; }
+        const uint256 sighash = SignatureHash(prev.scriptPubKey, tx, n, SIGHASH_ALL, prev.nValue, SigVersion::WITNESS_V0);
+        std::vector<unsigned char> sig;
+        const bool ok = slhdsa128s::Sign(sk, std::span<const unsigned char>(sighash.begin(), 32), sig);
+        memory_cleanse(sk.data(), sk.size());
+        if (!ok) { error = "SLH-DSA signing failed"; return false; }
+        witness = {sig, pk};
+        return true;
+    }
     const auto it = m_scripts.find(prev.scriptPubKey);
     if (it == m_scripts.end()) { error = "not a vault of this wallet"; return false; }
     std::vector<unsigned char> seed;

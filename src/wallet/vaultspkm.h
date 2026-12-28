@@ -25,7 +25,7 @@ struct VaultAddress {
 
 /** Stored state of the vault manager (one per wallet). */
 struct VaultMeta {
-    static constexpr int CURRENT_VERSION = 2;
+    static constexpr int CURRENT_VERSION = 3;
     int version{CURRENT_VERSION};
     bool watch_only{false};
     bool crypted{false};
@@ -35,11 +35,29 @@ struct VaultMeta {
     int64_t create_time{0};
     std::string origin;                  //!< "hd" (from the wallet HD key), "phrase" or "watch"
     std::vector<std::vector<unsigned char>> guarded;   //!< version 2: witness scripts of guarded vaults this wallet owns
+    std::vector<uint256> hash_programs;   //!< version 3: thc1r hash vault programs derived so far (position = index)
+    uint32_t next_hash{0};                //!< version 3: next unused hash vault index
 
-    SERIALIZE_METHODS(VaultMeta, obj)
+    template <typename Stream>
+    void Serialize(Stream& s) const
     {
-        READWRITE(obj.version, obj.watch_only, obj.crypted, obj.secret, obj.next_external, obj.next_internal, obj.create_time, obj.origin);
-        if (obj.version >= 2) READWRITE(obj.guarded);
+        s << version << watch_only << crypted << secret << next_external << next_internal << create_time << origin;
+        if (version >= 2) s << guarded;
+        if (version >= 3) s << hash_programs << next_hash;
+    }
+    template <typename Stream>
+    void Unserialize(Stream& s)
+    {
+        s >> version >> watch_only >> crypted >> secret >> next_external >> next_internal >> create_time >> origin;
+        if (version >= 2) s >> guarded;
+        // Build 21 and older keep the version number they read but write no hash vault fields, so a record that went
+        // back to an older build can say 3 and end here. Hash vault programs are derived again from the seed.
+        if (version >= 3) {
+            if constexpr (requires { s.empty(); }) {
+                if (s.empty()) { hash_programs.clear(); next_hash = 0; return; }
+            }
+            s >> hash_programs >> next_hash;
+        }
     }
 };
 
@@ -69,6 +87,10 @@ public:
     static std::vector<unsigned char> MasterFromHDKey(const CKey& key, const ChainCode& chaincode);
     //! Derive one vault key pair.
     static bool DeriveKey(std::span<const unsigned char> master, bool internal, uint32_t index, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seckey);
+    //! Derive one hash vault (thc1r, SLH-DSA-SHA2-128s) key pair from the same master seed, so the 24 words cover it:
+    //!   hash key seed(i) = SHA256("THC hash vault key v1" || master || i as 4 bytes little endian)
+    static bool DeriveHashKey(std::span<const unsigned char> master, uint32_t index, std::vector<unsigned char>& pubkey, std::vector<unsigned char>& seckey);
+    static constexpr uint32_t HASH_LOOKAHEAD = 5;   //!< hash vault addresses derived ahead (SLH-DSA key generation is slow)
 
     //! New manager with a seed. Encrypts it at once if the wallet is encrypted (wallet must be unlocked).
     bool SetupSeed(WalletBatch& batch, const std::vector<unsigned char>& master, const std::string& origin);
@@ -109,6 +131,10 @@ public:
     //! but normal coin selection leaves them out: they move only through an approved request.
     bool AddGuarded(WalletBatch& batch, const CScript& witness_script);
     bool IsGuarded(const CScript& script_pubkey) const;
+    //! Hash vaults (thc1r) from the 24 words: maximum safety storage. Their coins count in the balance, normal
+    //! coin selection leaves them out (spending one costs about twice a thc1z coin), and they do not stake.
+    util::Result<CTxDestination> GetNewHashVaultDestination();
+    bool IsHashVault(const CScript& script_pubkey) const;
     std::vector<CScript> GetGuardedScripts() const;
     //! Sign msg with the key of one of this wallet's vault addresses. Returns the public key too.
     bool SignWithProgram(const uint256& program, const char* ctx, std::span<const unsigned char> msg,
@@ -142,6 +168,7 @@ private:
     std::map<CScript, VaultAddress> m_scripts GUARDED_BY(cs_vault);
     std::map<CScript, CScript> m_guarded GUARDED_BY(cs_vault);   //!< scriptPubKey -> witness script
     std::map<std::pair<bool, uint32_t>, CScript> m_by_index GUARDED_BY(cs_vault);
+    std::map<CScript, uint32_t> m_hash GUARDED_BY(cs_vault);     //!< hash vault scriptPubKey -> index
     uint32_t m_derived[2] GUARDED_BY(cs_vault){0, 0};           //!< addresses known per chain (external, internal)
 
     bool GetSeed(std::vector<unsigned char>& out) const EXCLUSIVE_LOCKS_REQUIRED(cs_vault);

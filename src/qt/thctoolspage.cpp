@@ -21,6 +21,7 @@
 #include <qt/qrimagewidget.h>
 #include <qt/sendcoinsrecipient.h>
 #include <qt/walletmodel.h>
+#include <qt/optionsmodel.h>
 #include <memory>
 #include <qt/transactionrecord.h>
 #include <qt/transactiontablemodel.h>
@@ -419,6 +420,32 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     }
     connect(vaultSend, &QPushButton::clicked, this, [this] { Q_EMIT gotoSend(); });
     vaultBox->addWidget(help, 0, Qt::AlignLeft);
+    // Coin Control lets people pick exactly which coins or addresses pay. It is off by default and hidden in
+    // Settings, Options, Wallet, so this link turns it on and opens Send, where the Inputs button picks coins.
+    auto* pick = new QPushButton(tr("Choose which coins to send"));
+    pick->setObjectName("thcLink");
+    pick->setCursor(Qt::PointingHandCursor);
+    pick->setToolTip(tr("Turns on Coin Control and opens Send. Click Inputs there to tick the coins or addresses that pay."));
+    connect(pick, &QPushButton::clicked, this, [this] {
+        if (!walletModel) return;
+        OptionsModel* om = walletModel->getOptionsModel();
+        const bool was_on = om->getCoinControlFeatures();
+        if (!was_on) om->setOption(OptionsModel::CoinControlFeatures, true);
+        Q_EMIT gotoSend();
+        if (!was_on) {
+            QMessageBox::information(this, tr("Choose which coins to send"),
+                tr("Coin Control is now on. On the Send screen, click Inputs to tick the coins or addresses that should pay. "
+                   "Only the ticked coins are used, including for big payments sent in parts.\n\n"
+                   "You can turn it off again in Settings, Options, Wallet."));
+        }
+    });
+    vaultBox->addWidget(pick, 0, Qt::AlignLeft);
+    auto* maxsafe = new QPushButton(tr("Maximum safety vault"));
+    maxsafe->setObjectName("thcLink");
+    maxsafe->setCursor(Qt::PointingHandCursor);
+    maxsafe->setToolTip(tr("Hash vault storage from your 24 words: security rests on SHA-256 alone. Does not stake."));
+    connect(maxsafe, &QPushButton::clicked, this, &ThcToolsPage::hashVault);
+    vaultBox->addWidget(maxsafe, 0, Qt::AlignLeft);
     earnLabel = new QLabel;
     earnLabel->setObjectName("thcStepText");
     earnLabel->setWordWrap(true);
@@ -1427,6 +1454,124 @@ void ThcToolsPage::combineVaultCoins()
         QMessageBox::warning(this, tr("Combine coins"), tr("Combining did not go through: %1").arg(rpcError(std::current_exception())));
     }
     refresh();
+}
+
+// THC build 22: hash vaults (thc1r) held by the wallet, from the same master seed as the 24 words.
+void ThcToolsPage::hashVault()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Maximum safety vault"), &v);
+    v->addWidget(wrapLabel(tr(
+        "<p><b>A hash vault is the most conservative place for coins you are keeping.</b> Its signatures (SLH-DSA, NIST FIPS 205) "
+        "rest on SHA-256 alone, with no lattice math at all. Your normal vault (ML-DSA) is already post quantum; this is a second, "
+        "different kind of protection.</p>"
+        "<p><b>Covered by your backup:</b> the keys come from the same master seed as your 24 words and your wallet backup.</p>"
+        "<p><b>Trade offs:</b> hash vault coins <b>do not stake</b>, and moving one out costs about twice a normal vault coin. "
+        "Normal sends never use them; they move only from here or when you pick them in Coin Control.</p>")));
+    auto* bal = wrapLabel("", "dlgBig");
+    v->addWidget(bal);
+    auto* amt = new QLineEdit;
+    amt->setPlaceholderText(tr("Amount of THC to move into the hash vault"));
+    v->addWidget(amt);
+    auto* inBtn = new QPushButton(tr("Move Into Hash Vault"));
+    auto* outBtn = new QPushButton(tr("Move All Back To My Vault"));
+    outBtn->setObjectName("ghost");
+    auto* row = new QHBoxLayout;
+    row->addWidget(inBtn);
+    row->addWidget(outBtn);
+    row->addStretch();
+    v->addLayout(row);
+    auto* st = wrapLabel("");
+    v->addWidget(st);
+    // Hash vault coins of this wallet: scriptPubKey OP_3 <32 bytes> (hex 5320...).
+    auto hashCoins = [this]() {
+        UniValue p(UniValue::VARR);
+        p.push_back(0);
+        const UniValue u = rpc("listunspent", p);
+        std::vector<UniValue> out;
+        for (size_t i = 0; i < u.size(); ++i) {
+            if (u[i]["scriptPubKey"].get_str().rfind("5320", 0) == 0) out.push_back(u[i]);
+        }
+        return out;
+    };
+    auto update = [=]() {
+        try {
+            double total = 0;
+            int n = 0;
+            for (const UniValue& c : hashCoins()) { total += c["amount"].get_real(); ++n; }
+            bal->setText(tr("%1 THC in hash vaults").arg(fmtThc(total, 8)));
+            outBtn->setEnabled(n > 0);
+        } catch (...) {
+            bal->setText(rpcError(std::current_exception()));
+        }
+    };
+    update();
+    connect(inBtn, &QPushButton::clicked, d, [=, this] {
+        bool ok = false;
+        const double a = amt->text().trimmed().replace(",", "").toDouble(&ok);
+        if (!ok || a <= 0) { st->setText(tr("Enter an amount.")); return; }
+        if (QMessageBox::question(d, tr("Maximum safety vault"),
+                tr("Move %1 THC into a hash vault?\n\nThese coins will stop staking. Moving them out later costs about twice a normal vault coin.")
+                    .arg(fmtThc(a, 8))) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            UniValue lab(UniValue::VARR);
+            lab.push_back("maximum safety");
+            const std::string addr = rpc("getnewhashvaultaddress", lab).get_str();
+            UniValue p(UniValue::VARR);
+            p.push_back(addr);
+            p.push_back(UniValue(a));
+            const UniValue r = rpc("sendtoaddress", p);
+            st->setText(tr("<b style='color:%1'>Sent to your hash vault.</b> It shows after the next block. Transaction %2")
+                            .arg(C_G300, QString::fromStdString(r.get_str())));
+            amt->clear();
+            update();
+            refresh();
+        } catch (...) {
+            st->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(outBtn, &QPushButton::clicked, d, [=, this] {
+        if (QMessageBox::question(d, tr("Maximum safety vault"),
+                tr("Move every hash vault coin back into your normal vault, where it can stake again?")) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            UniValue ins(UniValue::VARR);
+            for (const UniValue& c : hashCoins()) {
+                if (c["confirmations"].getInt<int>() < 1) continue;
+                UniValue in(UniValue::VOBJ);
+                in.pushKV("txid", c["txid"].get_str());
+                in.pushKV("vout", c["vout"].getInt<int>());
+                ins.push_back(in);
+            }
+            if (ins.empty()) { st->setText(tr("Hash vault coins can move back after one confirmation.")); return; }
+            UniValue lab(UniValue::VARR);
+            lab.push_back("vault");
+            const std::string dest = rpc("getnewvaultaddress", lab).get_str();
+            UniValue rcp(UniValue::VARR);
+            rcp.push_back(dest);
+            UniValue opt(UniValue::VOBJ);
+            opt.pushKV("inputs", ins);
+            UniValue p(UniValue::VARR);
+            p.push_back(rcp);
+            p.push_back(UniValue());          // conf_target
+            p.push_back(UniValue());          // estimate_mode
+            p.push_back(UniValue());          // fee_rate
+            p.push_back(opt);
+            rpc("sendall", p);
+            st->setText(tr("<b style='color:%1'>Moving back to your vault.</b> It shows after the next block and can stake once it is 500 blocks old.")
+                            .arg(C_G300));
+            update();
+            refreshStakingKeys();
+            refresh();
+        } catch (...) {
+            st->setText(rpcError(std::current_exception()));
+        }
+    });
+    d->resize(640, 520);
+    d->show();
 }
 
 void ThcToolsPage::vaultHelp()
