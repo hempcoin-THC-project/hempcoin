@@ -130,7 +130,7 @@ void AddressField::appendAddress(const QString &strAddress)
     if(m_walletModel)
     {
         CTxDestination address = DecodeDestination(strAddress.toStdString());
-        if(m_senderAddress && !IsValidContractSenderAddress(address))
+        if(m_senderAddress && !IsValidContractSenderAddress(address) && !IsVaultContractSender(address))
             return;
 
         m_stringList.append(strAddress);

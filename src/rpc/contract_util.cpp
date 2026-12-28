@@ -73,9 +73,14 @@ UniValue CallToContract(const UniValue& params, ChainstateManager &chainman)
     dev::Address senderAddress;
     if(!params[2].isNull()){
         CTxDestination qtumSenderAddress = DecodeDestination(params[2].get_str());
-        if (IsValidDestination(qtumSenderAddress)) {
-            PKHash keyid = std::get<PKHash>(qtumSenderAddress);
-            senderAddress = dev::Address(HexStr(valtype(keyid.begin(),keyid.end())));
+        if (IsVaultContractSender(qtumSenderAddress)) {
+            // THC: a thc1z vault calls as the first 20 bytes of its program (same as the vault sender rule on chain).
+            const auto& prog = std::get<WitnessUnknown>(qtumSenderAddress).GetWitnessProgram();
+            senderAddress = dev::Address(HexStr(valtype(prog.begin(), prog.begin() + 20)));
+        } else if (const auto* keyid = std::get_if<PKHash>(&qtumSenderAddress)) {
+            senderAddress = dev::Address(HexStr(valtype(keyid->begin(), keyid->end())));
+        } else if (IsValidDestination(qtumSenderAddress)) {
+            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Sender must be a P2PKH address, a thc1z vault or a 20 byte hex address");
         }else{
             senderAddress = dev::Address(params[2].get_str());
         }

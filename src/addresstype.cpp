@@ -202,6 +202,13 @@ bool IsValidContractSenderAddress(const CTxDestination& dest) {
     return std::holds_alternative<PKHash>(dest);
 }
 
+bool IsVaultContractSender(const CTxDestination& dest) {
+    // THC: a thc1z vault (witness v2, 32 byte program) pays for a contract call from its own coin as the first input;
+    // msg.sender is the first 20 bytes of the program and unused gas returns to the vault (vault sender rule).
+    const auto* w = std::get_if<WitnessUnknown>(&dest);
+    return w && w->GetWitnessVersion() == 2 && w->GetWitnessProgram().size() == 32;
+}
+
 valtype DataVisitor::operator()(const CNoDestination& noDest) const { return valtype(); }
 valtype DataVisitor::operator()(const PKHash& keyID) const { return valtype(keyID.begin(), keyID.end()); }
 valtype DataVisitor::operator()(const PubKeyDestination& pubKey) const {

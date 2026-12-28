@@ -46,6 +46,31 @@ bool SetDefaultPayForContractAddress(const CWallet& wallet, CCoinControl & coinC
     return coinControl.HasSelected();
 }
 
+//! THC: the 20 byte contract identity of a sender: the key hash, or for a thc1z vault the first 20 bytes of its program.
+static std::string SenderHash160(CWallet& wallet, const CTxDestination& dest)
+{
+    if (IsVaultContractSender(dest)) {
+        const auto& prog = std::get<WitnessUnknown>(dest).GetWitnessProgram();
+        return HexStr(valtype(prog.begin(), prog.begin() + 20));
+    }
+    CKeyID keyid = wallet.GetKeyForDestination(dest);
+    return HexStr(valtype(keyid.begin(), keyid.end()));
+}
+
+//! THC: pick the largest spendable thc1z vault coin as the sender of a contract call. Returns false if the wallet has none.
+bool SetDefaultVaultSender(const CWallet& wallet, CCoinControl& coinControl, CTxDestination& sender)
+{
+    coinControl.m_allow_other_inputs = true;
+    std::optional<COutput> best;
+    for (const COutput& out : AvailableCoins(wallet, &coinControl).All()) {
+        if (!out.txout.scriptPubKey.IsPayToQuantumVault()) continue;
+        if (!best || out.txout.nValue > best->txout.nValue) best = out;
+    }
+    if (!best || !ExtractDestination(best->txout.scriptPubKey, sender)) return false;
+    coinControl.Select(best->outpoint);
+    return true;
+}
+
 bool SetDefaultSignSenderAddress(const CWallet& wallet, CTxDestination& destAdress, CCoinControl & coinControl)
 {
     // Set default sender address if none provided
@@ -202,8 +227,8 @@ RPCHelpMan createcontract()
         senderAddress = DecodeDestination(request.params[3].get_str());
         if (!IsValidDestination(senderAddress))
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Qtum address to send from");
-        if (!IsValidContractSenderAddress(senderAddress))
-            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid contract sender address. Only P2PK and P2PKH allowed");
+        if (!IsValidContractSenderAddress(senderAddress) && !IsVaultContractSender(senderAddress))
+            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid contract sender address. Only P2PKH or a thc1z vault allowed");
         else
             fHasSender=true;
     }
@@ -226,6 +251,8 @@ RPCHelpMan createcontract()
 
     CCoinControl coinControl;
 
+    // THC: a thc1z vault sender uses no OP_SENDER; its coin goes first and the contract sees the vault as msg.sender.
+    bool fVaultSender = fHasSender && IsVaultContractSender(senderAddress);
     CTxDestination signSenderAddress = CNoDestination();
     if(fHasSender){
         // Find a UTXO with sender address
@@ -262,7 +289,9 @@ RPCHelpMan createcontract()
                 throw JSONRPCError(RPC_TYPE_ERROR, "Sender address does not have any unspent outputs");
         }
 
-        if(height >= Params().GetConsensus().QIP5Height)
+        if (fVaultSender && !coinControl.HasSelected())
+            throw JSONRPCError(RPC_TYPE_ERROR, "The sender vault has no spendable coins (coins that just won a block rest first)");
+        if(height >= Params().GetConsensus().QIP5Height && !fVaultSender)
         {
             // Set the sender address
             signSenderAddress = senderAddress;
@@ -270,7 +299,13 @@ RPCHelpMan createcontract()
     }
     else
     {
-        if(height >= Params().GetConsensus().QIP5Height)
+        CTxDestination vaultSender;
+        if (SetDefaultVaultSender(*pwallet, coinControl, vaultSender))
+        {
+            // THC: with no sender given, a vault coin pays and is the sender (post quantum identity).
+            fVaultSender = true;
+        }
+        else if(height >= Params().GetConsensus().QIP5Height)
         {
             // If no sender address provided set to the default sender address
             SetDefaultSignSenderAddress(*pwallet, signSenderAddress, coinControl);
@@ -292,11 +327,11 @@ RPCHelpMan createcontract()
 
     // Select default coin that will pay for the contract if none selected
     if(!coinControl.HasSelected() && !SetDefaultPayForContractAddress(*pwallet, coinControl))
-        throw JSONRPCError(RPC_TYPE_ERROR, "Does not have any P2PK or P2PKH unspent outputs to pay for the contract.");
+        throw JSONRPCError(RPC_TYPE_ERROR, "Does not have any vault, P2PK or P2PKH unspent outputs to pay for the contract.");
 
     // Build OP_EXEC script
     CScript scriptPubKey = CScript() << CScriptNum(VersionVM::GetEVMDefault().toRaw()) << CScriptNum(nGasLimit) << CScriptNum(nGasPrice) << ParseHex(bytecode) <<OP_CREATE;
-    if(height >= Params().GetConsensus().QIP5Height)
+    if(height >= Params().GetConsensus().QIP5Height && !fVaultSender)
     {
         if(IsValidDestination(signSenderAddress))
         {
@@ -363,7 +398,7 @@ RPCHelpMan createcontract()
         CTxDestination txSenderAdress(txSenderDest);
         CKeyID keyid = pwallet->GetKeyForDestination(txSenderAdress);
         result.pushKV("sender", EncodeDestination(txSenderAdress));
-        result.pushKV("hash160", HexStr(valtype(keyid.begin(),keyid.end())));
+        result.pushKV("hash160", SenderHash160(*pwallet, txSenderAdress));
     }
     else if(fBroadcast){
     pwallet->CommitTransaction(tx, {}, {});
@@ -375,7 +410,7 @@ RPCHelpMan createcontract()
     CKeyID keyid = pwallet->GetKeyForDestination(txSenderAdress);
 
     result.pushKV("sender", EncodeDestination(txSenderAdress));
-    result.pushKV("hash160", HexStr(valtype(keyid.begin(),keyid.end())));
+    result.pushKV("hash160", SenderHash160(*pwallet, txSenderAdress));
 
     std::vector<unsigned char> SHA256TxVout(32);
     std::vector<unsigned char> contractAddress(20);
@@ -461,8 +496,8 @@ UniValue SendToContract(CWallet& wallet, const UniValue& params, ChainstateManag
         senderAddress = DecodeDestination(params[5].get_str());
         if (!IsValidDestination(senderAddress))
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Qtum address to send from");
-        if (!IsValidContractSenderAddress(senderAddress))
-            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid contract sender address. Only P2PK and P2PKH allowed");
+        if (!IsValidContractSenderAddress(senderAddress) && !IsVaultContractSender(senderAddress))
+            throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid contract sender address. Only P2PKH or a thc1z vault allowed");
         else
             fHasSender=true;
     }
@@ -485,6 +520,8 @@ UniValue SendToContract(CWallet& wallet, const UniValue& params, ChainstateManag
 
     CCoinControl coinControl;
 
+    // THC: a thc1z vault sender uses no OP_SENDER; its coin goes first and the contract sees the vault as msg.sender.
+    bool fVaultSender = fHasSender && IsVaultContractSender(senderAddress);
     CTxDestination signSenderAddress = CNoDestination();
     if(fHasSender){
         // Find a UTXO with sender address
@@ -521,7 +558,9 @@ UniValue SendToContract(CWallet& wallet, const UniValue& params, ChainstateManag
                 throw JSONRPCError(RPC_TYPE_ERROR, "Sender address does not have any unspent outputs");
         }
 
-        if(height >= Params().GetConsensus().QIP5Height)
+        if (fVaultSender && !coinControl.HasSelected())
+            throw JSONRPCError(RPC_TYPE_ERROR, "The sender vault has no spendable coins (coins that just won a block rest first)");
+        if(height >= Params().GetConsensus().QIP5Height && !fVaultSender)
         {
             // Set the sender address
             signSenderAddress = senderAddress;
@@ -529,7 +568,13 @@ UniValue SendToContract(CWallet& wallet, const UniValue& params, ChainstateManag
     }
     else
     {
-        if(height >= Params().GetConsensus().QIP5Height)
+        CTxDestination vaultSender;
+        if (SetDefaultVaultSender(wallet, coinControl, vaultSender))
+        {
+            // THC: with no sender given, a vault coin pays and is the sender (post quantum identity).
+            fVaultSender = true;
+        }
+        else if(height >= Params().GetConsensus().QIP5Height)
         {
             // If no sender address provided set to the default sender address
             SetDefaultSignSenderAddress(wallet, signSenderAddress, coinControl);
@@ -552,11 +597,11 @@ UniValue SendToContract(CWallet& wallet, const UniValue& params, ChainstateManag
 
     // Select default coin that will pay for the contract if none selected
     if(!coinControl.HasSelected() && !SetDefaultPayForContractAddress(wallet, coinControl))
-        throw JSONRPCError(RPC_TYPE_ERROR, "Does not have any P2PK or P2PKH unspent outputs to pay for the contract.");
+        throw JSONRPCError(RPC_TYPE_ERROR, "Does not have any vault, P2PK or P2PKH unspent outputs to pay for the contract.");
 
     // Build OP_EXEC_ASSIGN script
     CScript scriptPubKey = CScript() << CScriptNum(VersionVM::GetEVMDefault().toRaw()) << CScriptNum(nGasLimit) << CScriptNum(nGasPrice) << ParseHex(datahex) << ParseHex(contractaddress) << OP_CALL;
-    if(height >= Params().GetConsensus().QIP5Height)
+    if(height >= Params().GetConsensus().QIP5Height && !fVaultSender)
     {
         if(IsValidDestination(signSenderAddress))
         {
@@ -624,7 +669,7 @@ UniValue SendToContract(CWallet& wallet, const UniValue& params, ChainstateManag
         CTxDestination txSenderAdress(txSenderDest);
         CKeyID keyid = wallet.GetKeyForDestination(txSenderAdress);
         result.pushKV("sender", EncodeDestination(txSenderAdress));
-        result.pushKV("hash160", HexStr(valtype(keyid.begin(),keyid.end())));
+        result.pushKV("hash160", SenderHash160(wallet, txSenderAdress));
     }
     else if(fBroadcast){
         wallet.CommitTransaction(tx, {}, {});
@@ -636,7 +681,7 @@ UniValue SendToContract(CWallet& wallet, const UniValue& params, ChainstateManag
         CKeyID keyid = wallet.GetKeyForDestination(txSenderAdress);
 
         result.pushKV("sender", EncodeDestination(txSenderAdress));
-        result.pushKV("hash160", HexStr(valtype(keyid.begin(),keyid.end())));
+        result.pushKV("hash160", SenderHash160(wallet, txSenderAdress));
     }else{
         std::string strHex = EncodeHexTx(*tx);
         result.pushKV("raw transaction", strHex);

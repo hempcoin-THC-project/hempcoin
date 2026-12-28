@@ -183,6 +183,8 @@ enum addresstype
 
 /** Check whether a CTxDestination can be used as contract sender address. */
 bool IsValidContractSenderAddress(const CTxDestination& dest);
+//! THC: a thc1z vault address that can be the sender of a contract call (no OP_SENDER; its coin is the first input).
+bool IsVaultContractSender(const CTxDestination& dest);
 
 PKHash ExtractPublicKeyHash(const CScript& scriptPubKey, bool* OK = nullptr);
 

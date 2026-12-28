@@ -332,7 +332,8 @@ bool IsValidDestinationString(const std::string& str)
 
 bool IsValidContractSenderAddressString(const std::string& str)
 {
-    return IsValidContractSenderAddress(DecodeDestination(str));
+    const CTxDestination d = DecodeDestination(str);
+    return IsValidContractSenderAddress(d) || IsVaultContractSender(d);
 }
 
 bool DecodeIndexKey(const std::string &str, uint256 &hashBytes, int &type)

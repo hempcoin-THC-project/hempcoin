@@ -102,6 +102,10 @@ bool QtumToken::ToHash160(const std::string& strQtumAddress, std::string& strHas
     if(std::holds_alternative<PKHash>(qtumAddress)){
         PKHash keyid = std::get<PKHash>(qtumAddress);
         strHash160 = HexStr(valtype(keyid.begin(),keyid.end()));
+    }else if(IsVaultContractSender(qtumAddress)){
+        // THC: a thc1z vault holds tokens as the first 20 bytes of its program (its msg.sender on chain).
+        const auto& prog = std::get<WitnessUnknown>(qtumAddress).GetWitnessProgram();
+        strHash160 = HexStr(valtype(prog.begin(), prog.begin() + 20));
     }else{
         return false;
     }
