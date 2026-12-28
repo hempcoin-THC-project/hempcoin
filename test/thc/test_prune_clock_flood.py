@@ -19,7 +19,8 @@ def test_prune():
     try:
         addr = t.base_chain(a, 600)
         v = t.fund_vault(a, addr)
-        a.rpc('generatetoaddress', 505, addr, 10_000_000)
+        # Build 21: pruned nodes keep at least 2,100 blocks (THC rewrite limit is 2,000), so make the chain long enough to prune.
+        a.rpc('generatetoaddress', 2505, addr, 10_000_000)
         t.set_mock([a, b], a.tip_time() + 10); b.connect(a)
         t.walk([a, b], lambda: b.height() == a.height(), timeout=300)
         ok, n = t.stake_blocks(a, v['seed'], 5, others=(b,))
@@ -28,6 +29,8 @@ def test_prune():
         info = b.rpc('getblockchaininfo')
         t.check('P1 pruned node drops old blocks and keeps the tip', info['pruned'] and info['pruneheight'] > 0 and b.height() == a.height(),
                 f"prune height {info.get('pruneheight')} tip {b.height()}")
+        t.check('P1b pruned node still keeps at least 2,100 blocks (above the 2,000 block rewrite limit)', b.height() - info['pruneheight'] >= 2100,
+                f"{b.height() - info['pruneheight']} kept")
         tt = b.tip_time(); b.stop(); b.start(mock=tt + 60); b.connect(a)
         ok, n = t.stake_blocks(a, v['seed'], 7, others=(b,))
         ok2 = t.walk([a, b], lambda: b.rpc('getbestblockhash') == a.rpc('getbestblockhash'), timeout=200)
