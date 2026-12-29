@@ -98,7 +98,8 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | B22-4 | Medium | The 24 words did not bring back guarded vaults (their script holds other people's keys), and a plain wallet backup lost their names, approvers and message channel | FIXED in build 22 and retested (feature_thc_guarded_recovery 8 of 8): an encrypted on chain recovery record only the 24 words can read; approvals still work after a restore |
 | B22-5 | Low | Open My Old Wallet could not read 2014 HempCoin wallets with a password (scrypt key derivation); the offline key tool could | FIXED in build 22 and retested (test_old_wallet_sweep 11 of 11, all four wallet formats) |
 | B22-6 | Low | The vault staker read every coin on the chain and flushed the coin cache to disk every 20 blocks and after every win | FIXED in build 22 and retested (test_staker_follows_blocks 6 of 6): one full scan at start, then each new block updates the list |
-| B22-7 | Low | Wallets made with createwallet send change to old style addresses unless vault change is on; old style outputs stop after the freeze | OPEN: confirm every wallet the app creates has vault change on before mainnet (recovery records already force vault change) |
+| B22-7 | Low | Wallets made with createwallet send change to old style addresses unless vault change is on; old style outputs stop after the freeze | CLOSED Dec 29: vault change is on by default (-vaultchange=1) and a new wallet, with and without a password, sent its change to a vault (5220...) on the build 22 node |
+| B23-1 | Low | During the 90 day grace after a name runs out, resolvename called it "free" (the contract's resolve gives no target after expiry), so the wallet offered Register, which the contract would refuse | FIXED in build 23 and retested (test_thc_names_contract N14): status "expired" with the renew deadline; the names window and Send box say it ran out and pays nobody |
 
 ## 1. The 300M cap
 The reward rule in src/validation.cpp (GetThcSubsidy, the clamp in GetBlockSubsidy, SetThcMinted) was written out for the Z3 solver with the node's own integer sizes.
@@ -271,6 +272,7 @@ From December 28 the audit is carried out in house: Tim decided there will be no
 | Dec 28 | Wallet call data for names checked byte for byte against an independent encoder (eth_abi) | All match |
 | Dec 28 | Restore from 24 words with guarded vaults, approvals after the restore, locked wallet, restart | 8 of 8; found and fixed a status display bug during testing |
 | Dec 28 | Old wallet import, all four formats (plain, Komodo style, 2014 style, 3,000 keys) | 11 of 11; found B22-5 |
+| Dec 29 | THC names build 23: one click setup, reserved names, 90 day grace, auto renew (wallet on a virtual screen, regtest, renewal 30 days before expiry) | 14 of 14, 8 of 8, 10 of 10; found B23-1 |
 | Dec 28 | 690,127 distinct old style coins on one chain (snapshot size) | Restart 1.0 s, staker full scan about 1.5 s, one address lookup 0.2 s, restore rescan 0.1 s, node memory 112 MB (2 core machine) |
 | Dec 28 | Wallet app on a virtual screen: Send box with names, new name warning, Get a name, Name Price Votes, a vote and a registration | Work; three layout and wording fixes made |
 | Dec 28 | Full test list on the frozen build 22 node | 41 test files, 498 checks, all passed; functional tests for guarded vaults, messaging and recovery pass. Two checks that depended on luck were rewritten to test the rule itself (no node or wallet change) |
