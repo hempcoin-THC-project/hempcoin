@@ -20,6 +20,7 @@ $(package)_patches += qtbase_plugins_windows11style.patch
 $(package)_patches += qtbase_skip_tools.patch
 $(package)_patches += rcc_hardcode_timestamp.patch
 $(package)_patches += qttools_skip_dependencies.patch
+$(package)_patches += qyieldcpu_arm_acle.h
 
 $(package)_qttranslations_file_name=$(qt_details_qttranslations_file_name)
 $(package)_qttranslations_sha256_hash=$(qt_details_qttranslations_sha256_hash)
@@ -268,6 +269,8 @@ endef
 ifeq ($(host),$(build))
   $(package)_preprocess_cmds += && patch -p1 -i $($(package)_patch_dir)/qttools_skip_dependencies.patch
 endif
+# THC: put <arm_acle.h> in front of qyieldcpu.h (only active on Apple Silicon), see the file's comment.
+$(package)_preprocess_cmds += && cat $($(package)_patch_dir)/qyieldcpu_arm_acle.h qtbase/src/corelib/thread/qyieldcpu.h > qyieldcpu.h.new && mv qyieldcpu.h.new qtbase/src/corelib/thread/qyieldcpu.h
 
 define $(package)_config_cmds
   cd qtbase && \
