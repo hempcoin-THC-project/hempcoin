@@ -1319,7 +1319,8 @@ void ThcToolsPage::restoreFromWords()
     if (!node) return;
     bool ok = false;
     const QString words = QInputDialog::getMultiLineText(this, tr("Restore from 24 words"),
-        tr("Type your 24 words, in order, separated by spaces. They restore your vault coins into a new wallet on this computer."),
+        tr("Type your 24 words, in order, separated by spaces. They restore your vault coins into a new wallet on this computer: "
+           "your vaults, maximum safety (hash) vaults and guarded vaults.\n\nVaults made with the Quantum Vault tool have their own seed and are not part of these words."),
         QString(), &ok).simplified().toLower();
     if (!ok || words.isEmpty()) return;
     if (words.split(' ').size() != 24) { QMessageBox::warning(this, tr("Restore"), tr("That is not 24 words.")); return; }
@@ -1351,6 +1352,17 @@ void ThcToolsPage::restoreFromWords()
             const UniValue first = node->executeRpc("restorevaultphrase", rp, uri);
             node->executeRpc("rescanblockchain", UniValue(UniValue::VARR), uri);
             result = QString::fromStdString(first.isStr() ? first.get_str() : first.write());
+            // Guarded vaults come back from their recovery records during the scan. Scan once more so coins paid
+            // to one before its record was written are found too.
+            int guarded = 0;
+            try {
+                const UniValue g = node->executeRpc("listguardedvaults", UniValue(UniValue::VARR), uri);
+                guarded = g["owned"].size();
+            } catch (...) {}
+            if (guarded > 0) {
+                node->executeRpc("rescanblockchain", UniValue(UniValue::VARR), uri);
+                result += "\n\n" + tr("%n guarded vault(s) came back too.", "", guarded);
+            }
         } catch (const UniValue& obj) {
             const UniValue& m = obj.find_value("message");
             err = m.isStr() ? QString::fromStdString(m.get_str()) : QString::fromStdString(obj.write());
@@ -3535,6 +3547,16 @@ void ThcToolsPage::guardedVault(int tab)
     mv->addWidget(moveBox);
     auto* mStatus = wrapLabel("");
     mv->addWidget(mStatus);
+    // Recovery records: what lets the 24 words bring a guarded vault back.
+    auto* recBox = new QFrame;
+    auto* rb = new QHBoxLayout(recBox);
+    rb->setContentsMargins(0, 0, 0, 0);
+    auto* recLbl = wrapLabel("");
+    auto* recGo = new QPushButton(tr("Save Recovery Records"));
+    rb->addWidget(recLbl, 1);
+    rb->addWidget(recGo);
+    recBox->hide();
+    mv->addWidget(recBox);
     tabs->addTab(mw, tr("My Vaults"));
     auto vaultRows = std::make_shared<std::vector<UniValue>>();
 
@@ -3636,6 +3658,12 @@ void ThcToolsPage::guardedVault(int tab)
                 for (int c = 0; c < cells.size(); ++c) mine->setItem(i, c, new QTableWidgetItem(cells[c]));
             }
             if (!vaultRows->empty() && mine->currentRow() < 0) mine->selectRow(0);
+            int missing = 0;
+            for (const auto& x : *vaultRows) if (x["recovery_record"].isStr() && x["recovery_record"].get_str() == "missing") ++missing;
+            recLbl->setText(tr("<b style='color:#ffb74d'>%n vault(s) cannot be restored from your 24 words yet.</b> A guarded vault's details "
+                               "include other people's keys, so the wallet saves them on chain, encrypted so only your words can read them. "
+                               "This costs a small fee.", "", missing));
+            recBox->setVisible(missing > 0);
             *guardRows = r["guarding"].getValues();
             guarding->setRowCount(guardRows->size());
             for (size_t i = 0; i < guardRows->size(); ++i) {
@@ -3747,10 +3775,28 @@ void ThcToolsPage::guardedVault(int tab)
         rpcAsync(d, "createguardedvault", p, [=](const UniValue& res, const QString& err) {
             nGo->setEnabled(true);
             if (!err.isEmpty()) { nStatus->setText(QString("<b style='color:#ff8a80'>%1</b>").arg(err.toHtmlEscaped())); return; }
-            nStatus->setText(tr("<b style='color:%1'>Created.</b> Send savings to %2. Invites went to %3 people.")
-                                 .arg(C_G300, QString::fromStdString(res["address"].get_str())).arg(res["invited"].size()));
+            const std::string rec = res["recovery_record"].isStr() ? res["recovery_record"].get_str() : "";
+            const bool saved = rec.size() == 64;
+            nStatus->setText(tr("<b style='color:%1'>Created.</b> Send savings to %2. Invites went to %3 people.<br>%4")
+                                 .arg(C_G300, QString::fromStdString(res["address"].get_str())).arg(res["invited"].size())
+                                 .arg(saved ? tr("Its recovery record is saved: your 24 words can restore this vault.")
+                                            : tr("<b style='color:#ffb74d'>Its recovery record is not saved yet</b> (this wallet needs a few THC for the fee). "
+                                                 "Use Save Recovery Records on My Vaults once it has coins, or your 24 words alone cannot restore this vault.")));
             (*refreshAll)();
         });
+    });
+    connect(recGo, &QPushButton::clicked, d, [=, this] {
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            const UniValue r = rpc("publishvaultrecovery", UniValue(UniValue::VARR));
+            int n = 0;
+            for (const auto& x : r.getValues()) if (x["new"].get_bool()) ++n;
+            mStatus->setText(tr("<b style='color:%1'>Saved %2 recovery record(s).</b> They confirm with the next block.").arg(C_G300).arg(n));
+            (*refreshAll)();
+        } catch (...) {
+            mStatus->setText(rpcError(std::current_exception()));
+        }
     });
     connect(gGo, &QPushButton::clicked, d, [=] {
         const int r = guarding->currentRow();

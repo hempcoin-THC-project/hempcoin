@@ -13,6 +13,7 @@
 #include <script/interpreter.h>
 #include <wallet/fees.h>
 #include <wallet/coincontrol.h>
+#include <wallet/spend.h>
 #include <wallet/receive.h>
 #include <wallet/walletdb.h>
 #include <crypto/mldsa.h>
@@ -534,8 +535,149 @@ bool HandleControl(CWallet& wallet, const Keys& keys, UniValue& store, const std
 }
 
 //! Pull new envelopes for this wallet out of the pool into the store.
+//! Read a guarded vault script back into its parts (the inverse of BuildGuardedScript, checked by rebuilding it).
+bool ParseGuardedScript(const CScript& ws, uint256& owner, std::vector<uint256>& approvers, std::vector<uint256>& guardians, int& required, int64_t& delay)
+{
+    std::vector<uint256> progs_if, progs_else;
+    std::vector<int64_t> nums;
+    bool in_else = false, seen_owner = false;
+    CScript::const_iterator pc = ws.begin();
+    opcodetype op;
+    std::vector<unsigned char> data;
+    while (pc < ws.end()) {
+        if (!ws.GetOp(pc, op, data)) return false;
+        if (op == OP_ELSE) { in_else = true; continue; }
+        if (data.size() == 32) {
+            const uint256 prog{std::span<const unsigned char>(data)};
+            if (!in_else && !seen_owner) { owner = prog; seen_owner = true; }
+            else (in_else ? progs_else : progs_if).push_back(prog);
+        } else if (op >= OP_1 && op <= OP_16) {
+            nums.push_back(CScript::DecodeOP_N(op));
+        } else if (op <= OP_PUSHDATA4 && !data.empty()) {
+            try { nums.push_back(CScriptNum(data, false, 5).GetInt64()); } catch (...) { return false; }
+        }
+    }
+    // nums: 1 (one approver), delay, required
+    if (!seen_owner || nums.size() != 3) return false;
+    approvers = progs_if;
+    guardians = progs_else;
+    delay = nums[1];
+    required = (int)nums[2];
+    return BuildGuardedScript(owner, approvers, guardians, required, delay) == ws;
+}
+
+//! The recovery record of a guarded vault: 0x01 | channel (32) | name length | name | script. See CWallet::ProcessRecoveryRecord.
+std::vector<unsigned char> GuardedRecordPlain(const CScript& ws, const std::string& name, const std::string& channel_hex)
+{
+    std::vector<unsigned char> p{0x01};
+    std::vector<unsigned char> ch = ParseHex(channel_hex);
+    ch.resize(32, 0);
+    p.insert(p.end(), ch.begin(), ch.end());
+    const std::string n = name.substr(0, 60);
+    p.push_back((unsigned char)n.size());
+    p.insert(p.end(), n.begin(), n.end());
+    p.insert(p.end(), ws.begin(), ws.end());
+    return p;
+}
+
+//! Publish a guarded vault's recovery record (a small transaction paid by this wallet). Returns the txid.
+std::string PublishGuardedRecord(CWallet& wallet, const CScript& ws, const std::string& name, const std::string& channel_hex)
+{
+    LOCK(wallet.cs_wallet);
+    VaultScriptPubKeyMan* vault = wallet.GetVaultSPKM();
+    if (!vault) throw JSONRPCError(RPC_WALLET_ERROR, "This wallet has no vaults");
+    const auto rec = vault->SealRecoveryRecord(GuardedRecordPlain(ws, name, channel_hex));
+    if (!rec) throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Unlock the wallet to write the recovery record");
+    CCoinControl cc;
+    // Change into a vault, so a wallet restored from the 24 words also keeps this transaction (and can show the record).
+    if (auto change = vault->GetNewVaultDestination(/*internal=*/true)) cc.destChange = *change;
+    auto res = CreateTransaction(wallet, {CRecipient{CNoDestination(*rec), 0, false}}, std::nullopt, cc, /*sign=*/true);
+    if (!res) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "Could not pay for the recovery record: " + util::ErrorString(res).original);
+    wallet.CommitTransaction(res->tx, {}, {});
+    return res->tx->GetHash().GetHex();
+}
+
+//! The wallet transaction holding this guarded vault's recovery record, if any: txid and confirmations.
+std::optional<std::pair<std::string, int>> FindGuardedRecord(CWallet& wallet, const CScript& ws)
+{
+    LOCK(wallet.cs_wallet);
+    VaultScriptPubKeyMan* vault = wallet.GetVaultSPKM();
+    if (!vault) return std::nullopt;
+    std::optional<std::pair<std::string, int>> best;
+    for (const auto& [txid, wtx] : wallet.mapWallet) {
+        for (const CTxOut& o : wtx.tx->vout) {
+            if (!VaultScriptPubKeyMan::IsRecoveryRecord(o.scriptPubKey)) continue;
+            const auto plain = vault->OpenRecoveryRecord(o.scriptPubKey);
+            if (!plain || plain->size() < 34 || (*plain)[0] != 0x01) continue;
+            const size_t nl = (*plain)[33];
+            if (plain->size() < 34 + nl) continue;
+            if (CScript(plain->begin() + 34 + nl, plain->end()) != ws) continue;
+            const int conf = wallet.GetTxDepthInMainChain(wtx);
+            if (conf < 0) continue;   // conflicted or abandoned
+            if (!best || conf > best->second) best = std::make_pair(txid.GetHex(), conf);
+        }
+    }
+    return best;
+}
+
+//! Guarded vaults the wallet knows (its file, a backup, or a recovery record) but the message store does not list
+//! (a restore from words or an old backup loses the store): rebuild their entries from the script.
+int AdoptGuarded(CWallet& wallet, const Keys& keys, UniValue& store)
+{
+    std::vector<CScript> scripts;
+    {
+        LOCK(wallet.cs_wallet);
+        if (VaultScriptPubKeyMan* vault = wallet.GetVaultSPKM()) scripts = vault->GetGuardedScripts();
+    }
+    std::set<std::string> listed;
+    for (const auto& v : store["vaults"].getValues()) if (v["script"].isStr()) listed.insert(v["script"].get_str());
+    UniValue list = store["vaults"];
+    int added = 0;
+    for (const CScript& ws : scripts) {
+        if (listed.count(HexStr(ws))) continue;
+        uint256 owner;
+        std::vector<uint256> aprog, gprog;
+        int required = 0;
+        int64_t delay = 0;
+        if (!ParseGuardedScript(ws, owner, aprog, gprog, required, delay)) continue;
+        const std::string address = VaultAddressOf(ws);
+        std::string name = "Restored vault", channel;
+        {
+            LOCK(wallet.cs_wallet);
+            if (const auto* e = wallet.FindAddressBookEntry(DecodeDestination(address))) {
+                if (!e->GetLabel().empty()) name = e->GetLabel();
+                auto it = e->receive_requests.find("thc_guarded_channel");
+                if (it != e->receive_requests.end()) channel = it->second;
+            }
+        }
+        UniValue appr(UniValue::VARR), guard(UniValue::VARR);
+        for (const auto& a : aprog) appr.push_back(AddressOf(a));
+        for (const auto& g : gprog) guard.push_back(AddressOf(g));
+        UniValue info(UniValue::VOBJ);
+        info.pushKV("address", address);
+        info.pushKV("script", HexStr(ws));
+        info.pushKV("name", name);
+        info.pushKV("owner", AddressOf(owner));
+        info.pushKV("owner_key", AddressOf(owner));
+        info.pushKV("approvers", appr);
+        info.pushKV("guardians", guard);
+        info.pushKV("required", required);
+        info.pushKV("delay_blocks", delay);
+        if (!channel.empty()) info.pushKV("channel", channel);
+        info.pushKV("created", GetTime());
+        info.pushKV("restored", true);
+        list.push_back(info);
+        for (const auto& a : appr.getValues()) if (!InList(store["contacts"], a.get_str())) SetList(store, "contacts", a.get_str(), true);
+        for (const auto& g : guard.getValues()) if (!InList(store["contacts"], g.get_str())) SetList(store, "contacts", g.get_str(), true);
+        ++added;
+    }
+    if (added) store.pushKV("vaults", list);
+    return added;
+}
+
 int Sync(CWallet& wallet, const Keys& keys, UniValue& store)
 {
+    int adopted = AdoptGuarded(wallet, keys, store);
     const int64_t now = GetTime();
     UniValue seen = store["seen"];
     UniValue fresh(UniValue::VOBJ);
@@ -602,7 +744,7 @@ int Sync(CWallet& wallet, const Keys& keys, UniValue& store)
     store.pushKV("seen", fresh);
     store.pushKV("messages", messages);
     store.pushKV("next_id", next_id);
-    return added;
+    return added + adopted;
 }
 
 std::shared_ptr<CWallet> UnlockedWallet(const JSONRPCRequest& request)
@@ -1004,6 +1146,7 @@ RPCHelpMan createguardedvault()
             {RPCResult::Type::STR, "address", "The guarded vault address (thc1y...). Send savings here."},
             {RPCResult::Type::STR_HEX, "script", "The vault script (also stored in the wallet and sent to every guardian)"},
             {RPCResult::Type::ARR, "invited", "", {{RPCResult::Type::STR, "", ""}}},
+            {RPCResult::Type::STR, "recovery_record", "txid of the encrypted recovery record that lets the 24 words restore this vault, or why it is missing"},
         }},
         RPCExamples{HelpExampleCli("createguardedvault", "'[\"thc1z..laptop\"]' '[\"thc1z..sister\",\"thc1z..friend\",\"thc1z..laptop\"]' 2 14 Savings")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
@@ -1062,6 +1205,14 @@ RPCHelpMan createguardedvault()
     info.pushKV("delay_blocks", delay);
     info.pushKV("channel", HexStr(std::span<const unsigned char>(GetRandHash().begin(), 32)));
     info.pushKV("created", GetTime());
+    // Recovery record: lets the 24 words alone bring this vault back (its script holds other people's keys, so it
+    // cannot be derived). If this wallet cannot pay the small fee yet, publishvaultrecovery writes it later.
+    std::string record_status;
+    try {
+        record_status = PublishGuardedRecord(*pwallet, ws, name, info["channel"].get_str());
+    } catch (const UniValue& e) {
+        record_status = "missing: " + e.find_value("message").get_str() + " (run publishvaultrecovery later)";
+    }
     {
         LOCK(g_store_mutex);
         UniValue store = LoadStore(*pwallet, keys);
@@ -1084,6 +1235,7 @@ RPCHelpMan createguardedvault()
     r.pushKV("address", address);
     r.pushKV("script", HexStr(ws));
     r.pushKV("invited", invited);
+    r.pushKV("recovery_record", record_status);
     return r;
 },
     };
@@ -1118,12 +1270,64 @@ RPCHelpMan listguardedvaults()
         v.pushKV("balance", ValueFromAmount(total));
         v.pushKV("coins", (int)utxos.size());
         v.pushKV("delay_days", v["delay_blocks"].getInt<int64_t>() / (double)BLOCKS_PER_DAY);
+        const auto rec = FindGuardedRecord(*pwallet, ScriptFromHex(v["script"].get_str()));
+        v.pushKV("recovery_record", rec ? rec->first : "missing");
+        v.pushKV("recovery_confirmations", rec ? rec->second : 0);
         owned.push_back(v);
     }
     UniValue r(UniValue::VOBJ);
     r.pushKV("owned", owned);
     r.pushKV("guarding", store["guarding"]);
     return r;
+},
+    };
+}
+
+RPCHelpMan publishvaultrecovery()
+{
+    return RPCHelpMan{"publishvaultrecovery",
+        "Write the encrypted recovery record of each guarded vault this wallet owns that does not have one yet (or of\n"
+        "the vault given). With it, the 24 words alone bring the vault back on a restore. Only this wallet's vault seed\n"
+        "can read a record. Costs a small fee per vault.\n",
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Default{""}, "Only this guarded vault (thc1y); default all that need one"},
+        },
+        RPCResult{RPCResult::Type::ARR, "", "", {{RPCResult::Type::OBJ, "", "", {
+            {RPCResult::Type::STR, "address", "The guarded vault"},
+            {RPCResult::Type::STR, "recovery_record", "txid of the new record, or the record it already has"},
+            {RPCResult::Type::BOOL, "new", "A record was written now"},
+        }}}},
+        RPCExamples{HelpExampleCli("publishvaultrecovery", "")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    auto pwallet = UnlockedWallet(request);
+    if (!pwallet) return UniValue::VNULL;
+    const std::string only = request.params[0].isNull() ? "" : request.params[0].get_str();
+    Keys keys = WITH_LOCK(pwallet->cs_wallet, return GetKeys(*pwallet));
+    UniValue vaults;
+    {
+        LOCK(g_store_mutex);
+        UniValue store = LoadStore(*pwallet, keys);
+        if (Sync(*pwallet, keys, store)) SaveStore(*pwallet, keys, store);
+        vaults = store["vaults"];
+    }
+    UniValue out(UniValue::VARR);
+    for (const auto& v : vaults.getValues()) {
+        if (!only.empty() && v["address"].get_str() != only) continue;
+        const CScript ws = ScriptFromHex(v["script"].get_str());
+        UniValue o(UniValue::VOBJ);
+        o.pushKV("address", v["address"].get_str());
+        if (const auto rec = FindGuardedRecord(*pwallet, ws)) {
+            o.pushKV("recovery_record", rec->first);
+            o.pushKV("new", false);
+        } else {
+            o.pushKV("recovery_record", PublishGuardedRecord(*pwallet, ws, v["name"].isStr() ? v["name"].get_str() : "", ChannelOf(v)));
+            o.pushKV("new", true);
+        }
+        out.push_back(o);
+    }
+    if (!only.empty() && out.empty()) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Not a guarded vault of this wallet");
+    return out;
 },
     };
 }

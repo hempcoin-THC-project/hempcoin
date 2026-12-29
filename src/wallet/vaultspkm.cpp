@@ -11,6 +11,9 @@
 #include <crypto/mldsa.h>
 #include <crypto/mlkem.h>
 #include <crypto/sha256.h>
+#include <random.h>
+#include <crypto/common.h>
+#include <crypto/chacha20poly1305.h>
 #include <hash.h>
 #include <psbt.h>
 #include <script/interpreter.h>
@@ -750,6 +753,92 @@ std::optional<CScript> VaultScriptPubKeyMan::FindVaultById(std::span<const unsig
         if (spk.size() == 34 && spk[0] == OP_2 && spk[1] == 32 && std::equal(id20.begin(), id20.end(), spk.begin() + 2)) return spk;
     }
     return std::nullopt;
+}
+
+
+// ---- Recovery records ----
+// Output: OP_RETURN <"THCR" | version 1 | 12 byte nonce | ChaCha20-Poly1305 ciphertext>.
+// Key: SHA256("THC recovery record key v1" || vault seed). No tag: a wallet tries to open every THCR record it sees,
+// so records of one wallet cannot be linked to each other by anyone without the seed.
+static const unsigned char RECOVERY_MAGIC[5] = {'T', 'H', 'C', 'R', 1};
+
+bool VaultScriptPubKeyMan::IsRecoveryRecord(const CScript& spk)
+{
+    if (spk.size() < 2 || spk[0] != OP_RETURN) return false;
+    CScript::const_iterator pc = spk.begin() + 1;
+    opcodetype op;
+    std::vector<unsigned char> data;
+    if (!spk.GetOp(pc, op, data)) return false;
+    return data.size() > sizeof(RECOVERY_MAGIC) + 12 + AEADChaCha20Poly1305::EXPANSION &&
+           std::equal(RECOVERY_MAGIC, RECOVERY_MAGIC + sizeof(RECOVERY_MAGIC), data.begin());
+}
+
+static void RecoveryKey(const std::vector<unsigned char>& seed, unsigned char out[32])
+{
+    static const std::string ctx = "THC recovery record key v1";
+    CSHA256().Write((const unsigned char*)ctx.data(), ctx.size()).Write(seed.data(), seed.size()).Finalize(out);
+}
+
+std::optional<CScript> VaultScriptPubKeyMan::SealRecoveryRecord(std::span<const unsigned char> plain) const
+{
+    std::vector<unsigned char> seed;
+    {
+        LOCK(cs_vault);
+        if (!GetSeed(seed)) return std::nullopt;
+    }
+    unsigned char key[32];
+    RecoveryKey(seed, key);
+    memory_cleanse(seed.data(), seed.size());
+    std::vector<unsigned char> data(RECOVERY_MAGIC, RECOVERY_MAGIC + sizeof(RECOVERY_MAGIC));
+    data.resize(sizeof(RECOVERY_MAGIC) + 12 + plain.size() + AEADChaCha20Poly1305::EXPANSION);
+    unsigned char* nonce = data.data() + sizeof(RECOVERY_MAGIC);
+    GetStrongRandBytes(std::span<unsigned char>(nonce, 12));
+    AEADChaCha20Poly1305 aead{std::as_bytes(std::span<const unsigned char>(key, 32))};
+    aead.Encrypt(std::as_bytes(plain), std::as_bytes(std::span<const unsigned char>(RECOVERY_MAGIC, sizeof(RECOVERY_MAGIC))),
+                 {ReadLE32(nonce), ReadLE64(nonce + 4)},
+                 std::as_writable_bytes(std::span<unsigned char>(data.data() + sizeof(RECOVERY_MAGIC) + 12, plain.size() + AEADChaCha20Poly1305::EXPANSION)));
+    memory_cleanse(key, sizeof(key));
+    return CScript() << OP_RETURN << data;
+}
+
+std::optional<std::vector<unsigned char>> VaultScriptPubKeyMan::OpenRecoveryRecord(const CScript& spk)
+{
+    if (!IsRecoveryRecord(spk)) return std::nullopt;
+    std::vector<unsigned char> seed;
+    {
+        LOCK(cs_vault);
+        if (m_meta.watch_only) return std::nullopt;
+        if (!GetSeed(seed)) {
+            // Locked: try again after unlock (a restore rescans while unlocked, so this is rare).
+            if (m_pending_records.size() < 10000) m_pending_records.push_back(spk);
+            return std::nullopt;
+        }
+    }
+    CScript::const_iterator pc = spk.begin() + 1;
+    opcodetype op;
+    std::vector<unsigned char> data;
+    spk.GetOp(pc, op, data);
+    unsigned char key[32];
+    RecoveryKey(seed, key);
+    memory_cleanse(seed.data(), seed.size());
+    const unsigned char* nonce = data.data() + sizeof(RECOVERY_MAGIC);
+    const size_t clen = data.size() - sizeof(RECOVERY_MAGIC) - 12;
+    std::vector<unsigned char> plain(clen - AEADChaCha20Poly1305::EXPANSION);
+    AEADChaCha20Poly1305 aead{std::as_bytes(std::span<const unsigned char>(key, 32))};
+    const bool ok = aead.Decrypt(std::as_bytes(std::span<const unsigned char>(nonce + 12, clen)),
+                                 std::as_bytes(std::span<const unsigned char>(RECOVERY_MAGIC, sizeof(RECOVERY_MAGIC))),
+                                 {ReadLE32(nonce), ReadLE64(nonce + 4)}, std::as_writable_bytes(std::span{plain}));
+    memory_cleanse(key, sizeof(key));
+    if (!ok) return std::nullopt;   // someone else's record
+    return plain;
+}
+
+std::vector<CScript> VaultScriptPubKeyMan::TakePendingRecords()
+{
+    LOCK(cs_vault);
+    std::vector<CScript> out;
+    out.swap(m_pending_records);
+    return out;
 }
 
 } // namespace wallet

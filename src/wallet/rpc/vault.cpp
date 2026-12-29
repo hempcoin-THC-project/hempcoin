@@ -237,7 +237,10 @@ RPCHelpMan restorevaultphrase()
     return RPCHelpMan{"restorevaultphrase",
         "Set up this wallet's vaults from a 24 word vault phrase (for a wallet that has no vaults yet, for example a new\n"
         "wallet restoring vault coins only). Then run rescanblockchain to find the coins. A restore looks 2,000 addresses ahead\n"
-        "on each chain, so coins paid after long runs of unused addresses are found too.\n",
+        "on each chain, so coins paid after long runs of unused addresses are found too. Normal vaults, hash vaults and\n"
+        "guarded vaults (from their encrypted recovery records) come back; if listguardedvaults then shows a vault, run\n"
+        "rescanblockchain once more so coins paid to it before its record are found. Vaults made from separate seeds\n"
+        "(Quantum Vault tool, cold staking, custom script vaults) are not part of the 24 words.\n",
         {
             {"phrase", RPCArg::Type::STR, RPCArg::Optional::NO, "The 24 words"},
         },
@@ -258,6 +261,8 @@ RPCHelpMan restorevaultphrase()
     // THC: look much further ahead than usual, so the rescan finds coins paid to addresses handed out after long
     // runs of unused ones (Receive or Payment Link clicked many times).
     (*res)->TopUp(RESTORE_LOOKAHEAD);
+    // Read every block on the rescan, so guarded vault recovery records are found (block filters skip them).
+    (*res)->m_recovery_scan = true;
     auto first = (*res)->ExportAddresses(false, 1);
     if (!first || first->empty()) throw JSONRPCError(RPC_WALLET_ERROR, "Could not derive vault addresses");
     return VaultAddressString(first->front());

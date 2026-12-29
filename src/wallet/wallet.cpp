@@ -5,6 +5,7 @@
 
 #include <wallet/wallet.h>
 #include <wallet/vaultspkm.h>
+#include <crypto/sha256.h>
 
 #include <bitcoin-build-config.h> // IWYU pragma: keep
 #include <addresstype.h>
@@ -633,7 +634,15 @@ bool CWallet::Unlock(const SecureString& strWalletPassphrase)
                 // Now that we've unlocked, upgrade the descriptor cache
                 UpgradeDescriptorCache();
                 // THC: an encrypted wallet derives its vault pool (and, from build 22, its hash vault list) once the seed is readable.
-                if (auto* vault = GetVaultSPKM()) vault->TopUp();
+                if (auto* vault = GetVaultSPKM()) {
+                    vault->TopUp();
+                    // Recovery records seen while locked can be opened now.
+                    const auto pending = vault->TakePendingRecords();
+                    if (!pending.empty()) {
+                        for (const CScript& spk : pending) ProcessRecoveryRecord(spk);
+                        WalletLogPrintf("THC recovery: checked %u records seen while locked; rescan if a guarded vault came back\n", pending.size());
+                    }
+                }
                 return true;
             }
         }
@@ -1482,6 +1491,14 @@ bool CWallet::SyncTransaction(const CTransactionRef& ptx, const SyncTxState& sta
         }
     }
 
+    // THC: recovery records (guarded vaults made by this vault seed) are read from every transaction, so a restore
+    // from the 24 words finds them. This runs before the coin check because the record makes the vault known.
+    if (GetVaultSPKM()) {
+        for (const CTxOut& o : ptx->vout) {
+            if (VaultScriptPubKeyMan::IsRecoveryRecord(o.scriptPubKey)) ProcessRecoveryRecord(o.scriptPubKey);
+        }
+    }
+
     if (!AddToWalletIfInvolvingMe(ptx, state, update_tx, rescanning_old_block))
         return false; // Not one of ours
 
@@ -1955,7 +1972,9 @@ CWallet::ScanResult CWallet::ScanForWalletTransactions(const uint256& start_bloc
     ScanResult result;
 
     std::unique_ptr<FastWalletRescanFilter> fast_rescan_filter;
-    if (chain().hasBlockFilterIndex(BlockFilterType::BASIC)) fast_rescan_filter = std::make_unique<FastWalletRescanFilter>(*this);
+    // THC: a restore from the 24 words must read every block, because block filters leave out recovery records.
+    const bool thc_recovery_scan = GetVaultSPKM() && GetVaultSPKM()->m_recovery_scan;
+    if (chain().hasBlockFilterIndex(BlockFilterType::BASIC) && !thc_recovery_scan) fast_rescan_filter = std::make_unique<FastWalletRescanFilter>(*this);
 
     WalletLogPrintf("Rescan started from block %s... (%s)\n", start_block.ToString(),
                     fast_rescan_filter ? "fast variant using block filters" : "slow variant inspecting all blocks");
@@ -5863,4 +5882,33 @@ CAmount CWallet::GetTxGasFee(const std::vector<CRecipient>& vecSend)
     }
     return GetTxGasFee(txNew);
 }
+
+bool CWallet::ProcessRecoveryRecord(const CScript& spk)
+{
+    AssertLockHeld(cs_wallet);
+    VaultScriptPubKeyMan* vault = GetVaultSPKM();
+    if (!vault) return false;
+    const auto plain = vault->OpenRecoveryRecord(spk);
+    if (!plain) return false;
+    // Guarded vault record: 0x01 | channel (32) | name length (1) | name | witness script
+    const std::vector<unsigned char>& p = *plain;
+    if (p.size() < 1 + 32 + 1 || p[0] != 0x01) return true;
+    const size_t name_len = p[33];
+    if (p.size() < 34 + name_len + 10) return true;
+    const std::string channel = HexStr(std::span<const unsigned char>(p.data() + 1, 32));
+    const std::string name(p.begin() + 34, p.begin() + 34 + name_len);
+    const CScript ws(p.begin() + 34 + name_len, p.end());
+    uint256 program;
+    CSHA256().Write(ws.data(), ws.size()).Finalize(program.begin());
+    const CTxDestination dest = WitnessUnknown{4, std::vector<unsigned char>(program.begin(), program.end())};
+    const bool known = vault->IsGuarded(GetScriptForDestination(dest));
+    WalletBatch batch(GetDatabase());
+    if (!vault->AddGuarded(batch, ws)) return true;
+    const auto* entry = FindAddressBookEntry(dest);
+    if (!entry || entry->GetLabel().empty()) SetAddressBook(dest, name.empty() ? "Restored vault" : name, AddressPurpose::RECEIVE);
+    SetAddressReceiveRequest(batch, dest, "thc_guarded_channel", channel);
+    if (!known) WalletLogPrintf("THC recovery: guarded vault %s (%s) brought back from its recovery record\n", EncodeDestination(dest), name);
+    return true;
+}
+
 } // namespace wallet

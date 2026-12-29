@@ -137,6 +137,16 @@ public:
     bool IsHashVault(const CScript& script_pubkey) const;
     //! The wallet's own thc1z vault whose program starts with these 20 bytes (its contract identity), if any.
     std::optional<CScript> FindVaultById(std::span<const unsigned char> id20) const;
+    //! Recovery records (build 22): small encrypted OP_RETURN outputs ("THCR") that let the 24 words alone bring
+    //! back what cannot be derived from them, such as a guarded vault's script. Only this vault seed can open one.
+    //! Seal needs the seed (wallet unlocked). Open returns the plaintext of a record that belongs to this seed; while
+    //! the wallet is locked it queues THCR records for TakePendingRecords() after unlock.
+    std::optional<CScript> SealRecoveryRecord(std::span<const unsigned char> plain) const;
+    std::optional<std::vector<unsigned char>> OpenRecoveryRecord(const CScript& spk);
+    std::vector<CScript> TakePendingRecords();
+    static bool IsRecoveryRecord(const CScript& spk);
+    //! Set by a restore from words: rescans then read every block (block filters leave out data outputs).
+    bool m_recovery_scan{false};
     std::vector<CScript> GetGuardedScripts() const;
     //! Sign msg with the key of one of this wallet's vault addresses. Returns the public key too.
     bool SignWithProgram(const uint256& program, const char* ctx, std::span<const unsigned char> msg,
@@ -170,7 +180,8 @@ private:
     std::map<CScript, VaultAddress> m_scripts GUARDED_BY(cs_vault);
     std::map<CScript, CScript> m_guarded GUARDED_BY(cs_vault);   //!< scriptPubKey -> witness script
     std::map<std::pair<bool, uint32_t>, CScript> m_by_index GUARDED_BY(cs_vault);
-    std::map<CScript, uint32_t> m_hash GUARDED_BY(cs_vault);     //!< hash vault scriptPubKey -> index
+    std::map<CScript, uint32_t> m_hash GUARDED_BY(cs_vault);
+    std::vector<CScript> m_pending_records GUARDED_BY(cs_vault);   //!< THCR records seen while locked     //!< hash vault scriptPubKey -> index
     uint32_t m_derived[2] GUARDED_BY(cs_vault){0, 0};           //!< addresses known per chain (external, internal)
 
     bool GetSeed(std::vector<unsigned char>& out) const EXCLUSIVE_LOCKS_REQUIRED(cs_vault);
