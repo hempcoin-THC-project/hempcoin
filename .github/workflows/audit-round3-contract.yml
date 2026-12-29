@@ -62,8 +62,9 @@ jobs:
           cd contracts/names
           SOLC=$(ls ~/.solc-select/artifacts/solc-0.8.24/solc-0.8.24 2>/dev/null || find ~/.solc-select /tmp/sl -name 'solc-0.8.24*' -type f | head -1)
           echo "solc binary: $SOLC"; "$SOLC" --version
+          echo '{"optimizer":{"enabled":true,"runs":200},"evmVersion":"shanghai"}' > solc_settings.json
           timeout 4200 docker run --rm --network host -v "$PWD":/src -v "$SOLC":/usr/local/bin/solc:ro --entrypoint myth mythril/myth \
-            analyze /src/THCNames.sol --solc-args "--optimize --optimize-runs 200 --evm-version shanghai" --execution-timeout 3600 -t 2 -o markdown > /tmp/myth.md 2>&1 || echo "mythril exit $?"
+            analyze /src/THCNames.sol --solc-json /src/solc_settings.json --execution-timeout 3600 -t 2 -o markdown > /tmp/myth.md 2>&1 || echo "mythril exit $?"
           head -n 300 /tmp/myth.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
