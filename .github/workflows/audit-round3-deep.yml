@@ -23,6 +23,7 @@ jobs:
     steps:
       - name: Query the US National Vulnerability Database for each exact version
         run: |
+          pip install --break-system-packages -q packaging
           python3 - <<'EOF'
           import json, time, urllib.request, urllib.parse
           libs = [  # name, CPE vendor:product, version (from depends/packages, appendix G.3)
@@ -45,8 +46,35 @@ jobs:
               else:
                   print(f"== {name} {ver}: QUERY FAILED"); continue
               vs = d.get("vulnerabilities", [])
-              print(f"== {name} {ver}: {len(vs)} CVE(s) matching this version")
-              for v in vs:
+              from packaging.version import Version, InvalidVersion
+              def V(s):
+                  try: return Version(s)
+                  except InvalidVersion: return None
+              mine = V(ver); prod = vp.split(":")[1]
+              def affects(c):
+                  for cfg in c.get("configurations", []):
+                      for node in cfg.get("nodes", []):
+                          for m in node.get("cpeMatch", []):
+                              if not m.get("vulnerable"): continue
+                              p = m["criteria"].split(":")
+                              if p[4] != prod: continue
+                              exact = p[5]
+                              lo_i, lo_e = m.get("versionStartIncluding"), m.get("versionStartExcluding")
+                              hi_i, hi_e = m.get("versionEndIncluding"), m.get("versionEndExcluding")
+                              if not any((lo_i, lo_e, hi_i, hi_e)):
+                                  if exact == ver: return True
+                                  continue
+                              if exact not in ("*", "-") and exact != ver: continue
+                              ok = True
+                              if lo_i and V(lo_i) and not mine >= V(lo_i): ok = False
+                              if lo_e and V(lo_e) and not mine > V(lo_e): ok = False
+                              if hi_i and V(hi_i) and not mine <= V(hi_i): ok = False
+                              if hi_e and V(hi_e) and not mine < V(hi_e): ok = False
+                              if ok: return True
+                  return False
+              hits = [v for v in vs if affects(v["cve"])]
+              print(f"== {name} {ver}: {len(hits)} CVE(s) affect this exact version (of {len(vs)} listed for the product)")
+              for v in hits:
                   c = v["cve"]; m = c.get("metrics", {})
                   sc = ""
                   for k in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
@@ -114,13 +142,13 @@ jobs:
           EOF
           S=$GITHUB_WORKSPACE/src/crypto
           gcc -O2 -g -I$S/mldsa44 mldsa.c $S/mldsa44/*.c -o mldsa
-          gcc -O2 -g -I$S/mlkem768 mlkem.c $(ls $S/mlkem768/*.c | grep -v randombytes.c) -o mlkem -Wl,--unresolved-symbols=ignore-all
+          gcc -O2 -g -I$S/mlkem768 mlkem.c $S/mlkem768/*.c $S/mldsa44/fips202.c -o mlkem
           gcc -O2 -g -I$S/slhdsa slhdsa.c $S/slhdsa/*.c -o slhdsa
       - name: Run under Valgrind and list every place a secret decides a branch or a memory address
         run: |
           cd /tmp/ct
           for p in mldsa mlkem slhdsa; do
-            valgrind --tool=memcheck --track-origins=yes --error-exitcode=0 ./$p > /dev/null 2> $p.vg
+            valgrind --tool=memcheck --track-origins=yes --error-exitcode=0 ./$p > $p.out 2> $p.vg || echo "  $p exited with $?"; tail -1 $p.out
             n=$(grep -c -E "Conditional jump or move depends on uninitialised|Use of uninitialised value of size" $p.vg)
             echo "== $p: $n Valgrind reports (secret dependent branch or address)"
             grep -A3 -E "Conditional jump or move depends on uninitialised|Use of uninitialised value of size" $p.vg | grep -E "at 0x|by 0x" | sed -E 's/^==[0-9]+==\s+//' | sort | uniq -c | sort -rn | head -25
@@ -136,7 +164,7 @@ jobs:
       - name: Install build tools and test modules
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config python3 python3-pip libevent-dev libboost-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+          sudo apt-get install -y build-essential cmake pkg-config python3 python3-pip libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
           pip install --break-system-packages dilithium-py slh-dsa eth-abi coincurve pycryptodome base58
       - name: Build the node with ASan and UBSan
         run: |
@@ -178,7 +206,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config python3 libevent-dev libboost-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+          sudo apt-get install -y build-essential cmake pkg-config python3 libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
       - uses: github/codeql-action/init@v4
         with:
           languages: c-cpp
