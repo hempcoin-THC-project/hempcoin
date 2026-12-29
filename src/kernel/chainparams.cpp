@@ -327,9 +327,10 @@ public:
         consensus.nThcRescueHeight = 20000; // turned on later on the running testnet so it does not split
         consensus.nThcJackpotV2Height = 20000; // new jackpot draw and caps, same switch height so the testnet does not split
         consensus.nThcVaultSenderHeight = 20000; // vault coins get their own contract identity from the same switch
-        // Build 22: failed vault paid contract calls refund their coins to the vault. Off on testnet until Tim sets the
-        // switch height with the January rule changes (placeholder far ahead); on from the start on mainnet and regtest.
-        consensus.nThcVaultValueRefundHeight = 99999999;
+        // Build 22: coins sent with a failed vault paid contract call come back to the vault, and coins a contract sends
+        // to the vault calling it land in that vault. Testnet switch at 56,500 (Tim, Dec 28: about 3 days after the
+        // build 22 release at height 48,061); on from the start on mainnet and regtest.
+        consensus.nThcVaultValueRefundHeight = 56500;
     }
 };
 /**
