@@ -12,9 +12,10 @@ year1 = sum(parts.values())
 limit = C.limit_supply()
 s8 = dict(C.supply_curve(8))[8]
 
-SUITES = [('Script vaults, cold staking, canary', 64), ('Vault wallet and exchange flow', 33), ('Vault staking and claim rule', 31),
-          ('Hash vault, EVM verifier, anchors', 28), ('Quantum vault spends', 21), ('OG badges contract', 16),
-          ('Stress: two stakers, corruptions, P2P sync', 13), ('Fuzzing script and cold vault spends', 5), ('Anchor tools', 4)]
+# Build 22 full run, December 28, 2026: 41 test files, every check passing, grouped for reading.
+SUITES = [('Wallet: vaults, sends, backups, restore', 121), ('Staking, rewards and jackpots', 83), ('Script vaults, cold staking, canary', 71),
+          ('Network: attacks, sync, storage, scale', 64), ('THC names, contracts, badges', 58), ('Carried over coins and claims', 46),
+          ('Hash vault and EVM verifier', 28), ('Quantum vault spends', 21), ('Messaging and Bitcoin anchors', 6)]
 
 sig_chart = C.hbar([
     ('Elliptic curve (today)', 105, 'ECDSA: about 72 byte signature plus 33 byte public key. Breakable by a large quantum computer.'),
@@ -158,7 +159,7 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <div id="tt"></div>
 <header class="cover"><div class="in">
  <div>
-  <div class="kicker">Whitepaper · Version 3.0 · December 2026</div>
+  <div class="kicker">Whitepaper · Version 3.1 · December 2026</div>
   <h1>HempCoin <em>THC</em></h1>
   <p class="lead">HempCoin since 2013, fair launched in 2014, and now upgraded to its own post quantum layer 1. Every holder carried over. No premine, no admin key, and a supply cap no one can raise.</p>
   <div class="stats">
@@ -227,8 +228,8 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <p class="big">A vault is an address whose coins can only move with a post quantum signature. Every node enforces it from block 0, with no activation switch.</p>
 <table><thead><tr><th>Vault</th><th>Signature</th><th>What it is for</th></tr></thead><tbody>
 <tr><td><span class="mono">thc1z</span> vault</td><td>FIPS 204 (ML DSA 44), lattice based</td><td>Everyday holding, payments and staking. The wallet makes these by default.</td></tr>
-<tr><td><span class="mono">thc1r</span> hash vault</td><td>FIPS 205 (SLH DSA), SHA256 only</td><td>Long term storage on the most conservative assumption in cryptography.</td></tr>
-<tr><td><span class="mono">thc1y</span> script vault</td><td>Post quantum checks only</td><td>Multisig for teams and exchanges, inheritance, and atomic swap locks that work with Bitcoin and Ethereum.</td></tr>
+<tr><td><span class="mono">thc1r</span> hash vault</td><td>FIPS 205 (SLH DSA), SHA256 only</td><td>Long term storage on the most conservative assumption in cryptography. The wallet makes them from the same 24 words as its other vaults.</td></tr>
+<tr><td><span class="mono">thc1y</span> script vault</td><td>Post quantum checks only</td><td>Guarded savings, multisig for teams and exchanges, inheritance, and atomic swap locks that work with Bitcoin and Ethereum.</td></tr>
 <tr><td><span class="mono">thc19</span> cold staking vault</td><td>Two FIPS 204 keys</td><td>The staking server can only restake; it can never send coins or keep rewards. The spend key stays offline.</td></tr>
 </tbody></table>
 {figure(sig_chart, 'Post quantum security costs bytes: what one spend carries. THC prices this honestly in fees and sizes its blocks for it.')}
@@ -245,7 +246,7 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 {figure(C.defense_diagram(), 'Six layers of protection, from the first block to the post quantum freeze.')}
 <h3>Tested like it matters</h3>
 <p>Every rule in this paper has an automated test that tries to break it. Every post quantum signature the node produced was also recomputed by independent reference code and matched byte for byte. On top of the counted checks below, 3,800 randomly corrupted vault spends and blocks were all refused, and nodes stayed healthy.</p>
-{figure(tests_chart, f'{sum(v for _, v in SUITES)} automated checks across nine suites, all passing on the release code. Qtum\'s own staking and segwit tests also pass.')}
+{figure(tests_chart, f'{sum(v for _, v in SUITES)} automated checks in 41 test files, all passing on the build 22 code, plus functional tests for messaging, guarded vaults and their recovery. Qtum\'s own staking and segwit tests also pass.')}
 <div class="callout"><b>Not yet independently audited.</b> The code has been through two internal review rounds that found and fixed real issues. An outside security firm will review it before mainnet, and the report will be published.</div>
 </section>
 
@@ -284,9 +285,9 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <section id="usecases"><div class="num">09</div><h2>What THC <em>does</em></h2>
 <p>A chain is worth what people can build and do on it. THC combines money, smart contracts and post quantum custody on one network, with a focus on the hemp and agriculture economy that gave it its name.</p>
 <div class="grid3">
- {card('Payments and savings', 'Fast, final payments every 32 seconds, with change kept in post quantum vaults by default.', 'At launch')}
+ {card('Payments and savings', 'Fast, final payments every 32 seconds, with change kept in post quantum vaults by default. Payments too large for one transaction go out in parts by themselves, and holders can pick which coins pay.', 'At launch')}
  {card('Staking', 'Any holder can stake, from a normal wallet, a vault, or a cold staking vault with the spend key offline.', 'At launch')}
- {card('Smart contracts and tokens', 'Solidity contracts and tokens on an Ethereum compatible engine, with a built in post quantum signature verifier.', 'At launch')}
+ {card('Smart contracts and tokens', 'Solidity contracts and tokens on an Ethereum compatible engine, with a built in post quantum signature verifier. Vault coins call contracts directly, so contracts keep working after old style coins freeze.', 'At launch')}
  {card('Team and exchange custody', 'Post quantum multisig up to 15 keys, watch only wallets and offline PSBT signing.', 'Built')}
  {card('Inheritance', 'A vault the owner controls, which passes to an heir if the coins sit unmoved for a set time.', 'Built')}
  {card('Cross chain swaps', 'Hash time locked vaults compatible with Bitcoin and Ethereum atomic swaps.', 'Built')}
@@ -294,11 +295,11 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
  {card('AI agent access', 'A server that lets AI assistants read the THC chain. Sending stays off unless the user allows it.', 'Built')}
  {card('Quantum Canary bounty', 'A public prize locked to a key nobody holds. Anyone can add to it. If someone ever claims it, the world learns elliptic curve keys have fallen, and THC freezes old style coins at once.', 'At launch')}
  {card('Encrypted messaging', 'Messages between wallets, encrypted with ML KEM (NIST FIPS 203) so they stay private after quantum computers arrive. Notes on payments, invoices and HempTRAC chat.', 'Built')}
- {card('THC names', 'Readable names like tim.thc that point to a vault, in place of long addresses.', 'Planned', 'plan')}
+ {card('THC names', 'Pay tim.thc instead of a long address. Names are paid by the year; every fee stays locked in the names contract forever, and the wallet warns when a name is brand new. No admin key: prices change only by a holder vote.', 'Built')}
  {card('Sign in with THC', 'Website login with a post quantum signature from your wallet. No password to steal.', 'Built')}
  {card('Document notary', 'Stamp the fingerprint of any file on THC as proof it existed and has not changed. Check any file against its stamp in the wallet.', 'Built')}
  {card('Payment links and QR', 'Request links and QR codes for shops, farms and dispensaries, with an amount, a note and a receipt.', 'Built')}
- {card('Guarded vaults', 'Savings that need a second approval to move, and guardians who can recover them if a wallet is lost. Approvals arrive as encrypted messages.', 'Built')}
+ {card('Guarded vaults', 'Savings that need a second approval to move, and guardians who can recover them if a wallet is lost. Approvals arrive as encrypted messages, and the owner\'s 24 words bring the vault back on a new computer.', 'Built')}
  {card('Scam shield', 'Every send is checked for lookalike addresses, first time payees, very large sends and a daily limit before it goes out.', 'Built')}
  {card('AI agent payments', 'Let an AI assistant pay small amounts in THC, only within limits the owner sets.', 'Built')}
  {card('Provable randomness', 'A public random feed from the lucky block draw, for fair games, drops and contests.', 'Planned', 'plan')}
@@ -334,6 +335,7 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <p>THC separates what must never change from what may need tuning.</p>
 <div class="grid2">
  {card('Fixed forever', 'The 300M cap, the reward schedule, the post quantum rules and the migration dates. No vote, key or person can change them.')}
+ {card('THC name prices: a holder vote', 'Holders lock THC in the names contract to vote. Each price moves at most 2x per vote and at most once every 180 days, votes last 30 days, enough THC must take part, and years already paid never change. Locked THC comes back after the vote.', 'Built')}
  {card('Proposed: a network settings vote', 'Technical settings within hard limits, at most a 2x change per vote, a majority of all stake, notice plus two weeks of voting plus a two week delay, ending after 4 years. Waiting on community feedback before anything is final.', 'Proposed', 'explore')}
 </div>
 </section>
@@ -341,11 +343,11 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 <section id="roadmap"><div class="num">13</div><h2>Roadmap</h2>
 <p>The order matters more than the dates: prove it, then launch it, then connect it.</p>
 <div class="road">
- <div class="stage done"><small>December 2026</small><h4>Built</h4><ul><li>Quantum upgrade</li><li>Vault wallet</li><li>Script and cold vaults</li><li>Messaging and guarded vaults</li><li>Scam shield, payment links, sign in, notary</li><li>Explorer and kits</li></ul></div>
- <div class="stage"><small>Now</small><h4>Prove it</h4><ul><li>Public testnet, live December 11</li><li>Outside security audit</li><li>Hedged signing</li><li>Reproducible builds</li><li>Bug bounty</li></ul></div>
+ <div class="stage done"><small>December 2026</small><h4>Built</h4><ul><li>Quantum upgrade</li><li>Vault wallet</li><li>Script and cold vaults</li><li>Messaging and guarded vaults</li><li>Scam shield, payment links, sign in, notary</li><li>THC names</li><li>Contract calls from vaults</li><li>Every wallet vault back from 24 words</li><li>Explorer and kits</li></ul></div>
+ <div class="stage"><small>Now</small><h4>Prove it</h4><ul><li>Public testnet, live December 11</li><li>Outside security audit</li><li>Hedged signing</li><li>Reproducible builds</li><li>Bug bounty, live since December 18</li></ul></div>
  <div class="stage b"><small>Mainnet</small><h4>Upgrade</h4><ul><li>Genesis from the snapshot</li><li>Seed nodes</li><li>Early stakers</li><li>Quantum Canary bounty page</li><li>Tracker updates</li></ul></div>
- <div class="stage b"><small>After launch</small><h4>Connect</h4><ul><li>THC phone wallet</li><li>Wrapped THC on Base and Solana</li><li>THC in MetaMask (Snap)</li><li>THC names</li><li>Exchange listings</li></ul></div>
- <div class="stage y"><small>Ongoing</small><h4>Build out</h4><ul><li>Randomness feed</li><li>Proof of reserves</li><li>HempTRAC pilots</li><li>Contract calls from vaults</li><li>Ledger app</li><li>Gift links and jackpot cards</li><li>Home staking box</li></ul></div>
+ <div class="stage b"><small>After launch</small><h4>Connect</h4><ul><li>THC phone wallet</li><li>Wrapped THC on Base and Solana</li><li>THC in MetaMask (Snap)</li><li>Exchange listings</li></ul></div>
+ <div class="stage y"><small>Ongoing</small><h4>Build out</h4><ul><li>Randomness feed</li><li>Proof of reserves</li><li>HempTRAC pilots</li><li>Ledger app</li><li>Gift links and jackpot cards</li><li>Home staking box</li></ul></div>
 </div>
 </section>
 
@@ -381,7 +383,7 @@ footer{{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 
 </ol>
 </section>
 </main></div>
-<footer><img src="data:image/png;base64,{LOGO}" width="54" height="54" alt=""><br>HempCoin THC Whitepaper · Version 3.0 · December 2026 · <a href="https://hempcoin.org">hempcoin.org</a><br>Only download THC software from hempcoin.org. Nobody from HempCoin will ever ask for your keys or seed words.</footer>
+<footer><img src="data:image/png;base64,{LOGO}" width="54" height="54" alt=""><br>HempCoin THC Whitepaper · Version 3.1 · December 2026 · <a href="https://hempcoin.org">hempcoin.org</a><br>Only download THC software from hempcoin.org. Nobody from HempCoin will ever ask for your keys or seed words.</footer>
 <script>
 (function(){{
  var tt=document.getElementById('tt');

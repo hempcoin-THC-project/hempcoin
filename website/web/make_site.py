@@ -141,10 +141,10 @@ b = sub(b, '<div class="stat"><span class="stat-n g">Top 30</span><span class="s
 # whitepaper band, right after the stats
 WPBAND = '''<!-- WHITEPAPER -->
 <section class="partner-section" id="whitepaper" style="text-align:left"><div class="wpband"><div>
-<div class="s-label">Whitepaper, Version 3.0</div>
+<div class="s-label">Whitepaper, Version 3.1</div>
 <h2>Twelve years of history,<br><span class="ac">the path forward</span></h2>
 <p class="intro" style="max-width:none">The full technical and project paper: the architecture, post quantum security, tokenomics with every number computed from the chain itself, the carried over genesis, use cases, governance, roadmap and the risks, stated plainly.</p>
-<ul><li>13 figures, interactive on the web</li><li>Supply limit about 299.6M, always under the 300M cap</li><li>215 automated checks, all passing</li><li>Written for exchanges, auditors, funders and holders</li></ul>
+<ul><li>13 figures, interactive on the web</li><li>Supply limit about 299.6M, always under the 300M cap</li><li>498 automated checks, all passing</li><li>Written for exchanges, auditors, funders and holders</li></ul>
 </div><div class="wpcover"><img src="img/coin256.png" alt="HempCoin"><b>HempCoin THC</b><span>Whitepaper · December 2026</span>
 <a href="thc-whitepaper.html" class="btn-p">Read Online</a><a href="downloads/HempCoin_THC_Whitepaper.pdf" class="btn-o" download>Download PDF</a></div></div></section>
 <hr class="div">
@@ -223,10 +223,10 @@ b = b[:b.index('<!-- BUILDERS -->')] + BUILD + b[b.index('<!-- TECHNOLOGY -->'):
 b = sub(b, 'Solidity contracts run natively, so tokens, NFTs, HempTRAC records and a future stablecoin live on one chain.', 'Solidity contracts run natively, so tokens, NFTs and HempTRAC records live on one chain.')
 RM = '''<h3 id="roadmap" style="font-family:Syne,sans-serif;font-size:.92rem;font-weight:700;color:var(--g300);margin-bottom:1rem;text-transform:uppercase;letter-spacing:.06em">Roadmap</h3>
 <div class="roadmap">
-<div class="rm"><div class="rm-ph">December 2026</div><h4>Built</h4><p>Quantum upgrade, vault wallet, script and cold vaults, encrypted messaging, guarded vaults, scam shield, payment links, sign in, notary, AI agent payments, explorer and kits.</p><span class="rm-st s-live">✓ Built</span></div>
-<div class="rm now"><div class="rm-ph">Now</div><h4>Prove It</h4><p>Public testnet live since December 11. Next: outside security audit, hedged signing, reproducible builds, bug bounty.</p><span class="rm-st s-now">Now</span></div>
+<div class="rm"><div class="rm-ph">December 2026</div><h4>Built</h4><p>Quantum upgrade, vault wallet, script and cold vaults, encrypted messaging, guarded vaults, scam shield, payment links, sign in, notary, AI agent payments, THC names, contract calls from vaults, every wallet vault back from 24 words, explorer and kits.</p><span class="rm-st s-live">✓ Built</span></div>
+<div class="rm now"><div class="rm-ph">Now</div><h4>Prove It</h4><p>Public testnet live since December 11, bug bounty live since December 18. Next: outside security audit, hedged signing, reproducible builds.</p><span class="rm-st s-now">Now</span></div>
 <div class="rm"><div class="rm-ph">Mainnet</div><h4>Upgrade</h4><p>Genesis from the snapshot, seed nodes, early stakers, the Quantum Canary bounty page, tracker updates.</p><span class="rm-st s-plan">→ Mainnet</span></div>
-<div class="rm"><div class="rm-ph">After Launch</div><h4>Connect</h4><p>THC phone wallet, wrapped THC on Base and Solana (so it shows in Phantom, MetaMask, Coinbase Wallet and Trust), native THC in MetaMask, THC names, Komodo Wallet swaps, exchange listings.</p><span class="rm-st s-plan">→ After</span></div>
+<div class="rm"><div class="rm-ph">After Launch</div><h4>Connect</h4><p>THC phone wallet, wrapped THC on Base and Solana (so it shows in Phantom, MetaMask, Coinbase Wallet and Trust), native THC in MetaMask, Komodo Wallet swaps, exchange listings.</p><span class="rm-st s-plan">→ After</span></div>
 <div class="rm"><div class="rm-ph">Ongoing</div><h4>Build Out</h4><p>Ledger app, gift links, jackpot share cards, recurring payments, home staking box, randomness feed, proof of reserves, HempTRAC pilots.</p><span class="rm-st s-plan">→ Ongoing</span></div>
 </div><p style="margin-top:1rem;font-size:.85rem;color:var(--muted)">The order matters more than the dates: prove it, then launch it, then connect it.</p>'''
 b = re.sub(r'<h3 style="font-family:Syne,sans-serif;font-size:\.92rem;font-weight:700;color:var\(--g300\);margin-bottom:1rem;text-transform:uppercase;letter-spacing:\.06em">Roadmap</h3>\s*<div class="roadmap">.*?</div></div></div>\s*</section>',
@@ -402,7 +402,7 @@ dev_body = hero('Bitcoin Core 30 · Qtum 30.3 · NIST FIPS 204 and 205',
 <section class="stable-section" id="downloads"><div class="s-label">Downloads</div>
 <h2>Documents and kits</h2>
 <div class="dlrow">
-<div class="dl"><h4>Whitepaper</h4><p>Version 3.0, December 2026. The full project and technical paper.</p><a href="thc-whitepaper.html" class="btn-p">Read Online</a><a href="downloads/HempCoin_THC_Whitepaper.pdf" class="btn-o" download>PDF</a></div>
+<div class="dl"><h4>Whitepaper</h4><p>Version 3.1, December 2026. The full project and technical paper.</p><a href="thc-whitepaper.html" class="btn-p">Read Online</a><a href="downloads/HempCoin_THC_Whitepaper.pdf" class="btn-o" download>PDF</a></div>
 <div class="dl"><h4>Exchange Integration Guide</h4><p>The guide on this page as a Markdown file for your integration team.</p><a href="downloads/THC_Exchange_Integration_Guide.md" class="btn-p" download>Download .md</a></div>
 <div class="dl"><h4>Quantum Upgrade Notes</h4><p>Consensus rules, commands, tests and known limits, as a Markdown file.</p><a href="downloads/THC_Quantum_Upgrade.md" class="btn-p" download>Download .md</a></div>
 <div class="dl"><h4>Verify Genesis Kit</h4><p>Rebuild every launch balance from the old chain and compare with the new chain.</p><a href="downloads/THC_Verify_Genesis.zip" class="btn-p" download>Download .zip</a></div>
@@ -429,7 +429,11 @@ wal_body = hero('Built and tested · Downloads open with the public testnet',
 <h2>Everything a holder needs,<br><span class="ac">in one wallet</span></h2><div class="p-grid">''' + ''.join([
     card('Built', 'live', 'Vault Addresses by Default', 'Receive gives you a thc1z address. Coins there only move with a NIST FIPS 204 post quantum signature, enforced by every node.'),
     card('Built', 'live', 'Vault Change', 'When you send, the change goes back into a vault, so your coins stay protected without thinking about it.'),
-    card('Built', 'live', 'One Backup Covers All', 'Vault keys come from the wallet\'s own HD key, so a normal wallet backup recovers every vault. You can also write them down as 24 words.'),
+    card('Built', 'live', 'One Backup Covers All', 'Vault keys come from the wallet\'s own HD key, so a normal wallet backup recovers every vault. You can also write them down as 24 words; they bring back your vaults, maximum safety vaults and guarded vaults.'),
+    card('Built', 'live', 'Pay a Name', 'Type a name like tim.thc in Send instead of a long address. The wallet shows where it goes and warns you when a name is brand new.'),
+    card('Built', 'live', 'Get Your Own Name', 'THC Tools, Get a name like tim.thc: pick a name, pay by the year, renew, point it at another address or give it away. Every fee stays locked forever.'),
+    card('Built', 'live', 'Maximum Safety Vault', 'Move savings into a thc1r hash vault made from your 24 words. Its security rests on SHA256 alone. It does not stake.'),
+    card('Built', 'live', 'Choose Which Coins Pay', 'Tick the coins or addresses that should pay. Payments too big for one transaction go out in parts by themselves.'),
     card('Built', 'live', 'Import Old Keys', 'Paste your Komodo era private key (it starts with U). Your carried over coins show up at once. No portal, no swap form.'),
     card('Built', 'live', 'Claim Old Coins', 'One button moves carried over coins into a vault. The chain only lets them move into vaults, so every carried over coin ends up protected.'),
     card('Built', 'live', 'Stake From a Vault', 'Vault coins earn staking rewards. Each block is signed with a post quantum key and the reward goes back into the same vault.'),
@@ -510,7 +514,7 @@ t_head, t_body = tools_head, tools[len(tools_head):]
 t_body = t_body.replace(re.search(r'<div class="nav-links">.*?</div>', t_body, re.S).group(0), NAV_LINKS, 1)
 t_body = t_body.replace('<a href="#" class="nav-logo">', '<a href="index.html" class="nav-logo">')
 t_body = t_body.replace('handles wallets with tens of thousands of staking addresses.</p>', 'handles wallets with tens of thousands of staking addresses.</p>\n<div style="margin:1.2rem 0;padding:1rem 1.2rem;border:1px solid rgba(226,77,139,.55);background:rgba(90,20,45,.35);border-radius:14px;color:#ffd0e2;max-width:820px"><b style="color:#ff9cc3">Keep your keys to yourself.</b> HempCoin will never ask you to paste a private key into any website, form, chat or email, and there is no claim site. This tool runs offline and sends nothing. Your keys only ever go into your own HempCoin wallet.</div>', 1)
-t_body = sub(t_body, '8,896 wallets have not moved since 2019. If you ever held THC, your coins are waiting on the new chain under the same keys. These free tools help you get them.',
+t_body = sub(t_body, '8,897 wallets have not moved since 2019. If you ever held THC, your coins are waiting on the new chain under the same keys. These free tools help you get them.',
              'If you held THC on the Komodo chain at the snapshot block, block 3,031,022 (a block Komodo itself notarized), your coins are waiting on the new chain under the same keys. 8,896 of those wallets have not moved since 2019. These free tools help you get them.')
 t_body = sub(t_body, '<div class="btns"><a href="#keys" class="btn-p">Get Your Private Keys</a><a href="#verify" class="btn-o">Verify Genesis →</a></div>',
              '<div class="btns"><a href="#keys" class="btn-p">Get Your Private Keys</a><a href="#verify" class="btn-o">Verify Genesis →</a><a href="wallets.html" class="btn-o">The New Wallet</a></div>')
@@ -595,7 +599,8 @@ if TESTNET_LIVE:
                    'Try HempCoin <span class="ac">before it counts.</span>',
                    'Seedling runs the same rules as mainnet: post quantum vaults, claiming old coins, vault staking and jackpots. The coins are worthless on purpose. Break it, report it, learn it.',
                    f'<a href="wallets.html#downloads" class="btn-p">Download the Wallet</a><a href="{EXPLORER}" class="btn-o" target="_blank" rel="noopener">Explorer and Faucet →</a>') + f'''
-<section class="wallet-section"><div class="s-label">Start in three steps</div><h2>Join the testnet</h2>
+<section class="wallet-section"><div class="callx" style="margin:0 0 1.5rem"><b>Build 22 is out: update before block 56,500.</b> At block 56,500 (about January 1) the testnet turns on two fixes that keep coins safe when a vault pays a contract. Wallets and nodes older than build 22 stop following the chain at that block. After it, THC names (tim.thc) come to Seedling.</div>
+<div class="s-label">Start in three steps</div><h2>Join the testnet</h2>
 <div class="p-grid">
 <div class="p-card"><h4>1. Download</h4><p>Get the wallet for <a href="{REL}HempCoin-win64.zip">Windows</a>, <a href="{REL}HempCoin-macos.tar.gz">Mac</a> or <a href="{REL}HempCoin-linux64.tar.gz">Linux</a>. Check the file against <a href="{REL}SHA256SUMS.txt">SHA256SUMS.txt</a>.</p></div>
 <div class="p-card"><h4>2. Start it in testnet mode</h4><p>Windows: unzip, then open <b>Start HempCoin Testnet.exe</b>. If Windows says it protected your PC, click More info, then Run anyway (the test build is not signed yet). Mac: unzip, right click hempcoin-qt and choose Open the first time (the test build is not notarized), or run <code>./hempcoin-qt -testnet</code> in Terminal. Linux: <code>./hempcoin-qt -testnet</code>.</p></div>
