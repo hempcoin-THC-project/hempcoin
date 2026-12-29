@@ -1,5 +1,5 @@
 # One time Mac build for Seedling build 22 (Dec 29, 2026). GitHub's macos-15 machines were unavailable
-# three times, so this builds the same code (commit c5251c5) on macos-14 (Apple Silicon) and adds it
+# three times, so this builds the same code (commit c5251c5) on macos-26 (Apple Silicon) and adds it
 # to the existing seedling-build-22 release. Runs only on pushes to this branch.
 name: HempCoin Mac build 22
 
@@ -13,7 +13,7 @@ permissions:
 jobs:
   macos:
     name: macOS (Apple Silicon)
-    runs-on: macos-14
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
