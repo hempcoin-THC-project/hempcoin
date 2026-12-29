@@ -65,12 +65,7 @@ UniValue transactionReceiptToJSON(const QtumTransactionReceipt& txRec)
 std::string NormalizeThcName(const std::string& input)
 {
     std::string n = ToLower(util::TrimString(input));
-    for (const std::string suffix : {".thc", "@thc"}) {
-        if (n.size() > suffix.size() && n.compare(n.size() - suffix.size(), suffix.size(), suffix) == 0) {
-            n.resize(n.size() - suffix.size());
-            break;
-        }
-    }
+    if (n.size() > 4 && n.compare(n.size() - 4, 4, ".thc") == 0) n.resize(n.size() - 4);
     // Same rule as the contract: 3 to 32 characters, a to z, 0 to 9, single hyphens inside.
     if (n.size() < 3 || n.size() > 32) return "";
     for (size_t i = 0; i < n.size(); ++i) {
@@ -142,7 +137,25 @@ UniValue ResolveThcName(const std::string& input, ChainstateManager& chainman, c
         const uint64_t len = AbiWord64(out, off / 32);
         if (off + 32 + len <= out.size()) target.assign(out.begin() + off + 32, out.begin() + off + 32 + len);
     }
-    if (target.empty()) { r.pushKV("status", "free"); return r; }
+    if (target.empty()) {
+        // A free name can still be reserved (held for the registry's creator, who pays the normal price).
+        std::string reservedBy;
+        {
+            std::vector<unsigned char> q = ParseHex("972940f8");
+            q.insert(q.end(), data.begin() + 4, data.end());
+            LOCK(cs_main);
+            TemporaryState ts(globalState);
+            std::vector<ResultExecute> res = CallContract(dev::Address(reg), q, chainman.ActiveChainstate(), chainman.ActiveChain().Height(), dev::Address(), 0, 0);
+            if (!res.empty() && res[0].execRes.excepted == dev::eth::TransactionException::None && res[0].execRes.output.size() >= 32) {
+                const std::vector<unsigned char>& o = res[0].execRes.output;
+                if (std::any_of(o.begin() + 12, o.begin() + 32, [](unsigned char c) { return c != 0; }))
+                    reservedBy = HexStr(std::span<const unsigned char>(o.data() + 12, 20));
+            }
+        }
+        r.pushKV("status", reservedBy.empty() ? "free" : "reserved");
+        if (!reservedBy.empty()) r.pushKV("reserved_for", reservedBy);
+        return r;
+    }
     const CScript script(target.begin(), target.end());
     CTxDestination dest;
     r.pushKV("status", "registered");

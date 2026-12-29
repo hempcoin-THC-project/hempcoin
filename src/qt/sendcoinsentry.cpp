@@ -134,6 +134,8 @@ bool SendCoinsEntry::resolveName(const QString& text)
                     tr("Careful: this name is new (registered %1). Check the address with the person before you send.").arg(when) +
                     "</span>";
         }
+    } else if (status == "reserved") {
+        html = "<span style='color:#c00000'>" + tr("%1 is reserved and not in use yet. Check the spelling.").arg(m_nameText.toHtmlEscaped()) + "</span>";
     } else if (status == "free") {
         html = "<span style='color:#c00000'>" + tr("Nobody owns %1. Check the spelling.").arg(m_nameText.toHtmlEscaped()) + "</span>";
     } else if (status == "no_registry") {

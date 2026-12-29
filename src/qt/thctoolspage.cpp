@@ -450,7 +450,7 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     auto* names = new QPushButton(tr("Get a name like tim.thc"));
     names->setObjectName("thcLink");
     names->setCursor(Qt::PointingHandCursor);
-    names->setToolTip(tr("A name people can pay instead of a long address. tim.thc and tim@thc are the same name."));
+    names->setToolTip(tr("A name people can pay instead of a long address. Anyone can type it in Send."));
     connect(names, &QPushButton::clicked, this, &ThcToolsPage::thcNames);
     vaultBox->addWidget(names, 0, Qt::AlignLeft);
     earnLabel = new QLabel;
@@ -1464,7 +1464,7 @@ void ThcToolsPage::combineVaultCoins()
 }
 
 // THC build 22: hash vaults (thc1r) held by the wallet, from the same master seed as the 24 words.
-// ---- THC names (build 22): tim.thc and tim@thc ----
+// ---- THC names (build 22): tim.thc ----
 
 static std::string abiWord(uint64_t v)
 {
@@ -1503,8 +1503,8 @@ void ThcToolsPage::thcNames()
         d->resize(std::max(d->width(), 700), std::max(h, d->minimumSizeHint().height()));
     };
     v->addWidget(wrapLabel(tr(
-        "<p><b>Get a name people can pay, like tim.thc.</b> tim.thc and tim@thc are the same name. Anyone can type it in Send "
-        "instead of a long address.</p>"
+        "<p><b>Get a name people can pay, like tim.thc.</b> Anyone can type it in Send instead of a long "
+        "address.</p>"
         "<p>Names are paid by the year, up to 10 years at once. Shorter names cost more. The fee is locked in the names contract "
         "forever: nobody receives it, not even the HempCoin team. If a name runs out, you have 30 days to renew before others can take it.</p>")));
     auto* row = new QHBoxLayout;
@@ -1598,7 +1598,7 @@ void ThcToolsPage::thcNames()
         regBtn->hide(); renewBtn->hide(); ownerBox->hide(); st->setText("");
         try {
             std::string typed = nameEdit->text().trimmed().toStdString();
-            if (typed.find('.') == std::string::npos && typed.find('@') == std::string::npos) typed += ".thc";
+            if (typed.find('.') == std::string::npos) typed += ".thc";
             UniValue p(UniValue::VARR);
             p.push_back(typed);
             const UniValue r = rpc("resolvename", p, false);
@@ -1611,6 +1611,21 @@ void ThcToolsPage::thcNames()
             S->price = satsToThc(abiOutWord(price, 0)).toStdString();
             const QString nm = QString::fromStdString(S->key) + ".thc";
             const QString priceText = fmtThc(QString::fromStdString(S->price).toDouble());
+            if (status == "reserved") {
+                S->registered = false;
+                UniValue rp(UniValue::VARR);
+                rp.push_back(r["reserved_for"].get_str());
+                S->ownerVault = rpc("findvaultbyid", rp).get_str();
+                if (S->ownerVault.empty()) {
+                    info->setText(tr("<b>%1 is reserved</b> for another wallet.").arg(nm));
+                    return;
+                }
+                info->setText(tr("<b style='color:%1'>%2 is reserved for this wallet.</b> Register it at the normal price: %3 year(s) cost %4 THC.")
+                                  .arg(C_G300, nm).arg(yearsBox->value()).arg(priceText));
+                regBtn->show();
+                return;
+            }
+            S->ownerVault.clear();
             if (status == "free") {
                 S->registered = false;
                 info->setText(tr("<b style='color:%1'>%2 is free.</b> %3 year(s) cost %4 THC.")
@@ -1710,9 +1725,11 @@ void ThcToolsPage::thcNames()
             const std::string data = "b673b1a1" + abiWord(0x60) + abiWord(0x60 + 32 + ((S->key.size() + 31) / 32) * 32) +
                                      abiWord(yearsBox->value()) + abiStr(S->key) + abiBytes(target);
             if (send(tr("Register %1 for %2 year(s)?\n\nCost: %3 THC, locked forever in the names contract.\n"
-                        "Payments to %1 will go to a new vault address in this wallet. Your largest vault pays and becomes the owner.")
-                         .arg(nm).arg(yearsBox->value()).arg(QString::fromStdString(S->price)),
-                     data, S->price, "")) {
+                        "Payments to %1 will go to a new vault address in this wallet. %4")
+                         .arg(nm).arg(yearsBox->value()).arg(QString::fromStdString(S->price))
+                         .arg(S->ownerVault.empty() ? tr("Your largest vault pays and becomes the owner.")
+                                                    : tr("The vault it is reserved for pays and becomes the owner.")),
+                     data, S->price, S->ownerVault)) {
                 remember(S->key);
                 regBtn->hide();
                 showMine();

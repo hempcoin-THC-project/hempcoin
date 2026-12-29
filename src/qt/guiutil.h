@@ -86,7 +86,7 @@ namespace GUIUtil
     // Returns true if given address+amount meets "dust" definition
     bool isDust(interfaces::Node& node, const QString& address, const CAmount& amount);
 
-    /** THC names (build 22): "tim.thc" or "tim@thc" (any case) with a valid name part; returns "tim", or empty. */
+    /** THC names (build 22): "tim.thc" (any case) with a valid name part; returns "tim", or empty. */
     QString thcNameKey(const QString& input);
 
     // HTML escaping for rich text controls

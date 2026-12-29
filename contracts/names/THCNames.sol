@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma solidity 0.8.24;
 
-/// @title THC names: readable names like tim.thc (also written tim@thc) that point to a HempCoin address.
+/// @title THC names: readable names like tim.thc that point to a HempCoin address.
 /// @notice No owner, no admin, no upgrade. Prices and reserved names are fixed when the contract is created.
+///         A reserved name is held for the creator only, who still pays the normal price to register it.
 ///         Fees stay locked in this contract forever: there is no function that sends coins out, so they are burned.
 ///         A name belongs to the account that registered it (for a thc1z vault: the first 20 bytes of its program)
 ///         and only that account can point it elsewhere or hand it on.
@@ -23,26 +24,24 @@ contract THCNames {
     uint256 public immutable price5;   // 5 or more characters
 
     mapping(bytes32 => Record) private records;
+    mapping(bytes32 => address) private reservedFor;   // held for the creator until the creator registers it (paid)
 
     event Registered(string name, address indexed owner, bytes target, uint64 expires);
     event Renewed(string name, uint64 expires);
     event TargetChanged(string name, bytes target);
     event Transferred(string name, address indexed newOwner);
 
-    constructor(uint256 p3, uint256 p4, uint256 p5, string[] memory reserved, bytes memory reservedTarget) {
+    constructor(uint256 p3, uint256 p4, uint256 p5, string[] memory reserved) {
         price3 = p3;
         price4 = p4;
         price5 = p5;
-        // Reserved names belong to the creator for 100 years, so nobody can impersonate the project with them.
-        for (uint256 i = 0; i < reserved.length; i++) {
-            bytes32 key = _key(reserved[i]);
-            Record storage r = records[key];
-            r.owner = msg.sender;
-            r.expires = uint64(block.timestamp + 100 * YEAR);
-            r.registered = uint64(block.timestamp);
-            r.target = reservedTarget;
-            emit Registered(reserved[i], msg.sender, reservedTarget, r.expires);
-        }
+        // Reserved names are not given away: only the creator may register them, at the normal price.
+        for (uint256 i = 0; i < reserved.length; i++) reservedFor[_key(reserved[i])] = msg.sender;
+    }
+
+    /// The account a name is held for (zero if it is not reserved).
+    function reservedBy(string memory name) public view returns (address) {
+        return reservedFor[_key(name)];
     }
 
     /// Lower case letters, digits and single hyphens inside; 3 to 32 characters. Reverts otherwise.
@@ -71,7 +70,9 @@ contract THCNames {
     }
 
     function available(string memory name) public view returns (bool) {
-        Record storage r = records[_key(name)];
+        bytes32 key = _key(name);
+        if (reservedFor[key] != address(0)) return false;
+        Record storage r = records[key];
         return r.owner == address(0) || block.timestamp >= uint256(r.expires) + GRACE;
     }
 
@@ -82,6 +83,10 @@ contract THCNames {
         Record storage r = records[key];
         require(r.owner == address(0) || block.timestamp >= uint256(r.expires) + GRACE, "name taken");
         require(msg.value == yearlyPrice(name) * numYears, "pay the exact price");
+        if (reservedFor[key] != address(0)) {
+            require(reservedFor[key] == msg.sender, "reserved");
+            delete reservedFor[key];   // from now on it is a normal name
+        }
         r.owner = msg.sender;
         r.expires = uint64(block.timestamp + numYears * YEAR);
         r.registered = uint64(block.timestamp);

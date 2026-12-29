@@ -240,7 +240,7 @@ QString formatBitcoinURI(const SendCoinsRecipient &info)
 QString thcNameKey(const QString& input)
 {
     QString n = input.trimmed().toLower();
-    if (n.endsWith(".thc") || n.endsWith("@thc")) n.chop(4); else return QString();
+    if (n.endsWith(".thc")) n.chop(4); else return QString();
     // Same rule as the registry: 3 to 32 characters, a to z, 0 to 9, single hyphens inside.
     if (n.size() < 3 || n.size() > 32) return QString();
     for (int i = 0; i < n.size(); ++i) {

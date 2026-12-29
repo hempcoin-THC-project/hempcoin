@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """THC names contract (build 22, Dec 28 2026): contracts/names/THCNames.sol on regtest, called from vault coins.
 
-N1 created from a vault: reserved names belong to the creator
+N1 reserved name: held for the creator, not usable, refused for others (coins back), creator registers it at the normal price
 N2 price and availability
 N3 register from a vault: the name resolves to its target, owner is the vault identity
 N4 a wrong payment is refused and the coins come back to the paying vault (nothing lost)
@@ -67,17 +67,29 @@ def main():
         t.ensure_wallet(a)
         mine = a.rpc('getnewaddress', '', 'legacy', wallet='w')
         a.rpc('generatetoaddress', 2100, mine, 10_000_000)
-        creator, cspk, cid = vault(a, 50, mine)
+        creator, cspk, cid = vault(a, 100, mine)
         tim, tspk, tid = vault(a, 500, mine)
         bob, bspk, bid = vault(a, 500, mine)
 
-        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'string[]', 'bytes'],
-                                        [P3, P4, P5, ['thc', 'hempcoin'], bytes.fromhex(cspk)]).hex()
+        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'string[]'],
+                                        [P3, P4, P5, ['boss']]).hex()
         dep = a.rpc('createcontract', code, 4_000_000, GP, creator, wallet='w')
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
         C = dep['address']
-        (tgt, owner, exp, reg), err = call(a, C, 'resolve(string)', ['string'], ['thc'], ['bytes', 'address', 'uint64', 'uint64'])
-        t.check('N1 reserved name belongs to the creator vault', owner.lower() == '0x' + cid.hex() and tgt.hex() == cspk, f'{owner} {err or ""}')
+        (tgt, owner, exp, reg), err = call(a, C, 'resolve(string)', ['string'], ['boss'], ['bytes', 'address', 'uint64', 'uint64'])
+        (av,), _ = call(a, C, 'available(string)', ['string'], ['boss'], ['bool'])
+        rn = a.rpc('resolvename', 'Boss.THC', C)
+        before = vault_balance(a, bspk)
+        _, _, exb = send(a, mine, C, 'register(string,bytes,uint256)', ['string', 'bytes', 'uint256'], ['boss', bytes.fromhex(bspk), 1], P4, bob)
+        lostb = before - vault_balance(a, bspk)
+        _, _, exc = send(a, mine, C, 'register(string,bytes,uint256)', ['string', 'bytes', 'uint256'], ['boss', bytes.fromhex(cspk), 1], P4, creator)
+        (tgt2, owner2, _, _), _ = call(a, C, 'resolve(string)', ['string'], ['boss'], ['bytes', 'address', 'uint64', 'uint64'])
+        (rb,), _ = call(a, C, 'reservedBy(string)', ['string'], ['boss'], ['address'])
+        t.check('N1 reserved name: held for the creator, refused for others with coins back, creator pays the normal price',
+                tgt == b'' and not av and rn['status'] == 'reserved' and rn['reserved_for'] == cid.hex()
+                and exb != 'None' and lostb < 10**8 and exc == 'None' and tgt2.hex() == cspk
+                and owner2.lower() == '0x' + cid.hex() and int(rb, 16) == 0,
+                f"{rn} bob:{exb} lost {lostb / 1e8} creator:{exc}")
 
         (p,), _ = call(a, C, 'price(string,uint256)', ['string', 'uint256'], ['tim', 2], ['uint256'])
         (av,), _ = call(a, C, 'available(string)', ['string'], ['tim'], ['bool'])
@@ -120,15 +132,16 @@ def main():
         t.check('N8 bad names are refused', all(refused), str(dict(zip(bad, refused))))
 
         bal = a.rpc('getaccountinfo', C)['balance']
-        t.check('N9 fees stay locked in the contract', bal == P3 + P3, f'{bal / 1e8} THC held, fees paid {(P3 + P3) / 1e8}')
+        t.check('N9 fees stay locked in the contract', bal == P3 + P3 + P4, f'{bal / 1e8} THC held, fees paid {(P3 + P3 + P4) / 1e8}')
 
         r1 = a.rpc('resolvename', 'Tim.THC', C)
         r2 = a.rpc('resolvename', 'tim@thc', C)
+        r2b = a.rpc('resolvename', 'tim', C)
         r3 = a.rpc('resolvename', 'nobody', C)
         r4 = a.rpc('resolvename', 'ti', C)
         r5 = a.rpc('resolvename', 'tim.thc')
-        t.check('N11 resolvename: tim.thc and tim@thc give the same vault; free, invalid and no registry are clear',
-                r1['status'] == 'registered' and r1['address'] == creator and r2['address'] == creator and r1['owner'] == bid.hex()
+        t.check('N11 resolvename: Tim.THC and tim give the vault; tim@thc is not a name; free, invalid, no registry clear',
+                r1['status'] == 'registered' and r1['address'] == creator and r2['status'] == 'invalid' and r2b['address'] == creator and r1['owner'] == bid.hex()
                 and r1['age_days'] == 0 and r3['status'] == 'free' and r4['status'] == 'invalid' and r5['status'] == 'no_registry',
                 f"{r1} | {r3['status']} {r4['status']} {r5['status']}")
         f1 = a.rpc('findvaultbyid', bid.hex(), wallet='w')
@@ -137,7 +150,7 @@ def main():
         a.stop()
         a.extra = a.extra + [f'-thcnamesregistry={C}']
         a.start()
-        r6 = a.rpc('resolvename', 'thc')
+        r6 = a.rpc('resolvename', 'boss.thc')
         t.check('N12 -thcnamesregistry setting is used', r6['status'] == 'registered' and r6['address'] == creator, str(r6))
 
         # N10: jump past expiry plus grace (mock time two years ahead)

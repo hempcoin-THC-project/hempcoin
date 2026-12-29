@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """THC names in the wallet (build 22, Dec 28 2026): the calls the THC Tools "Get a name" window and the Send box make.
 
-W1 Check: resolvename and price for a free name
-W2 Register with no sender given: the wallet's largest vault coin pays and its vault becomes owner; payments go to a new vault
+W1 Check: Tim.THC reserved for the creator vault of this wallet; a normal name is free
+W2 Register the reserved name from the vault it is held for, at the normal price
 W5a The owner vault may be empty after normal sends: the window tops it up with 1 THC first
 W3 The window sees "this wallet owns it" (findvaultbyid on the owner)
-W4 Send box: pay tim@thc; the coins arrive at the name's vault
+W4 Send box: pay Tim.THC; the coins arrive at the name's vault
 W5 Change where it pays, sent from the owner vault
 W6 Renew with no sender given
 W7 Give it away to another wallet's vault; this wallet no longer owns it, the other one does
@@ -36,8 +36,7 @@ def main():
         a.rpc('sendtoaddress', small, 50, wallet='w')
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
 
-        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'string[]', 'bytes'],
-                                        [P3, P4, P5, ['thc'], bytes.fromhex(a.rpc('getaddressinfo', small, wallet='w')['scriptPubKey'])]).hex()
+        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'string[]'], [P3, P4, P5, ['tim']]).hex()
         C = a.rpc('createcontract', code, 4_000_000, 0.0000004, small, wallet='w')['address']
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
         a.stop()
@@ -49,24 +48,29 @@ def main():
 
         r = a.rpc('resolvename', 'tim.thc')
         out = a.rpc('callcontract', C, M['price(string,uint256)'] + encode(['string', 'uint256'], ['tim', 2]).hex())['executionResult']['output']
-        t.check('W1 check: free name and its price', r['status'] == 'free' and decode(['uint256'], bytes.fromhex(out))[0] == 2 * P3, str(r))
+        held = a.rpc('findvaultbyid', r.get('reserved_for', ''), wallet='w') if r.get('reserved_for') else ''
+        t.check('W1 check: Tim.THC is reserved for this wallet (the creator vault), price shown',
+                r['status'] == 'reserved' and held == small and a.rpc('findvaultbyid', r['reserved_for'], wallet='other') == ''
+                and decode(['uint256'], bytes.fromhex(out))[0] == 2 * P3, str(r))
+        r2 = a.rpc('resolvename', 'free1.thc')
+        t.check('W1b a normal free name shows free', r2['status'] == 'free', str(r2))
 
         target = a.rpc('getaddressinfo', a.rpc('getnewvaultaddress', 'name tim.thc', wallet='w'), wallet='w')
         data = M['register(string,bytes,uint256)'] + encode(['string', 'bytes', 'uint256'], ['tim', bytes.fromhex(target['scriptPubKey']), 2]).hex()
-        a.rpc('sendtocontract', C, data, '200.00000000', 300000, None, wallet='w')
+        a.rpc('sendtocontract', C, data, '200.00000000', 300000, None, held, wallet='w')
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
-        r = a.rpc('resolvename', 'tim@thc')
+        r = a.rpc('resolvename', 'Tim.THC')
         owner_vault = a.rpc('findvaultbyid', r['owner'], wallet='w')
-        t.check('W2 register with no sender: a vault of this wallet owns it, payments go to the new name vault',
-                r['status'] == 'registered' and owner_vault.startswith('qcrt1z') and r['address'] == target['address'], str(r))
+        t.check('W2 register the reserved name from the vault it is held for (paid); payments go to the new name vault',
+                r['status'] == 'registered' and owner_vault == small and r['address'] == target['address'], str(r))
         t.check('W3 the window sees this wallet owns it (and the other wallet does not)',
                 a.rpc('findvaultbyid', r['owner'], wallet='other') == '', owner_vault)
 
         before = a.rpc('getreceivedbyaddress', target['address'], 0, wallet='w')
-        a.rpc('sendtoaddress', a.rpc('resolvename', 'tim@thc')['address'], 7, wallet='w')
+        a.rpc('sendtoaddress', a.rpc('resolvename', 'Tim.THC')['address'], 7, wallet='w')
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
         after = a.rpc('getreceivedbyaddress', target['address'], 0, wallet='w')
-        t.check('W4 Send box: paying tim@thc lands in the name vault', round(after - before, 8) == 7, f'{before} -> {after}')
+        t.check('W4 Send box: paying Tim.THC lands in the name vault', round(after - before, 8) == 7, f'{before} -> {after}')
 
         # What the window does before an owner action: top up the owner vault if it has no confirmed coin.
         if not a.rpc('listunspent', 1, 9999999, [owner_vault], wallet='w'):

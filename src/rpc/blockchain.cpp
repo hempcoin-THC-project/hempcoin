@@ -1298,24 +1298,25 @@ static RPCHelpMan getblock()
 static RPCHelpMan resolvename()
 {
     return RPCHelpMan{"resolvename",
-                "\nLooks up a THC name (tim.thc and tim@thc mean the same name) in the THC names registry.\n",
+                "\nLooks up a THC name such as tim.thc in the THC names registry.\n",
                 {
-                    {"name", RPCArg::Type::STR, RPCArg::Optional::NO, "The name, for example tim.thc, tim@thc or tim"},
+                    {"name", RPCArg::Type::STR, RPCArg::Optional::NO, "The name, for example tim.thc or tim"},
                     {"registry", RPCArg::Type::STR, RPCArg::Default{""}, "Registry contract (hex); default is -thcnamesregistry"},
                 },
                 RPCResult{RPCResult::Type::OBJ, "", "",
                     {
                         {RPCResult::Type::STR, "name", "The name as name.thc"},
-                        {RPCResult::Type::STR, "status", "registered, free, invalid or no_registry"},
+                        {RPCResult::Type::STR, "status", "registered, free, reserved, invalid or no_registry"},
                         {RPCResult::Type::STR, "registry", /*optional=*/true, "The registry used"},
                         {RPCResult::Type::STR, "address", /*optional=*/true, "Where payments to the name go"},
                         {RPCResult::Type::STR_HEX, "scriptPubKey", /*optional=*/true, "The target script"},
                         {RPCResult::Type::STR_HEX, "owner", /*optional=*/true, "The owner's 20 byte identity"},
+                        {RPCResult::Type::STR_HEX, "reserved_for", /*optional=*/true, "For a reserved name: the 20 byte identity it is held for"},
                         {RPCResult::Type::NUM, "expires", /*optional=*/true, "Paid until (unix time)"},
                         {RPCResult::Type::NUM, "registered", /*optional=*/true, "When it was first registered (unix time)"},
                         {RPCResult::Type::NUM, "age_days", /*optional=*/true, "Days since it was registered (a new name may be a lookalike)"},
                     }},
-                RPCExamples{HelpExampleCli("resolvename", "tim.thc") + HelpExampleRpc("resolvename", "\"tim@thc\"")},
+                RPCExamples{HelpExampleCli("resolvename", "tim.thc") + HelpExampleRpc("resolvename", "\"tim.thc\"")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
 {
     ChainstateManager& chainman = EnsureAnyChainman(request.context);

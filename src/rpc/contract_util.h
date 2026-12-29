@@ -9,13 +9,13 @@ class ChainstateManager;
 
 UniValue CallToContract(const UniValue& params, ChainstateManager &chainman);
 
-/** THC names (build 22). Normalizes "Tim.THC", "tim@thc" or "tim" to "tim"; empty if the name is not valid. */
+/** THC names (build 22). Normalizes "Tim.THC" or "tim" to "tim"; empty if the name is not valid. */
 std::string NormalizeThcName(const std::string& input);
 
 /** THC names: the registry contract (40 hex chars) from -thcnamesregistry or the network default; empty if none yet. */
 std::string ThcNamesRegistry();
 
-/** THC names: looks the name up in the registry. Returns an object with name, status (registered, free, invalid,
+/** THC names: looks the name up in the registry. Returns an object with name, status (registered, free, reserved, invalid,
  *  no_registry), address, owner, expires, registered and age_days. */
 UniValue ResolveThcName(const std::string& input, ChainstateManager& chainman, const std::string& registryOverride = "");
 
