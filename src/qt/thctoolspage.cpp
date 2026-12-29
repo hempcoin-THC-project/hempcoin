@@ -2,6 +2,10 @@
 // Distributed under the MIT software license.
 
 #include <qt/thctoolspage.h>
+#include <qt/thcnames_create.h>
+#include <functional>
+#include <map>
+#include <algorithm>
 #include <tinyformat.h>
 
 #include <chainparams.h>
@@ -1519,6 +1523,25 @@ void ThcToolsPage::thcNames()
         "address.</p>"
         "<p>Names are paid by the year, up to 10 years at once. Shorter names cost more. The fee is locked in the names contract "
         "forever: nobody receives it, not even the HempCoin team. If a name runs out, you have 30 days to renew before others can take it.</p>")));
+    // Build 23: one click network setup (done once by the project) and one click reserved names.
+    auto* setupBox = new QWidget;
+    auto* sbl = new QVBoxLayout(setupBox);
+    sbl->setContentsMargins(0, 0, 0, 0);
+    auto* setupText = wrapLabel("");
+    auto* vaultBox = new QComboBox;
+    auto* setupBtn = new QPushButton(tr("Set Up THC Names"));
+    auto* srow = new QHBoxLayout;
+    srow->addWidget(vaultBox, 1);
+    srow->addWidget(setupBtn);
+    sbl->addWidget(setupText);
+    sbl->addLayout(srow);
+    v->addWidget(setupBox);
+    setupBox->hide();
+    auto* resBox = new QWidget;
+    auto* rbl = new QVBoxLayout(resBox);
+    rbl->setContentsMargins(0, 0, 0, 0);
+    v->addWidget(resBox);
+    resBox->hide();
     auto* row = new QHBoxLayout;
     auto* nameEdit = new QLineEdit;
     nameEdit->setPlaceholderText(tr("Name, for example tim"));
@@ -1563,8 +1586,9 @@ void ThcToolsPage::thcNames()
     v->addWidget(st);
     regBtn->hide(); renewBtn->hide(); ownerBox->hide();
 
-    const QString settingsKey = "thcNames/" + (walletModel ? walletModel->getWalletName() : QString());
-    struct State { std::string key, registry, ownerVault, price; bool registered{false}; };
+    // Per network and wallet, so testnet names never show in a mainnet list.
+    const QString settingsKey = "thcNames/" + QString::fromStdString(ChainTypeToString(Params().GetChainType())) + "/" + (walletModel ? walletModel->getWalletName() : QString());
+    struct State { std::string key, registry, ownerVault, price; bool registered{false}; std::function<void()> refreshReserved; };
     auto S = std::make_shared<State>();
 
     auto registry = [this]() -> std::string {
@@ -1745,6 +1769,7 @@ void ThcToolsPage::thcNames()
                 remember(S->key);
                 regBtn->hide();
                 showMine();
+                QTimer::singleShot(40000, d, [=] { check(); if (S->refreshReserved) S->refreshReserved(); });
             }
         } catch (...) {
             st->setText(rpcError(std::current_exception()));
@@ -1778,6 +1803,158 @@ void ThcToolsPage::thcNames()
             st->setText(rpcError(std::current_exception()));
         }
     });
+    // ---- Build 23: reserved names for this wallet, one click each ----
+    auto showReserved = [=, this]() {
+        while (QLayoutItem* it = rbl->takeAt(0)) {
+            if (it->widget()) it->widget()->deleteLater();
+            delete it;
+        }
+        int found = 0;
+        for (const char* nm : THC_NAMES_RESERVED) {
+            try {
+                const std::string key(nm);
+                UniValue p(UniValue::VARR);
+                p.push_back(key + ".thc");
+                const UniValue r = rpc("resolvename", p, false);
+                if (r["status"].get_str() != "reserved") continue;
+                UniValue fp(UniValue::VARR);
+                fp.push_back(r["reserved_for"].get_str());
+                if (rpc("findvaultbyid", fp).get_str().empty()) continue;   // held for another wallet
+                S->registry = r["registry"].get_str();
+                const uint64_t sats = abiOutWord(contractCall("19b989a0" + abiWord(0x40) + abiWord(1) + abiStr(key)), 0);
+                auto* w = new QWidget;
+                auto* h = new QHBoxLayout(w);
+                h->setContentsMargins(0, 0, 0, 0);
+                h->addWidget(new QLabel(tr("<b>%1.thc</b> is held for this wallet").arg(QString::fromStdString(key))), 1);
+                auto* b = new QPushButton(tr("Get %1.thc for %2 THC a year").arg(QString::fromStdString(key), fmtThc(sats / 1e8)));
+                h->addWidget(b);
+                connect(b, &QPushButton::clicked, d, [=] {
+                    nameEdit->setText(QString::fromStdString(key));
+                    yearsBox->setValue(1);
+                    check();
+                    if (regBtn->isVisible()) regBtn->click();
+                });
+                rbl->addWidget(w);
+                ++found;
+            } catch (...) {}
+        }
+        if (found) rbl->insertWidget(0, wrapLabel(tr("<b>Your reserved names.</b> One click each registers it for 1 year "
+                                                     "(for more years, type the name below and pick the years).")));
+        resBox->setVisible(found > 0);
+        fit();
+    };
+    S->refreshReserved = showReserved;
+    connect(d, &QObject::destroyed, d, [S] { S->refreshReserved = nullptr; });
+
+    // ---- Build 23: set up THC names on a network that has none yet (the project does this once) ----
+    auto fillVaults = [=, this]() -> bool {
+        vaultBox->clear();
+        UniValue p(UniValue::VARR);
+        p.push_back(1);
+        p.push_back(9999999);
+        const UniValue u = rpc("listunspent", p);
+        std::map<std::string, double> total;
+        for (size_t i = 0; i < u.size(); ++i) {
+            const UniValue& o = u[i];
+            if (!o["spendable"].get_bool()) continue;
+            const std::string spk = o["scriptPubKey"].get_str();
+            if (spk.size() != 68 || spk.compare(0, 4, "5220") != 0) continue;   // normal thc1z vaults only
+            total[o["address"].get_str()] += o["amount"].get_real();
+        }
+        std::vector<std::pair<double, std::string>> list;
+        for (const auto& [addr, amt] : total) if (amt >= 3) list.emplace_back(amt, addr);
+        std::sort(list.rbegin(), list.rend());
+        for (const auto& [amt, addr] : list)
+            vaultBox->addItem(tr("%1 THC ready in %2").arg(fmtThc(amt), QString::fromStdString(addr)), QString::fromStdString(addr));
+        return !list.empty();
+    };
+    auto reservedList = []() {
+        QStringList l;
+        for (const char* nm : THC_NAMES_RESERVED) l << QString::fromLatin1(nm) + ".thc";
+        return l.join(", ");
+    };
+    auto showSetup = [=, this]() {
+        setupBox->show();
+        mineLbl->hide();
+        vaultBox->hide();
+        setupBtn->hide();
+        try {
+            const int height = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
+            const int need = Params().GetConsensus().nThcVaultValueRefundHeight;
+            if (height + 1 < need) {
+                setupText->setText(tr("<b>THC names are not set up on this network yet.</b> Setup opens after block %L1 (now %L2).")
+                                       .arg(need - 1).arg(height));
+                fit();
+                return;
+            }
+            QString text = tr("<p><b>THC names are not set up on this network yet.</b> This is done once per network by the HempCoin "
+                              "project. Everyone else gets names with the next wallet update.</p>"
+                              "<p>The vault you pick creates the names contract (at most about 1.6 THC of gas) and holds %1 for you. "
+                              "You then register them at the normal price, one click each. Prices: %2. A price vote needs "
+                              "3,000,000 THC.</p>").arg(reservedList(), QString::fromLatin1(THC_NAMES_SETTINGS));
+            const bool have = fillVaults();
+            if (!have) text += tr("<p>You need a vault with at least 3 THC ready (coins that just won a block rest first).</p>");
+            setupText->setText(text);
+            vaultBox->setVisible(have);
+            setupBtn->setVisible(have);
+        } catch (...) {
+            setupText->setText(rpcError(std::current_exception()));
+        }
+        fit();
+    };
+    connect(setupBtn, &QPushButton::clicked, d, [=, this] {
+        const QString vault = vaultBox->currentData().toString();
+        if (vault.isEmpty()) return;
+        if (QMessageBox::question(d, tr("Set up THC names"),
+                tr("Create the THC names contract from this vault?\n\n%1\n\nIt holds %2 for you. Do this only once for the whole network.")
+                    .arg(vault, reservedList())) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back(std::string(THC_NAMES_CREATE_CODE));
+            p.push_back(4000000);
+            p.push_back(UniValue());
+            p.push_back(vault.toStdString());
+            const UniValue r = rpc("createcontract", p);
+            const std::string addr = r["address"].get_str();
+            // This wallet uses it at once and after restarts (saved in settings.json); other wallets get it in the next update.
+            walletModel->node().updateRwSetting("thcnamesregistry", addr);
+            walletModel->node().forceSetting("thcnamesregistry", addr);
+            vaultBox->hide();
+            setupBtn->hide();
+            setupText->setText(tr("<b style='color:%1'>Names contract sent.</b> It is ready after the next block (about half a minute); "
+                                  "your reserved names then appear here.<br>Contract: %2<br>Send this contract to the developers "
+                                  "so the next wallet update uses it for everyone.").arg(C_G300, QString::fromStdString(addr)));
+            setupText->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            auto* poll = new QTimer(d);
+            connect(poll, &QTimer::timeout, d, [=, this] {
+                try {
+                    UniValue q(UniValue::VARR);
+                    q.push_back("thc");
+                    if (rpc("resolvename", q, false)["status"].get_str() == "no_registry") return;
+                    poll->stop();
+                    setupText->setText(tr("<b style='color:%1'>THC names are live on this network.</b><br>Contract: %2<br>"
+                                          "Send this contract to the developers so the next wallet update uses it for everyone.")
+                                           .arg(C_G300, QString::fromStdString(addr)));
+                    mineLbl->show();
+                    showReserved();
+                } catch (...) {}
+            });
+            poll->start(5000);
+        } catch (...) {
+            setupText->setText(rpcError(std::current_exception()));
+        }
+        fit();
+    });
+    // On open: no contract yet means the setup panel; otherwise any names held for this wallet.
+    QTimer::singleShot(0, d, [=, this] {
+        try {
+            if (registry().empty()) showSetup();
+            else showReserved();
+        } catch (...) {}
+    });
+
     // ---- Price votes: holders lock THC in the names contract (coins come back after the vote) ----
     auto* votesBtn = new QPushButton(tr("Name Price Votes"));
     votesBtn->setObjectName("ghost");
