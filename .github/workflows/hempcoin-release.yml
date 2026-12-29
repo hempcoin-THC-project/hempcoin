@@ -28,7 +28,15 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: depends/x86_64-w64-mingw32
-          key: depends-win-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+          key: depends-win-detgz-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      # Reproducible builds (audit R3-6): Qt, built with -no-zstd, compresses its MIME database with the gzip program,
+      # which stores the current time unless given -n. Put a gzip that always adds -n first on PATH.
+      - name: Deterministic gzip
+        shell: bash
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
       - name: Build dependencies
         run: make -C depends HOST=x86_64-w64-mingw32 NO_IPC=1 -j"$(nproc)"
       - name: Build HempCoin
@@ -94,7 +102,15 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: depends/x86_64-pc-linux-gnu
-          key: depends-linux-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+          key: depends-linux-detgz-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      # Reproducible builds (audit R3-6): Qt, built with -no-zstd, compresses its MIME database with the gzip program,
+      # which stores the current time unless given -n. Put a gzip that always adds -n first on PATH.
+      - name: Deterministic gzip
+        shell: bash
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
       - name: Build dependencies
         run: make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"
       - name: Build HempCoin
@@ -140,7 +156,15 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: depends/built
-          key: depends-mac-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+          key: depends-mac-detgz-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      # Reproducible builds (audit R3-6): Qt, built with -no-zstd, compresses its MIME database with the gzip program,
+      # which stores the current time unless given -n. Put a gzip that always adds -n first on PATH.
+      - name: Deterministic gzip
+        shell: bash
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
       - name: Build dependencies (self contained, so the app runs on any Mac)
         run: gmake -C depends NO_IPC=1 -j"$(sysctl -n hw.ncpu)"
       - name: Build HempCoin
