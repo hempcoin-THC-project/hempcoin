@@ -60,7 +60,7 @@ jobs:
       - name: Mythril (symbolic execution, official container)
         run: |
           cd contracts/names
-          timeout 4200 docker run --rm -v "$PWD":/src mythril/myth analyze /src/THCNames.sol --solv 0.8.24 --execution-timeout 3600 -t 2 -o markdown > /tmp/myth.md 2>&1 || echo "mythril exit $?"
+          timeout 4200 docker run --rm --network host -v "$PWD":/src mythril/myth analyze /src/THCNames.sol --solv 0.8.24 --execution-timeout 3600 -t 2 -o markdown > /tmp/myth.md 2>&1 || echo "mythril exit $?"
           head -n 300 /tmp/myth.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
