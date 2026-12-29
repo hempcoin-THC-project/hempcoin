@@ -36,7 +36,7 @@ def main():
         a.rpc('sendtoaddress', small, 50, wallet='w')
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
 
-        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'string[]'], [P3, P4, P5, ['tim']]).hex()
+        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'uint256', 'uint256', 'string[]'], [P3, P4, P5, 3_000_000 * 10**8, 10_000 * 10**8, ['tim']]).hex()
         C = a.rpc('createcontract', code, 4_000_000, 0.0000004, small, wallet='w')['address']
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
         a.stop()

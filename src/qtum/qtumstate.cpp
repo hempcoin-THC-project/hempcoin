@@ -77,6 +77,7 @@ ResultExecute QtumState::execute(EnvInfo const& _envInfo, SealEngineFace const& 
             deleteAccounts(_sealEngine.deleteAddresses);
             if(res.excepted == TransactionException::None){
                 CondensingTX ctx(this, transfers, _t, _sealEngine.deleteAddresses);
+                ctx.setVaultPayout(_chain.Height() + 1 >= consensusParams.nThcVaultValueRefundHeight);
                 tx = MakeTransactionRef(ctx.createCondensingTX());
                 if(ctx.reachedVoutLimit()){
                     voutLimit = true;
@@ -420,6 +421,9 @@ std::vector<CTxOut> CondensingTX::createVout(){
             if(a && a->isAlive()){
                 //create a no-exec contract output
                 script = CScript() << valtype{0} << valtype{0} << valtype{0} << valtype{0} << b.first.asBytes() << OP_CALL;
+            } else if (vaultPayout && !transaction.getRefundScript().empty() && b.first == transaction.sender()) {
+                // THC: paying the vault that made this call (for example a withdrawal): back into the vault.
+                script = transaction.getRefundScript();
             } else {
                 script = CScript() << OP_DUP << OP_HASH160 << b.first.asBytes() << OP_EQUALVERIFY << OP_CHECKSIG;
             }

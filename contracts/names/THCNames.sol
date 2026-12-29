@@ -2,9 +2,11 @@
 pragma solidity 0.8.24;
 
 /// @title THC names: readable names like tim.thc that point to a HempCoin address.
-/// @notice No owner, no admin, no upgrade. Prices and reserved names are fixed when the contract is created.
-///         A reserved name is held for the creator only, who still pays the normal price to register it.
-///         Fees stay locked in this contract forever: there is no function that sends coins out, so they are burned.
+/// @notice No owner, no admin, no upgrade. Reserved names are fixed when the contract is created: each is held for the
+///         creator only, who still pays the normal price to register it.
+///         Prices change only by a vote of THC locked in this contract (see propose / vote / execute / withdraw):
+///         at most 2x up or down per vote, at most once every 180 days, 30 day votes, a quorum of locked THC.
+///         Fees stay locked here forever. The only coins that ever leave are a voter's own locked votes, back to the voter.
 ///         A name belongs to the account that registered it (for a thc1z vault: the first 20 bytes of its program)
 ///         and only that account can point it elsewhere or hand it on.
 contract THCNames {
@@ -19,9 +21,31 @@ contract THCNames {
     uint256 public constant GRACE = 30 days;   // after expiry, only a renewal works for 30 days
     uint256 public constant MAX_YEARS = 10;
 
-    uint256 public immutable price3;   // yearly price in satoshis for 3 character names
-    uint256 public immutable price4;   // 4 characters
-    uint256 public immutable price5;   // 5 or more characters
+    uint256 public constant VOTE_PERIOD = 30 days;
+    uint256 public constant MIN_GAP = 180 days;   // between two price changes
+    uint256 public constant MAX_FACTOR = 2;       // a vote moves each price at most 2x up or down
+
+    uint256 public price3;   // yearly price in satoshis for 3 character names
+    uint256 public price4;   // 4 characters
+    uint256 public price5;   // 5 or more characters
+    uint256 public immutable quorum;        // locked THC (yes plus no, satoshis) a vote needs to count
+    uint256 public immutable minProposal;   // THC the proposer locks as a yes vote
+    uint256 public lastChange;              // when prices last changed (creation counts)
+    uint256 public totalLocked;             // all votes currently locked; fees = balance minus this
+
+    struct Proposal {
+        uint256 p3;
+        uint256 p4;
+        uint256 p5;
+        uint64 end;
+        bool settled;
+        bool passed;
+        uint256 yes;
+        uint256 no;
+    }
+    Proposal[] public proposals;
+    mapping(uint256 => mapping(address => uint256)) public lockedOf;   // proposal => voter => locked satoshis
+    mapping(uint256 => mapping(address => bool)) public votedYes;      // the side a voter took
 
     mapping(bytes32 => Record) private records;
     mapping(bytes32 => address) private reservedFor;   // held for the creator until the creator registers it (paid)
@@ -30,11 +54,19 @@ contract THCNames {
     event Renewed(string name, uint64 expires);
     event TargetChanged(string name, bytes target);
     event Transferred(string name, address indexed newOwner);
+    event Proposed(uint256 indexed id, uint256 p3, uint256 p4, uint256 p5, uint64 end);
+    event Voted(uint256 indexed id, address indexed voter, bool yes, uint256 amount);
+    event Settled(uint256 indexed id, bool passed);
+    event Withdrawn(uint256 indexed id, address indexed voter, uint256 amount);
 
-    constructor(uint256 p3, uint256 p4, uint256 p5, string[] memory reserved) {
+    constructor(uint256 p3, uint256 p4, uint256 p5, uint256 _quorum, uint256 _minProposal, string[] memory reserved) {
+        require(p3 > 0 && p4 > 0 && p5 > 0, "prices");
         price3 = p3;
         price4 = p4;
         price5 = p5;
+        quorum = _quorum;
+        minProposal = _minProposal;
+        lastChange = block.timestamp;
         // Reserved names are not given away: only the creator may register them, at the normal price.
         for (uint256 i = 0; i < reserved.length; i++) reservedFor[_key(reserved[i])] = msg.sender;
     }
@@ -121,6 +153,72 @@ contract THCNames {
         r.owner = newOwner;
         r.registered = uint64(block.timestamp);
         emit Transferred(name, newOwner);
+    }
+
+    // ---- price votes ----
+
+    function proposalCount() external view returns (uint256) { return proposals.length; }
+
+    function _within(uint256 oldP, uint256 newP) internal pure returns (bool) {
+        return newP > 0 && newP <= oldP * MAX_FACTOR && newP * MAX_FACTOR >= oldP;
+    }
+
+    /// Start a 30 day vote on new yearly prices. Only one vote at a time; the proposer locks minProposal or more as yes.
+    function propose(uint256 p3, uint256 p4, uint256 p5) external payable returns (uint256 id) {
+        uint256 n = proposals.length;
+        require(n == 0 || proposals[n - 1].settled, "a vote is open");
+        require(_within(price3, p3) && _within(price4, p4) && _within(price5, p5), "at most 2x up or down");
+        require(msg.value >= minProposal, "lock the minimum");
+        id = n;
+        proposals.push(Proposal(p3, p4, p5, uint64(block.timestamp + VOTE_PERIOD), false, false, 0, 0));
+        emit Proposed(id, p3, p4, p5, uint64(block.timestamp + VOTE_PERIOD));
+        _lock(id, true);
+    }
+
+    /// Lock THC for or against the open vote. More can be added later, on the same side.
+    function vote(uint256 id, bool yes) external payable {
+        require(id < proposals.length && block.timestamp < proposals[id].end, "vote not open");
+        require(msg.value > 0, "lock some THC");
+        _lock(id, yes);
+    }
+
+    function _lock(uint256 id, bool yes) internal {
+        if (lockedOf[id][msg.sender] > 0) require(votedYes[id][msg.sender] == yes, "same side");
+        votedYes[id][msg.sender] = yes;
+        lockedOf[id][msg.sender] += msg.value;
+        totalLocked += msg.value;
+        Proposal storage p = proposals[id];
+        if (yes) p.yes += msg.value; else p.no += msg.value;
+        emit Voted(id, msg.sender, yes, msg.value);
+    }
+
+    /// After the 30 days anyone may settle a vote. It passes with more yes than no, the quorum, and 180 days since the
+    /// last change; then new registrations and renewals use the new prices (years already paid are not touched).
+    function execute(uint256 id) external {
+        Proposal storage p = proposals[id];
+        require(block.timestamp >= p.end, "vote still open");
+        require(!p.settled, "settled");
+        p.settled = true;
+        if (p.yes > p.no && p.yes + p.no >= quorum && block.timestamp >= lastChange + MIN_GAP) {
+            p.passed = true;
+            price3 = p.p3;
+            price4 = p.p4;
+            price5 = p.p5;
+            lastChange = block.timestamp;
+        }
+        emit Settled(id, p.passed);
+    }
+
+    /// After a vote ends, a voter takes back their own locked THC. Fees can never leave through here.
+    function withdraw(uint256 id) external {
+        require(id < proposals.length && block.timestamp >= proposals[id].end, "vote still open");
+        uint256 amount = lockedOf[id][msg.sender];
+        require(amount > 0, "nothing locked");
+        lockedOf[id][msg.sender] = 0;
+        totalLocked -= amount;
+        (bool ok, ) = payable(msg.sender).call{value: amount}("");
+        require(ok, "send failed");
+        emit Withdrawn(id, msg.sender, amount);
     }
 
     /// target is empty when the name is free or its paid period has ended.

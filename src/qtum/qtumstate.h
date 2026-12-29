@@ -203,6 +203,10 @@ public:
 
     CTransaction createCondensingTX();
 
+    //! THC: when on, coins a contract sends to the vault that is calling it go to that vault's script
+    //! (a key hash of the vault identity cannot be spent). Set from nThcVaultValueRefundHeight.
+    void setVaultPayout(bool on) { vaultPayout = on; }
+
     std::unordered_map<dev::Address, Vin> createVin(const CTransaction& tx);
 
     bool reachedVoutLimit(){ return voutOverflow; }
@@ -236,6 +240,7 @@ private:
     const std::set<dev::Address> deleteAddresses;
 
     const QtumTransaction& transaction;
+    bool vaultPayout{false};
 
     QtumState* state;
 

@@ -71,8 +71,8 @@ def main():
         tim, tspk, tid = vault(a, 500, mine)
         bob, bspk, bid = vault(a, 500, mine)
 
-        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'string[]'],
-                                        [P3, P4, P5, ['boss']]).hex()
+        code = ART['bytecode'] + encode(['uint256', 'uint256', 'uint256', 'uint256', 'uint256', 'string[]'],
+                                        [P3, P4, P5, 3_000_000 * 10**8, 10_000 * 10**8, ['boss']]).hex()
         dep = a.rpc('createcontract', code, 4_000_000, GP, creator, wallet='w')
         a.rpc('generatetoaddress', 1, mine, 10_000_000)
         C = dep['address']

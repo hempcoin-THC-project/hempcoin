@@ -1766,6 +1766,214 @@ void ThcToolsPage::thcNames()
             st->setText(rpcError(std::current_exception()));
         }
     });
+    // ---- Price votes: holders lock THC in the names contract (coins come back after the vote) ----
+    auto* votesBtn = new QPushButton(tr("Name Price Votes"));
+    votesBtn->setObjectName("ghost");
+    v->addWidget(votesBtn, 0, Qt::AlignLeft);
+    connect(votesBtn, &QPushButton::clicked, d, [=, this] {
+        QVBoxLayout* vv;
+        QDialog* vd = makeDialog(d, tr("Name price votes"), &vv);
+        vd->setMinimumWidth(700);
+        auto vfit = [vd, vv]() {
+            vv->activate();
+            const int h = vv->hasHeightForWidth() ? vv->heightForWidth(vd->width()) : vv->sizeHint().height();
+            vd->resize(std::max(vd->width(), 700), std::max(h, vd->minimumSizeHint().height()));
+        };
+        vv->addWidget(wrapLabel(tr(
+            "<p>Name prices change only by a vote of THC holders. To vote, you lock THC in the names contract for the 30 day vote. "
+            "<b>Locked THC does not stake.</b> After the vote ends you take it all back.</p>"
+            "<p>Rules: each price can move at most 2x up or down per vote, prices change at most once every 180 days, one vote at "
+            "a time, more yes than no, and enough THC must vote. Years already paid are never changed.</p>")));
+        auto* now = wrapLabel("");
+        vv->addWidget(now);
+        auto* amt = new QLineEdit;
+        amt->setPlaceholderText(tr("THC to lock for your vote"));
+        vv->addWidget(amt);
+        auto* yesBtn = new QPushButton(tr("Vote Yes"));
+        auto* noBtn = new QPushButton(tr("Vote No"));
+        noBtn->setObjectName("ghost");
+        auto* settleBtn = new QPushButton(tr("Count The Vote"));
+        settleBtn->setObjectName("ghost");
+        auto* backBtn = new QPushButton(tr("Take Back My THC"));
+        backBtn->setObjectName("ghost");
+        auto* r1 = new QHBoxLayout;
+        r1->addWidget(yesBtn); r1->addWidget(noBtn); r1->addWidget(settleBtn); r1->addWidget(backBtn); r1->addStretch();
+        vv->addLayout(r1);
+        auto* p3e = new QLineEdit; p3e->setPlaceholderText(tr("3 letters"));
+        auto* p4e = new QLineEdit; p4e->setPlaceholderText(tr("4 letters"));
+        auto* p5e = new QLineEdit; p5e->setPlaceholderText(tr("5 or more"));
+        auto* propBtn = new QPushButton(tr("Propose New Prices"));
+        propBtn->setObjectName("ghost");
+        auto* r2 = new QHBoxLayout;
+        r2->addWidget(p3e); r2->addWidget(p4e); r2->addWidget(p5e); r2->addWidget(propBtn);
+        vv->addLayout(r2);
+        auto* vst = wrapLabel("");
+        vv->addWidget(vst);
+
+        struct VS { std::string registry; uint64_t count{0}, open{UINT64_MAX}, last{UINT64_MAX}, minProp{0}; bool lastSettled{true}; int64_t lastEnd{0}; };
+        auto V = std::make_shared<VS>();
+        auto ccall = [this, V](const std::string& data) {
+            UniValue p(UniValue::VARR);
+            p.push_back(V->registry);
+            p.push_back(data);
+            const UniValue r = rpc("callcontract", p, false);
+            if (r["executionResult"]["excepted"].get_str() != "None") throw std::runtime_error("The names contract refused this.");
+            return r["executionResult"]["output"].get_str();
+        };
+        auto thc = [](uint64_t sats) { return fmtThc(sats / 1e8); };
+        // The vault that votes: the wallet's vault holding the most THC (its coins come back to it after the vote).
+        auto voterVault = [this]() -> std::string {
+            UniValue p(UniValue::VARR);
+            p.push_back(1);
+            const UniValue u = rpc("listunspent", p);
+            std::map<std::string, double> byAddr;
+            for (size_t i = 0; i < u.size(); ++i)
+                if (u[i]["scriptPubKey"].get_str().rfind("5220", 0) == 0) byAddr[u[i]["address"].get_str()] += u[i]["amount"].get_real();
+            std::string best; double most = -1;
+            for (const auto& [a, amount] : byAddr) if (amount > most) { most = amount; best = a; }
+            if (best.empty()) throw std::runtime_error("This wallet has no vault coins to vote with.");
+            return best;
+        };
+        const QString voteKey = "thcNameVotes/" + (walletModel ? walletModel->getWalletName() : QString());
+        auto load = [=, this]() {
+            try {
+                V->registry = registry();
+                if (V->registry.empty()) { now->setText(tr("THC names are not available on this network yet.")); return; }
+                const std::string pr = ccall("d778c911") + ccall("27378684") + ccall("641e90de");
+                V->count = abiOutWord(ccall("da35c664"), 0);
+                V->minProp = abiOutWord(ccall("48059c03"), 0);
+                const uint64_t quorum = abiOutWord(ccall("1703a018"), 0);
+                QString html = tr("<b>Prices per year now:</b> 3 letters %1 THC, 4 letters %2 THC, 5 or more %3 THC.")
+                                   .arg(thc(abiOutWord(pr, 0)), thc(abiOutWord(pr, 1)), thc(abiOutWord(pr, 2)));
+                V->open = UINT64_MAX;
+                V->lastSettled = true;
+                if (V->count > 0) {
+                    V->last = V->count - 1;
+                    const std::string p = ccall("013cf08b" + abiWord(V->last));
+                    const int64_t end = abiOutWord(p, 3);
+                    V->lastSettled = abiOutWord(p, 4) != 0;
+                    V->lastEnd = end;
+                    const bool passed = abiOutWord(p, 5) != 0;
+                    const QString endDate = QDateTime::fromSecsSinceEpoch(end).toString("yyyy-MM-dd h:mm ap");
+                    QString state = V->lastSettled ? (passed ? tr("passed") : tr("did not pass"))
+                                    : QDateTime::currentSecsSinceEpoch() < end ? tr("Open until %1").arg(endDate)
+                                                                               : tr("Ended %1, waiting to be counted").arg(endDate);
+                    if (!V->lastSettled && QDateTime::currentSecsSinceEpoch() < end) V->open = V->last;
+                    html += "<br>" + tr("<b>Vote %1:</b> 3 letters %2, 4 letters %3, 5 or more %4 THC. %5.<br>Yes %6 THC, No %7 THC "
+                                        "(at least %8 THC must vote).")
+                                         .arg(V->last + 1).arg(thc(abiOutWord(p, 0)), thc(abiOutWord(p, 1)), thc(abiOutWord(p, 2)), state,
+                                                               thc(abiOutWord(p, 6)), thc(abiOutWord(p, 7)), thc(quorum));
+                } else {
+                    html += "<br>" + tr("No vote has been held yet. Proposing locks at least %1 THC as your yes vote.").arg(thc(V->minProp));
+                }
+                now->setText(html);
+                yesBtn->setEnabled(V->open != UINT64_MAX);
+                noBtn->setEnabled(V->open != UINT64_MAX);
+                settleBtn->setEnabled(V->count > 0 && !V->lastSettled && QDateTime::currentSecsSinceEpoch() >= V->lastEnd);
+                propBtn->setEnabled(V->lastSettled);
+            } catch (...) {
+                now->setText(rpcError(std::current_exception()));
+            }
+        };
+        auto csend = [=, this](const QString& q, const std::string& data, const std::string& amount, const std::string& sender) {
+            if (QMessageBox::question(vd, tr("Name price votes"), q) != QMessageBox::Yes) return false;
+            WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+            if (!ctx.isValid()) return false;
+            try {
+                UniValue p(UniValue::VARR);
+                p.push_back(V->registry);
+                p.push_back(data);
+                p.push_back(amount);
+                p.push_back(300000);
+                p.push_back(UniValue());
+                p.push_back(sender);
+                const UniValue r = rpc("sendtocontract", p);
+                vst->setText(tr("<b style='color:%1'>Sent.</b> It shows after the next block. Transaction %2")
+                                 .arg(C_G300, QString::fromStdString(r["txid"].get_str())));
+                vfit();
+                return true;
+            } catch (...) {
+                vst->setText(rpcError(std::current_exception()));
+                return false;
+            }
+        };
+        auto amountSats = [=]() -> std::string {
+            bool ok = false;
+            const double x = amt->text().trimmed().replace(",", "").toDouble(&ok);
+            if (!ok || x <= 0) return "";
+            return strprintf("%.8f", x);
+        };
+        auto remember = [=](uint64_t id, const std::string& vault) {
+            QSettings().setValue(voteKey + "/" + QString::number(id), QString::fromStdString(vault));
+        };
+        auto doVote = [=, this](bool yes) {
+            const std::string a = amountSats();
+            if (a.empty()) { vst->setText(tr("Enter how much THC to lock.")); return; }
+            try {
+                const std::string voter = voterVault();
+                if (csend(tr("Lock %1 THC voting %2 on vote %3?\n\nIt does not stake while locked. Take it back here after the vote ends.\nIt comes from your vault %4.")
+                              .arg(QString::fromStdString(a), yes ? tr("YES") : tr("NO")).arg(V->open + 1).arg(QString::fromStdString(voter)),
+                          "c9d27afe" + abiWord(V->open) + abiWord(yes ? 1 : 0), a, voter))
+                    remember(V->open, voter);
+            } catch (...) { vst->setText(rpcError(std::current_exception())); }
+        };
+        connect(yesBtn, &QPushButton::clicked, vd, [=] { doVote(true); });
+        connect(noBtn, &QPushButton::clicked, vd, [=] { doVote(false); });
+        connect(settleBtn, &QPushButton::clicked, vd, [=, this] {
+            try {
+                csend(tr("Count vote %1? Anyone may do this after it ends; it costs only the small fee.").arg(V->last + 1),
+                      "fe0d94c1" + abiWord(V->last), "0", voterVault());
+            } catch (...) { vst->setText(rpcError(std::current_exception())); }
+        });
+        connect(propBtn, &QPushButton::clicked, vd, [=, this] {
+            bool o3, o4, o5;
+            const double a3 = p3e->text().toDouble(&o3), a4 = p4e->text().toDouble(&o4), a5 = p5e->text().toDouble(&o5);
+            if (!o3 || !o4 || !o5 || a3 <= 0 || a4 <= 0 || a5 <= 0) { vst->setText(tr("Enter all three yearly prices in THC.")); return; }
+            std::string a = amountSats();
+            if (a.empty()) a = strprintf("%.8f", V->minProp / 1e8);
+            try {
+                const std::string voter = voterVault();
+                auto sats = [](double x) { return (uint64_t)std::llround(x * 1e8); };
+                if (csend(tr("Propose new yearly prices: 3 letters %1, 4 letters %2, 5 or more %3 THC?\n\nThis locks %4 THC from your vault %5 as your yes vote for 30 days.")
+                              .arg(a3).arg(a4).arg(a5).arg(QString::fromStdString(a), QString::fromStdString(voter)),
+                          "40376d56" + abiWord(sats(a3)) + abiWord(sats(a4)) + abiWord(sats(a5)), a, voter))
+                    remember(V->count, voter);
+            } catch (...) { vst->setText(rpcError(std::current_exception())); }
+        });
+        connect(backBtn, &QPushButton::clicked, vd, [=, this] {
+            // Every past vote this wallet locked THC in and has not taken back yet.
+            int sent = 0;
+            QStringList none;
+            for (uint64_t id = 0; id < V->count; ++id) {
+                const std::string vault = QSettings().value(voteKey + "/" + QString::number(id)).toString().toStdString();
+                if (vault.empty()) continue;
+                try {
+                    UniValue p(UniValue::VARR);
+                    p.push_back(vault);
+                    const std::string id20 = rpc("getaddressinfo", p)["scriptPubKey"].get_str().substr(4, 40);
+                    const uint64_t locked = abiOutWord(ccall("b0a41b3e" + abiWord(id) + std::string(24, '0') + id20), 0);
+                    if (locked == 0) continue;
+                    const std::string p2 = ccall("013cf08b" + abiWord(id));
+                    if (QDateTime::currentSecsSinceEpoch() < (int64_t)abiOutWord(p2, 3)) { none << tr("vote %1 is still open").arg(id + 1); continue; }
+                    UniValue lp(UniValue::VARR);
+                    lp.push_back(1); lp.push_back(9999999);
+                    UniValue ad(UniValue::VARR); ad.push_back(vault); lp.push_back(ad);
+                    if (rpc("listunspent", lp).size() == 0) {
+                        none << tr("send 1 THC to %1 first (it pays the fee to take back %2 THC)").arg(QString::fromStdString(vault), thc(locked));
+                        continue;
+                    }
+                    if (csend(tr("Take back %1 THC from vote %2 into your vault %3?").arg(thc(locked)).arg(id + 1).arg(QString::fromStdString(vault)),
+                              "2e1a7d4d" + abiWord(id), "0", vault)) ++sent;
+                } catch (...) { none << rpcError(std::current_exception()); }
+            }
+            if (!sent && none.isEmpty()) vst->setText(tr("Nothing to take back."));
+            else if (!none.isEmpty()) vst->setText(none.join("<br>"));
+        });
+        load();
+        vd->show();
+        vfit();
+    });
+
     showMine();
     d->show();
     fit();
