@@ -1,0 +1,217 @@
+# Audit round 3, checks 4 to 7 (December 29, 2026): known vulnerabilities in bundled libraries, timing safety of
+# the post quantum code, memory and undefined behavior test runs, and a full CodeQL scan.
+# Read only: never publishes, never touches a server, uploads no code scanning alerts (results are artifacts).
+name: Audit round 3 deep checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-deep.yml']
+
+permissions:
+  contents: read
+
+env:
+  CODE_REF: claude/next-build
+
+jobs:
+  vulns:
+    name: Known vulnerabilities in bundled libraries (NVD)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Query the US National Vulnerability Database for each exact version
+        run: |
+          python3 - <<'EOF'
+          import json, time, urllib.request, urllib.parse
+          libs = [  # name, CPE vendor:product, version (from depends/packages, appendix G.3)
+            ("OpenSSL", "openssl:openssl", "3.5.10"), ("Boost", "boost:boost", "1.88.0"),
+            ("libevent", "libevent_project:libevent", "2.1.12"), ("GMP", "gmplib:gmp", "6.3.0"),
+            ("SQLite", "sqlite:sqlite", "3.46.1"), ("ZeroMQ", "zeromq:libzmq", "4.3.5"),
+            ("Cap'n Proto", "capnproto:capnproto", "1.2.0"), ("Qt", "qt:qt", "6.7.3"),
+            ("qrencode", "fukuchi:libqrencode", "4.1.1"), ("expat", "libexpat_project:libexpat", "2.4.8"),
+            ("FreeType", "freetype:freetype", "2.11.0"), ("fontconfig", "fontconfig_project:fontconfig", "2.12.6"),
+            ("libxkbcommon", "xkbcommon:libxkbcommon", "0.8.4"),
+          ]
+          for name, vp, ver in libs:
+              q = urllib.parse.urlencode({"virtualMatchString": f"cpe:2.3:a:{vp}:{ver}", "resultsPerPage": 200})
+              url = "https://services.nvd.nist.gov/rest/json/cves/2.0?" + q
+              for attempt in range(4):
+                  try:
+                      d = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "thc-audit"}), timeout=60)); break
+                  except Exception as e:
+                      print("  retry", name, e); time.sleep(15)
+              else:
+                  print(f"== {name} {ver}: QUERY FAILED"); continue
+              vs = d.get("vulnerabilities", [])
+              print(f"== {name} {ver}: {len(vs)} CVE(s) matching this version")
+              for v in vs:
+                  c = v["cve"]; m = c.get("metrics", {})
+                  sc = ""
+                  for k in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+                      if m.get(k):
+                          x = m[k][0]["cvssData"]; sc = f'{x.get("baseScore")} {x.get("baseSeverity", m[k][0].get("baseSeverity",""))}'; break
+                  desc = next((x["value"] for x in c["descriptions"] if x["lang"] == "en"), "")
+                  print(f'   {c["id"]}  [{sc}]  {c.get("published","")[:10]}  {" ".join(desc.split())[:230]}')
+              time.sleep(7)   # NVD public rate limit
+          EOF
+
+  ctime:
+    name: Timing safety of post quantum code (Valgrind secret tracking)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_REF }}' }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q valgrind
+      - name: Build the three harnesses (secret inputs marked as undefined for Valgrind)
+        run: |
+          mkdir -p /tmp/ct && cd /tmp/ct
+          cat > mldsa.c <<'EOF'
+          #include <stdio.h>
+          #include <string.h>
+          #include <valgrind/memcheck.h>
+          #include "api.h"
+          int main(void){ uint8_t seed[32], pk[1312], sk[2560], sig[2420], msg[64], ctx[8]="THCblock"; size_t sl;
+            for (int r=0;r<3;r++){ memset(seed,r+1,32); memset(msg,r,64);
+              VALGRIND_MAKE_MEM_UNDEFINED(seed,32);
+              PQCLEAN_MLDSA44_CLEAN_crypto_sign_keypair_seed(pk,sk,seed);
+              VALGRIND_MAKE_MEM_DEFINED(pk,sizeof pk); VALGRIND_MAKE_MEM_UNDEFINED(sk,sizeof sk);
+              PQCLEAN_MLDSA44_CLEAN_crypto_sign_signature_ctx(sig,&sl,msg,64,ctx,8,sk);
+              VALGRIND_MAKE_MEM_DEFINED(sig,sizeof sig); }
+            puts("mldsa done"); return 0; }
+          EOF
+          cat > mlkem.c <<'EOF'
+          #include <stdio.h>
+          #include <string.h>
+          #include <valgrind/memcheck.h>
+          #include "api.h"
+          int main(void){ uint8_t coins[64], pk[1184], sk[2400], ct[1088], ss[32], ss2[32], ec[32];
+            for (int r=0;r<3;r++){ memset(coins,r+1,64); memset(ec,r+7,32);
+              VALGRIND_MAKE_MEM_UNDEFINED(coins,64);
+              PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand(pk,sk,coins);
+              VALGRIND_MAKE_MEM_DEFINED(pk,sizeof pk);
+              PQCLEAN_MLKEM768_CLEAN_crypto_kem_enc_derand(ct,ss,pk,ec);
+              VALGRIND_MAKE_MEM_DEFINED(ct,sizeof ct);
+              if (r==2) ct[5]^=1;   /* one bad ciphertext: the implicit rejection path */
+              VALGRIND_MAKE_MEM_UNDEFINED(sk,sizeof sk);
+              PQCLEAN_MLKEM768_CLEAN_crypto_kem_dec(ss2,ct,sk); }
+            puts("mlkem done"); return 0; }
+          EOF
+          cat > slhdsa.c <<'EOF'
+          #include <stdio.h>
+          #include <string.h>
+          #include <valgrind/memcheck.h>
+          #include "slh_dsa.h"
+          int main(void){ uint8_t sks[16], prf[16], pks[16], sk[64], pk[32], sig[8000], msg[32], rnd[16];
+            memset(sks,1,16); memset(prf,2,16); memset(pks,3,16); memset(msg,4,32); memset(rnd,5,16);
+            VALGRIND_MAKE_MEM_UNDEFINED(sks,16); VALGRIND_MAKE_MEM_UNDEFINED(prf,16);
+            slh_keygen_internal(sk,pk,sks,prf,pks,&slh_dsa_sha2_128s);
+            VALGRIND_MAKE_MEM_DEFINED(pk,sizeof pk);
+            slh_sign_internal(sig,msg,32,sk,rnd,&slh_dsa_sha2_128s);
+            puts("slhdsa done"); return 0; }
+          EOF
+          S=$GITHUB_WORKSPACE/src/crypto
+          gcc -O2 -g -I$S/mldsa44 mldsa.c $S/mldsa44/*.c -o mldsa
+          gcc -O2 -g -I$S/mlkem768 mlkem.c $(ls $S/mlkem768/*.c | grep -v randombytes.c) -o mlkem -Wl,--unresolved-symbols=ignore-all
+          gcc -O2 -g -I$S/slhdsa slhdsa.c $S/slhdsa/*.c -o slhdsa
+      - name: Run under Valgrind and list every place a secret decides a branch or a memory address
+        run: |
+          cd /tmp/ct
+          for p in mldsa mlkem slhdsa; do
+            valgrind --tool=memcheck --track-origins=yes --error-exitcode=0 ./$p > /dev/null 2> $p.vg
+            n=$(grep -c -E "Conditional jump or move depends on uninitialised|Use of uninitialised value of size" $p.vg)
+            echo "== $p: $n Valgrind reports (secret dependent branch or address)"
+            grep -A3 -E "Conditional jump or move depends on uninitialised|Use of uninitialised value of size" $p.vg | grep -E "at 0x|by 0x" | sed -E 's/^==[0-9]+==\s+//' | sort | uniq -c | sort -rn | head -25
+          done
+
+  sanitizers:
+    name: Address and undefined behavior sanitizers over the THC tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_REF }}', submodules: recursive }
+      - name: Install build tools and test modules
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config python3 python3-pip libevent-dev libboost-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+          pip install --break-system-packages dilithium-py slh-dsa eth-abi coincurve pycryptodome base58
+      - name: Build the node with ASan and UBSan
+        run: |
+          cmake -B build -DBUILD_GUI=OFF -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DSANITIZERS=address,undefined -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build -j"$(nproc)" --target qtumd qtum-cli
+      - name: Run every THC test file on the sanitized node
+        run: |
+          mkdir -p /tmp/san
+          export HEMPCOIND="$PWD/build/bin/qtumd" HEMPCOIN_CLI="$PWD/build/bin/qtum-cli"
+          export ASAN_OPTIONS="detect_leaks=0:log_path=/tmp/san/asan:abort_on_error=0"
+          export UBSAN_OPTIONS="print_stacktrace=1:log_path=/tmp/san/ubsan:suppressions=$PWD/test/sanitizer_suppressions/ubsan"
+          pass=0; fail=0; : > /tmp/san/results.txt
+          for t in test/thc/test_*.py; do
+            n=$(basename $t .py)
+            if timeout 1500 python3 $t > /tmp/san/$n.out 2>&1; then r=PASS; pass=$((pass+1)); else r="FAIL($?)"; fail=$((fail+1)); fi
+            echo "$n $r" | tee -a /tmp/san/results.txt
+          done
+          echo "TESTS: $pass passed, $fail failed or skipped"
+      - name: Sanitizer reports
+        if: always()
+        run: |
+          ls /tmp/san | grep -E "^(asan|ubsan)" | head -50 || true
+          n=$(ls /tmp/san 2>/dev/null | grep -c -E "^(asan|ubsan)" || true)
+          echo "SANITIZER REPORT FILES: $n"
+          for f in $(ls /tmp/san | grep -E "^(asan|ubsan)" | head -20); do echo "--- $f"; head -40 /tmp/san/$f; done
+          echo "--- failing tests (last lines)"
+          for n in $(grep -v PASS /tmp/san/results.txt | cut -d' ' -f1); do echo "## $n"; tail -8 /tmp/san/$n.out; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: sanitizer-logs, path: /tmp/san }
+
+  codeql:
+    name: CodeQL full scan of the node (C and C++)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_REF }}', submodules: recursive }
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config python3 libevent-dev libboost-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: c-cpp
+          build-mode: manual
+          queries: security-extended
+      - name: Build the node
+        run: |
+          cmake -B build -DBUILD_GUI=OFF -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF
+          cmake --build build -j"$(nproc)" --target qtumd qtum-cli
+      - uses: github/codeql-action/analyze@v4
+        with:
+          upload: never
+          output: /tmp/codeql
+      - name: Summary (project code first, bundled third party code counted apart)
+        run: |
+          python3 - <<'EOF'
+          import json, glob, collections
+          third = ('src/leveldb/','src/secp256k1/','src/evmone/','src/libff/','src/cryptopp/','src/blst/','src/minisketch/','src/crc32c/','src/univalue/','src/crypto/mldsa44/','src/crypto/mlkem768/','src/crypto/slhdsa/','src/eth_client/','src/qtum/libethcore','src/qtum/libethereum','src/qtum/libdevcore')
+          res=[]
+          for f in glob.glob('/tmp/codeql/*.sarif'):
+              d=json.load(open(f))
+              for run in d['runs']:
+                  rules={r['id']:r for r in run['tool']['driver'].get('rules',[])}
+                  for r in run.get('results',[]):
+                      loc=r['locations'][0]['physicalLocation']; p=loc['artifactLocation']['uri']; ln=loc.get('region',{}).get('startLine')
+                      sev=rules.get(r['ruleId'],{}).get('properties',{}).get('security-severity','')
+                      res.append((r['ruleId'],sev,p,ln,r['message']['text']))
+          own=[x for x in res if not x[2].startswith(third)]; tp=[x for x in res if x[2].startswith(third)]
+          print('CODEQL TOTAL', len(res), 'project code', len(own), 'third party', len(tp))
+          for k,v in collections.Counter((x[0],x[1]) for x in own).most_common(): print('  own', k, v)
+          for k,v in collections.Counter((x[0],x[1]) for x in tp).most_common(): print('  third', k, v)
+          for x in sorted(own, key=lambda x: -float(x[1] or 0))[:60]: print('OWN', x[1], x[0], f'{x[2]}:{x[3]}', ' '.join(x[4].split())[:200])
+          EOF
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: codeql-sarif, path: /tmp/codeql }
