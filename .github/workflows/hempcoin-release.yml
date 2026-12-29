@@ -145,7 +145,7 @@ jobs:
 
   macos:
     name: macOS (Apple Silicon)
-    runs-on: macos-15
+    runs-on: macos-26   # macos-15 machines unavailable Dec 29; Xcode 26 needs depends/patches/qt/qyieldcpu_arm_acle.h
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
