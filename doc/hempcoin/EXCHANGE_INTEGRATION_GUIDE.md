@@ -97,8 +97,9 @@ The official wallet already handles this for holders: it never uses carried over
 - Vault inputs sign with SIGHASH\_ALL only.
 - Signing hardware: no mainstream HSM signs FIPS 204 for THC yet. The offline signer above takes its place: run it on an air gapped machine.
 - Signing is deterministic today. Hedged (randomized) signing for always online machines is planned.
-- An in house chain audit (supply cap proof, jackpot fairness, consensus attacks, fuzzing, an independent code review, cross platform results and 11 of 11 exchange RPC checks) is published with this guide. An outside audit firm reviews the code before mainnet; its report will be published when it is done.
+- An in house chain audit (supply cap proof, jackpot fairness, consensus attacks, fuzzing, an independent code review, cross platform results and 11 of 11 exchange RPC checks) is published with this guide. The chain is self audited: every check can be rerun from the repository, the audit continues with each build, and a bug bounty is live.
 - `-coinstatsindex=1` works on HempCoin chains (fixed in build 18), so `gettxoutsetinfo` can report supply at any height.
 - Smart contracts can be called from vault coins: each vault has its own msg.sender and unused gas returns to the vault (from the start on mainnet).
+- Contract rule: HempCoin contracts that guard value (bridge, names, votes) identify people by vault only. They never use the elliptic curve tools inherited from Ethereum (ecrecover, the alt_bn128 pairing precompiles, ECDSA or permit signatures), which are not post quantum. A test (test_no_curve_tools.py) checks this on every build. Developers writing their own contracts should follow the same rule.
 
 Contacts for integration questions: tim@hempcoin.org.

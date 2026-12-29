@@ -82,7 +82,7 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | J-4 | Medium | The Base bridge operator may need money transmitter review | DECIDED: the 0.05 THC redemption fee only pays the network fee, the operator keeps nothing, savings above a working amount are burned; bridge closed to the public until review. Code change for the burn OPEN (appendix J.5) |
 | J-5 | Low | No terms of use or privacy policy for the site, explorer, faucet or wallet | OPEN (appendix J.10) |
 | K-1 | Low | The circulating supply endpoint will overstate supply once old style coins can freeze | OPEN: subtract frozen coins and publish the method (appendix K.2) |
-| P-1 | Medium | No outside audit firm has reviewed the chain; large exchanges weigh this | OPEN: self audited with every check reproducible and a live bug bounty; an outside review when funding allows (appendix L) |
+| P-1 | Medium | No outside audit firm has reviewed the chain; large exchanges weigh this | ACCEPTED Dec 28: Tim decided there will be no outside audit; the chain is self audited with every check reproducible, the audit continues with each build, and a bug bounty is live (appendix L) |
 | P-2 | Medium (before launch) | CoinMarketCap and CoinGecko need a migration notice, or their numbers will look wrong after launch | OPEN: kit ready, send 14 days before launch (appendix L.3) |
 | P-3 | Low | The bech32 address prefixes thc and tthc are not in the SLIP-0173 registry | OPEN: register with a pull request (appendix L.4) |
 | P-4 | Info | Hardware wallets and custodians can not sign post quantum vault payments yet | NOTED: signing spec and test vectors published (appendix D) |
@@ -127,6 +127,7 @@ The reward rule in src/validation.cpp (GetThcSubsidy, the clamp in GetBlockSubsi
 ## 4. Governance and admin keys
 * Qtum's governance contracts are in the genesis state at 0x80 to 0x84 (byte for byte Qtum's). They have no admins, and anyone can call setInitialAdmin.
 * On a chain that reads them, one user alone claimed admin and changed the block size to 600,000 bytes in 5 blocks (audit/governance/admin_changes_rules.py).
+* Contract rule (Dec 29, 2026): HempCoin contracts that guard value identify people by vault only (msg.sender is the calling vault). They never use ecrecover, the alt_bn128 add, multiply and pairing precompiles, KZG point evaluation, or ECDSA, SignatureChecker and permit libraries, since a quantum computer could break them. test/thc/test_no_curve_tools.py scans every HempCoin chain contract on each build (3 of 3; its control check catches each pattern, and a planted ecrecover in the names contract is caught). The bridge's HempCoin side is a guarded vault with post quantum keys, not a contract; its Base side uses Base keys, which the bridge page discloses.
 * HempCoin mainnet and testnet never read them: src/qtum/qtumDGP.cpp returns the fixed defaults whenever HempCoin rules are on, and the testnet inherits the mainnet rules. Block size 2 MB, min gas price 40, block gas limit 40M and the gas schedule are fixed in code.
 
 ## 5. Deposits and confirmations
@@ -1051,7 +1052,7 @@ depends on each country's rules. The project should not give tax advice and shou
 | Does the project earn fees or revenue from THC? | No. Network fees go to stakers. The planned Base bridge charges 0.05 THC per redemption to pay the network fee; the operator keeps nothing and excess savings are burned (J.5). |
 | Does the project promise price, returns or listings? | No. Public copy has no price or returns talk; the roadmap wording is being cleaned up. |
 | Who runs the network? | Anyone with THC can stake. Testnet is concentrated on the project's servers; mainnet launches with outside stakers. |
-| Is the code open and audited? | Open source, GPLv3. In house audit published (this report); outside audit planned. |
+| Is the code open and audited? | Open source, GPLv3. In house audit published (this report); self audited, continuing with each build. |
 | Is the ledger traceable? | Yes. Fully public, no privacy features (Appendix C). |
 | Known legal risks? | Listed in J.10, including the old exchange wallet. |
 | EU white paper? | Draft available on request; filer to be agreed. |
@@ -1206,7 +1207,7 @@ address in proportion to its balance, so no single unknown address holds about 2
 
 | Item | Answer |
 |---|---|
-| Audit | In house audit published (this report, Appendices A to K). Outside audit planned before mainnet |
+| Audit | In house audit published (this report, Appendices A to K). Self audited; the audit continues with each build |
 | Bug bounty | Live since December 18, 2026: rules, scope and rewards at hempcoin.org/bounty.html. Rewards in THC, set case by case, paid after mainnet |
 | Known open findings | Listed in the findings table, each marked fixed or open |
 | Incident and upgrade policy | Appendix B |

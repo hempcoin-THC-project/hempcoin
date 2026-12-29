@@ -343,7 +343,7 @@ depends on each country's rules. The project should not give tax advice and shou
 | Does the project earn fees or revenue from THC? | No. Network fees go to stakers. The planned Base bridge charges 0.05 THC per redemption to pay the network fee; the operator keeps nothing and excess savings are burned (J.5). |
 | Does the project promise price, returns or listings? | No. Public copy has no price or returns talk; the roadmap wording is being cleaned up. |
 | Who runs the network? | Anyone with THC can stake. Testnet is concentrated on the project's servers; mainnet launches with outside stakers. |
-| Is the code open and audited? | Open source, GPLv3. In house audit published (this report); outside audit planned. |
+| Is the code open and audited? | Open source, GPLv3. In house audit published (this report); self audited, continuing with each build. |
 | Is the ledger traceable? | Yes. Fully public, no privacy features (Appendix C). |
 | Known legal risks? | Listed in J.10, including the old exchange wallet. |
 | EU white paper? | Draft available on request; filer to be agreed. |
