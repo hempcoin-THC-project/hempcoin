@@ -1,0 +1,151 @@
+# Audit round 3 (December 29, 2026): names contract, reproducible Linux build, email and domain protection.
+# Read only: never publishes, never touches a server. Results go to the round 3 audit log.
+name: Audit round 3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3.yml']
+
+permissions:
+  contents: read
+
+env:
+  CODE_REF: claude/next-build        # names contract source
+  RELEASE_SHA: c5251c5fec8798072bed44c47fb5448705ec9013   # seedling-build-22
+  RELEASE_TAG: seedling-build-22
+
+jobs:
+  contract:
+    name: Names contract (rebuild, Slither, Mythril)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_REF }}' }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.12' }
+      - name: Install tools
+        run: |
+          pip install -q solc-select==1.0.4 slither-analyzer==0.10.4 mythril==0.24.8
+          solc-select install 0.8.24 && solc-select use 0.8.24
+          solc --version
+      - name: Rebuild the published bytecode from the source
+        run: |
+          cd contracts/names
+          solc --optimize --optimize-runs 200 --evm-version shanghai --bin THCNames.sol -o /tmp/out --overwrite
+          python3 - <<'EOF'
+          import json
+          pub = json.load(open('THCNames.json'))['bytecode'].lower().removeprefix('0x')
+          new = open('/tmp/out/THCNames.bin').read().strip().lower()
+          # Solidity appends a metadata hash (CBOR) at the end; compare the code without it too.
+          def strip_meta(b):
+              n = int(b[-4:], 16) * 2 + 4
+              return b[:-n]
+          print('published length', len(pub)//2, 'rebuilt length', len(new)//2)
+          print('EXACT MATCH' if pub == new else 'not exact')
+          print('CODE MATCH (metadata aside)' if strip_meta(pub) == strip_meta(new) else 'CODE DIFFERS')
+          EOF
+      - name: Slither (static analysis)
+        run: |
+          cd contracts/names
+          slither THCNames.sol --solc-args "--optimize --optimize-runs 200 --evm-version shanghai" --exclude-dependencies --json /tmp/slither.json > /tmp/slither.txt 2>&1 || true
+          tail -n 200 /tmp/slither.txt
+          python3 -c "
+          import json; d=json.load(open('/tmp/slither.json'))
+          r=d.get('results',{}).get('detectors',[])
+          from collections import Counter
+          print('SLITHER SUMMARY', dict(Counter((x['impact'],x['check']) for x in r)))
+          for x in r:
+              if x['impact'] in ('High','Medium'): print('-',x['impact'],x['check'],':',x['description'].strip()[:400])
+          "
+      - name: Mythril (symbolic execution)
+        run: |
+          cd contracts/names
+          timeout 3600 myth analyze THCNames.sol --solv 0.8.24 --execution-timeout 2400 -t 2 -o markdown > /tmp/myth.md 2>&1 || true
+          cat /tmp/myth.md | head -n 300
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: contract-reports
+          path: /tmp/slither.txt
+
+  repro:
+    name: Reproducible Linux build (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      matrix:
+        copy: [a, b]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.RELEASE_SHA }}', submodules: recursive }
+      - name: Install build tools (same as the release)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config bison python3 curl patch
+      - name: Build dependencies from scratch (no cache)
+        run: make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"
+      - name: Build HempCoin exactly as the release did (build number 22)
+        run: |
+          cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=22 -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+          mkdir -p out && cp build/bin/qtumd out/hempcoind && cp build/bin/qtum-cli out/hempcoin-cli && cp build/bin/qtum-qt out/hempcoin-qt
+          for f in hempcoind hempcoin-cli hempcoin-qt; do strip --strip-all out/$f; done
+          (cd out && sha256sum hempcoind hempcoin-cli hempcoin-qt | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: repro-${{ matrix.copy }}
+          path: out/
+
+  repro-compare:
+    name: Compare the two builds with the release
+    needs: repro
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: builds }
+      - name: Compare
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          curl -fsSL -o rel.tgz "https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/HempCoin-linux64.tar.gz"
+          tar xzf rel.tgz
+          echo "file           release                                                           build a                                                           build b"
+          ok=1
+          for f in hempcoind hempcoin-cli hempcoin-qt; do
+            r=$(sha256sum HempCoin-linux64/$f | cut -c1-64); a=$(sha256sum builds/repro-a/$f | cut -c1-64); b=$(sha256sum builds/repro-b/$f | cut -c1-64)
+            echo "$f  $r  $a  $b"
+            [ "$a" = "$b" ] || { echo "  a and b DIFFER"; ok=0; }
+            [ "$a" = "$r" ] || echo "  build differs from the release"
+            if [ "$a" != "$b" ]; then cmp -l builds/repro-a/$f builds/repro-b/$f | wc -l | xargs echo "  differing bytes a vs b:"; fi
+            if [ "$a" != "$r" ]; then cmp -l builds/repro-a/$f HempCoin-linux64/$f | wc -l | xargs echo "  differing bytes a vs release:"; fi
+          done
+          [ $ok = 1 ] && echo "RESULT: two clean builds are identical" || echo "RESULT: the two clean builds differ"
+
+  domain:
+    name: Email and domain protection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - run: sudo apt-get update -q && sudo apt-get install -y -q dnsutils whois
+      - name: DNS records
+        run: |
+          for d in hempcoin.org explorer.hempcoin.org play.hempcoin.org hempchain.com; do
+            echo "== $d"
+            echo "A:     $(dig +short A $d | tr '\n' ' ')"
+            echo "MX:    $(dig +short MX $d | tr '\n' ' ')"
+            echo "SPF:   $(dig +short TXT $d | grep -i 'v=spf1' | tr '\n' ' ')"
+            echo "DMARC: $(dig +short TXT _dmarc.$d | tr '\n' ' ')"
+            echo "CAA:   $(dig +short CAA $d | tr '\n' ' ')"
+            echo "DNSSEC DS: $(dig +short DS $d | tr '\n' ' ')"
+          done
+          for s in default google selector1 selector2 k1 mail dkim s1 s2 x; do
+            v=$(dig +short TXT $s._domainkey.hempcoin.org | tr '\n' ' '); [ -n "$v" ] && echo "DKIM $s: ${v:0:120}"
+          done; echo "(DKIM selectors tried: default google selector1 selector2 k1 mail dkim s1 s2 x)"
+      - name: Registrar locks
+        run: |
+          for d in hempcoin.org hempchain.com; do
+            echo "== $d"
+            whois $d | grep -i -E "registrar:|domain status|expir|registry expiry|dnssec|name server" | sort -u | head -20
+          done
