@@ -125,7 +125,10 @@ ResultExecute QtumState::execute(EnvInfo const& _envInfo, SealEngineFace const& 
         if(_t.value() > 0) {
             refund.vin.push_back(CTxIn(Txid::FromUint256(h256Touint(_t.getHashWith())), _t.getNVout(), CScript() << OP_SPEND));
             //note, if sender was a non-standard tx, this will send the coins to pubkeyhash 0x00, effectively destroying the coins
-            CScript script(CScript() << OP_DUP << OP_HASH160 << _t.sender().asBytes() << OP_EQUALVERIFY << OP_CHECKSIG);
+            // THC: a vault paid call gets its coins back into the vault (the same script as its gas refund).
+            CScript script = (!_t.getRefundScript().empty() && _chain.Height() + 1 >= consensusParams.nThcVaultValueRefundHeight)
+                ? _t.getRefundScript()
+                : CScript(CScript() << OP_DUP << OP_HASH160 << _t.sender().asBytes() << OP_EQUALVERIFY << OP_CHECKSIG);
             refund.vout.push_back(CTxOut(CAmount(_t.value().convert_to<uint64_t>()), script));
         }
         //make sure to use empty transaction if no vouts made

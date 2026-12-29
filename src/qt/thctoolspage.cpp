@@ -2,6 +2,7 @@
 // Distributed under the MIT software license.
 
 #include <qt/thctoolspage.h>
+#include <tinyformat.h>
 
 #include <chainparams.h>
 #include <script/script.h>
@@ -446,6 +447,12 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     maxsafe->setToolTip(tr("Hash vault storage from your 24 words: security rests on SHA-256 alone. Does not stake."));
     connect(maxsafe, &QPushButton::clicked, this, &ThcToolsPage::hashVault);
     vaultBox->addWidget(maxsafe, 0, Qt::AlignLeft);
+    auto* names = new QPushButton(tr("Get a name like tim.thc"));
+    names->setObjectName("thcLink");
+    names->setCursor(Qt::PointingHandCursor);
+    names->setToolTip(tr("A name people can pay instead of a long address. tim.thc and tim@thc are the same name."));
+    connect(names, &QPushButton::clicked, this, &ThcToolsPage::thcNames);
+    vaultBox->addWidget(names, 0, Qt::AlignLeft);
     earnLabel = new QLabel;
     earnLabel->setObjectName("thcStepText");
     earnLabel->setWordWrap(true);
@@ -1457,6 +1464,296 @@ void ThcToolsPage::combineVaultCoins()
 }
 
 // THC build 22: hash vaults (thc1r) held by the wallet, from the same master seed as the 24 words.
+// ---- THC names (build 22): tim.thc and tim@thc ----
+
+static std::string abiWord(uint64_t v)
+{
+    char buf[17];
+    snprintf(buf, sizeof(buf), "%016llx", (unsigned long long)v);
+    return std::string(48, '0') + buf;
+}
+
+static std::string abiBytes(const std::string& hexData)
+{
+    std::string out = abiWord(hexData.size() / 2) + hexData;
+    if (out.size() % 64) out += std::string(64 - out.size() % 64, '0');
+    return out;
+}
+
+static std::string abiStr(const std::string& s)
+{
+    return abiBytes(HexStr(std::span<const unsigned char>((const unsigned char*)s.data(), s.size())));
+}
+
+static uint64_t abiOutWord(const std::string& outHex, size_t word)
+{
+    if (outHex.size() < (word + 1) * 64) return 0;
+    return std::stoull(outHex.substr(word * 64 + 48, 16), nullptr, 16);
+}
+
+void ThcToolsPage::thcNames()
+{
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("THC names"), &v);
+    d->setMinimumWidth(700);
+    // Grow to fit when rows appear (the wrapped text needs its height for the dialog's width).
+    auto fit = [d, v]() {
+        v->activate();
+        const int h = v->hasHeightForWidth() ? v->heightForWidth(d->width()) : v->sizeHint().height();
+        d->resize(std::max(d->width(), 700), std::max(h, d->minimumSizeHint().height()));
+    };
+    v->addWidget(wrapLabel(tr(
+        "<p><b>Get a name people can pay, like tim.thc.</b> tim.thc and tim@thc are the same name. Anyone can type it in Send "
+        "instead of a long address.</p>"
+        "<p>Names are paid by the year, up to 10 years at once. Shorter names cost more. The fee is locked in the names contract "
+        "forever: nobody receives it, not even the HempCoin team. If a name runs out, you have 30 days to renew before others can take it.</p>")));
+    auto* row = new QHBoxLayout;
+    auto* nameEdit = new QLineEdit;
+    nameEdit->setPlaceholderText(tr("Name, for example tim"));
+    auto* yearsBox = new QSpinBox;
+    yearsBox->setRange(1, 10);
+    yearsBox->setSuffix(tr(" year(s)"));
+    auto* checkBtn = new QPushButton(tr("Check"));
+    row->addWidget(nameEdit, 1);
+    row->addWidget(yearsBox);
+    row->addWidget(checkBtn);
+    v->addLayout(row);
+    auto* info = wrapLabel("");
+    v->addWidget(info);
+    auto* regBtn = new QPushButton(tr("Register"));
+    auto* renewBtn = new QPushButton(tr("Renew"));
+    renewBtn->setObjectName("ghost");
+    auto* acts = new QHBoxLayout;
+    acts->addWidget(regBtn);
+    acts->addWidget(renewBtn);
+    acts->addStretch();
+    v->addLayout(acts);
+    // Owner only
+    auto* ownerBox = new QWidget;
+    auto* ob = new QGridLayout(ownerBox);
+    ob->setContentsMargins(0, 0, 0, 0);
+    auto* targetEdit = new QLineEdit;
+    targetEdit->setPlaceholderText(tr("New address for payments (blank: a new vault address of this wallet)"));
+    auto* targetBtn = new QPushButton(tr("Change Where It Pays"));
+    targetBtn->setObjectName("ghost");
+    auto* giveEdit = new QLineEdit;
+    giveEdit->setPlaceholderText(tr("Vault address (thc1z) of the new owner"));
+    auto* giveBtn = new QPushButton(tr("Give This Name Away"));
+    giveBtn->setObjectName("ghost");
+    ob->addWidget(targetEdit, 0, 0);
+    ob->addWidget(targetBtn, 0, 1);
+    ob->addWidget(giveEdit, 1, 0);
+    ob->addWidget(giveBtn, 1, 1);
+    v->addWidget(ownerBox);
+    auto* mineLbl = wrapLabel("");
+    v->addWidget(mineLbl);
+    auto* st = wrapLabel("");
+    v->addWidget(st);
+    regBtn->hide(); renewBtn->hide(); ownerBox->hide();
+
+    const QString settingsKey = "thcNames/" + (walletModel ? walletModel->getWalletName() : QString());
+    struct State { std::string key, registry, ownerVault, price; bool registered{false}; };
+    auto S = std::make_shared<State>();
+
+    auto registry = [this]() -> std::string {
+        UniValue p(UniValue::VARR);
+        p.push_back("thc");
+        const UniValue r = rpc("resolvename", p, false);
+        return r.exists("registry") ? r["registry"].get_str() : std::string();
+    };
+    auto contractCall = [this, S](const std::string& data) -> std::string {
+        UniValue p(UniValue::VARR);
+        p.push_back(S->registry);
+        p.push_back(data);
+        const UniValue r = rpc("callcontract", p, false);
+        if (r["executionResult"]["excepted"].get_str() != "None") throw std::runtime_error("The names contract refused this.");
+        return r["executionResult"]["output"].get_str();
+    };
+    auto satsToThc = [](uint64_t sats) {
+        return QString::fromStdString(strprintf("%d.%08d", sats / 100000000, sats % 100000000));
+    };
+    auto showMine = [=, this]() {
+        QStringList names = QSettings().value(settingsKey).toStringList();
+        if (names.isEmpty()) { mineLbl->setText(""); return; }
+        QStringList lines;
+        for (const QString& n : names) {
+            try {
+                UniValue p(UniValue::VARR);
+                p.push_back(n.toStdString());
+                const UniValue r = rpc("resolvename", p, false);
+                if (r["status"].get_str() == "registered")
+                    lines << tr("%1, paid until %2").arg(n + ".thc", QDateTime::fromSecsSinceEpoch(r["expires"].getInt<int64_t>()).date().toString(Qt::ISODate));
+                else
+                    lines << tr("%1 (not active yet: a new name shows after the next block)").arg(n + ".thc");
+            } catch (...) {}
+        }
+        mineLbl->setText("<b>" + tr("My names") + "</b><br>" + lines.join("<br>"));
+    };
+    auto remember = [=](const std::string& key) {
+        QStringList names = QSettings().value(settingsKey).toStringList();
+        if (!names.contains(QString::fromStdString(key))) { names << QString::fromStdString(key); QSettings().setValue(settingsKey, names); }
+    };
+
+    auto check = [=, this]() {
+        regBtn->hide(); renewBtn->hide(); ownerBox->hide(); st->setText("");
+        try {
+            std::string typed = nameEdit->text().trimmed().toStdString();
+            if (typed.find('.') == std::string::npos && typed.find('@') == std::string::npos) typed += ".thc";
+            UniValue p(UniValue::VARR);
+            p.push_back(typed);
+            const UniValue r = rpc("resolvename", p, false);
+            const std::string status = r["status"].get_str();
+            if (status == "invalid") { info->setText(tr("Names are 3 to 32 letters or numbers. A single hyphen is allowed inside.")); return; }
+            if (status == "no_registry") { info->setText(tr("THC names are not available on this network yet.")); return; }
+            S->registry = r["registry"].get_str();
+            S->key = r["name"].get_str().substr(0, r["name"].get_str().size() - 4);
+            const std::string price = contractCall("19b989a0" + abiWord(0x40) + abiWord(yearsBox->value()) + abiStr(S->key));
+            S->price = satsToThc(abiOutWord(price, 0)).toStdString();
+            const QString nm = QString::fromStdString(S->key) + ".thc";
+            const QString priceText = fmtThc(QString::fromStdString(S->price).toDouble());
+            if (status == "free") {
+                S->registered = false;
+                info->setText(tr("<b style='color:%1'>%2 is free.</b> %3 year(s) cost %4 THC.")
+                                  .arg(C_G300, nm).arg(yearsBox->value()).arg(priceText));
+                regBtn->show();
+                return;
+            }
+            S->registered = true;
+            UniValue idp(UniValue::VARR);
+            idp.push_back(r["owner"].get_str());
+            S->ownerVault = rpc("findvaultbyid", idp).get_str();
+            const QString until = QDateTime::fromSecsSinceEpoch(r["expires"].getInt<int64_t>()).date().toString(Qt::ISODate);
+            info->setText(tr("<b>%1</b> pays %2<br>Paid until %3. %4")
+                              .arg(nm, QString::fromStdString(r["address"].get_str()), until,
+                                   S->ownerVault.empty() ? tr("Someone else owns it.") : tr("<b style='color:%1'>This wallet owns it.</b>").arg(C_G300)));
+            renewBtn->setText(tr("Renew %1 year(s) for %2 THC").arg(yearsBox->value()).arg(priceText));
+            renewBtn->show();
+            if (!S->ownerVault.empty()) { ownerBox->show(); remember(S->key); }
+            showMine();
+        } catch (...) {
+            info->setText(rpcError(std::current_exception()));
+        }
+        fit();
+    };
+    connect(checkBtn, &QPushButton::clicked, d, check);
+    connect(nameEdit, &QLineEdit::returnPressed, d, check);
+    connect(yearsBox, qOverload<int>(&QSpinBox::valueChanged), d, [=] { if (!S->key.empty()) check(); });
+
+    // Sends a call to the names contract. sender empty: the wallet's largest vault pays (and becomes the owner on register).
+    auto send = [=, this](const QString& what, const std::string& data, const std::string& amount, const std::string& sender) {
+        if (QMessageBox::question(d, tr("THC names"), what) != QMessageBox::Yes) return false;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return false;
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back(S->registry);
+            p.push_back(data);
+            p.push_back(amount);
+            p.push_back(300000);
+            p.push_back(UniValue());
+            if (!sender.empty()) p.push_back(sender);
+            const UniValue r = rpc("sendtocontract", p);
+            st->setText(tr("<b style='color:%1'>Sent.</b> It shows after the next block (about half a minute). Transaction %2")
+                            .arg(C_G300, QString::fromStdString(r["txid"].get_str())));
+            return true;
+        } catch (...) {
+            st->setText(rpcError(std::current_exception()));
+            return false;
+        }
+    };
+    // Owner actions are paid from the owner vault itself. Normal sends can empty it, so offer a small top up first.
+    auto ownerReady = [=, this]() -> bool {
+        try {
+            UniValue addrs(UniValue::VARR);
+            addrs.push_back(S->ownerVault);
+            UniValue p(UniValue::VARR);
+            p.push_back(1);
+            p.push_back(9999999);
+            p.push_back(addrs);
+            if (rpc("listunspent", p).size() > 0) return true;
+            if (QMessageBox::question(d, tr("THC names"),
+                    tr("The vault that owns this name (%1) has no coins right now, and changes to a name are paid from it.\n\n"
+                       "Send 1 THC from this wallet to it now? Then try again after the next block (about half a minute).")
+                        .arg(QString::fromStdString(S->ownerVault))) != QMessageBox::Yes) return false;
+            WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+            if (!ctx.isValid()) return false;
+            UniValue sp(UniValue::VARR);
+            sp.push_back(S->ownerVault);
+            sp.push_back("1.00000000");
+            rpc("sendtoaddress", sp);
+            st->setText(tr("Sent 1 THC to the owner vault. Try again after the next block."));
+        } catch (...) {
+            st->setText(rpcError(std::current_exception()));
+        }
+        return false;
+    };
+    auto newVaultScript = [this](const std::string& label) {
+        UniValue lab(UniValue::VARR);
+        lab.push_back(label);
+        const std::string addr = rpc("getnewvaultaddress", lab).get_str();
+        UniValue p(UniValue::VARR);
+        p.push_back(addr);
+        return rpc("getaddressinfo", p)["scriptPubKey"].get_str();
+    };
+    auto scriptOf = [this](const QString& address) -> std::string {
+        UniValue p(UniValue::VARR);
+        p.push_back(address.trimmed().toStdString());
+        const UniValue r = rpc("validateaddress", p, false);
+        if (!r["isvalid"].get_bool()) throw std::runtime_error("That address is not valid.");
+        return r["scriptPubKey"].get_str();
+    };
+
+    connect(regBtn, &QPushButton::clicked, d, [=, this] {
+        const QString nm = QString::fromStdString(S->key) + ".thc";
+        try {
+            const std::string target = newVaultScript("name " + S->key + ".thc");
+            const std::string data = "b673b1a1" + abiWord(0x60) + abiWord(0x60 + 32 + ((S->key.size() + 31) / 32) * 32) +
+                                     abiWord(yearsBox->value()) + abiStr(S->key) + abiBytes(target);
+            if (send(tr("Register %1 for %2 year(s)?\n\nCost: %3 THC, locked forever in the names contract.\n"
+                        "Payments to %1 will go to a new vault address in this wallet. Your largest vault pays and becomes the owner.")
+                         .arg(nm).arg(yearsBox->value()).arg(QString::fromStdString(S->price)),
+                     data, S->price, "")) {
+                remember(S->key);
+                regBtn->hide();
+                showMine();
+            }
+        } catch (...) {
+            st->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(renewBtn, &QPushButton::clicked, d, [=] {
+        const std::string data = "acf1a841" + abiWord(0x40) + abiWord(yearsBox->value()) + abiStr(S->key);
+        send(tr("Renew %1.thc for %2 year(s) for %3 THC?").arg(QString::fromStdString(S->key)).arg(yearsBox->value()).arg(QString::fromStdString(S->price)),
+             data, S->price, "");
+    });
+    connect(targetBtn, &QPushButton::clicked, d, [=, this] {
+        if (!ownerReady()) return;
+        try {
+            const std::string target = targetEdit->text().trimmed().isEmpty() ? newVaultScript("name " + S->key + ".thc") : scriptOf(targetEdit->text());
+            const std::string data = "307afc99" + abiWord(0x40) + abiWord(0x40 + 32 + ((S->key.size() + 31) / 32) * 32) + abiStr(S->key) + abiBytes(target);
+            send(tr("Change where %1.thc pays?").arg(QString::fromStdString(S->key)), data, "0", S->ownerVault);
+        } catch (...) {
+            st->setText(rpcError(std::current_exception()));
+        }
+    });
+    connect(giveBtn, &QPushButton::clicked, d, [=, this] {
+        if (!ownerReady()) return;
+        try {
+            const std::string spk = scriptOf(giveEdit->text());
+            if (spk.size() != 68 || spk.compare(0, 4, "5220") != 0) throw std::runtime_error("The new owner must be a vault address (thc1z).");
+            const std::string data = "fbf58b3e" + abiWord(0x40) + std::string(24, '0') + spk.substr(4, 40) + abiStr(S->key);
+            send(tr("Give %1.thc to %2?\n\nThe new owner controls it from then on. This cannot be undone from this wallet.")
+                     .arg(QString::fromStdString(S->key), giveEdit->text().trimmed()),
+                 data, "0", S->ownerVault);
+        } catch (...) {
+            st->setText(rpcError(std::current_exception()));
+        }
+    });
+    showMine();
+    d->show();
+    fit();
+}
+
 void ThcToolsPage::hashVault()
 {
     QVBoxLayout* v;

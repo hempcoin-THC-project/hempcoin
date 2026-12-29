@@ -135,6 +135,8 @@ public:
     //! coin selection leaves them out (spending one costs about twice a thc1z coin), and they do not stake.
     util::Result<CTxDestination> GetNewHashVaultDestination();
     bool IsHashVault(const CScript& script_pubkey) const;
+    //! The wallet's own thc1z vault whose program starts with these 20 bytes (its contract identity), if any.
+    std::optional<CScript> FindVaultById(std::span<const unsigned char> id20) const;
     std::vector<CScript> GetGuardedScripts() const;
     //! Sign msg with the key of one of this wallet's vault addresses. Returns the public key too.
     bool SignWithProgram(const uint256& program, const char* ctx, std::span<const unsigned char> msg,

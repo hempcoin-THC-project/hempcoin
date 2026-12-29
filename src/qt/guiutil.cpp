@@ -237,6 +237,21 @@ QString formatBitcoinURI(const SendCoinsRecipient &info)
     return ret;
 }
 
+QString thcNameKey(const QString& input)
+{
+    QString n = input.trimmed().toLower();
+    if (n.endsWith(".thc") || n.endsWith("@thc")) n.chop(4); else return QString();
+    // Same rule as the registry: 3 to 32 characters, a to z, 0 to 9, single hyphens inside.
+    if (n.size() < 3 || n.size() > 32) return QString();
+    for (int i = 0; i < n.size(); ++i) {
+        const QChar c = n.at(i);
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                        (c == '-' && i > 0 && i + 1 < n.size() && n.at(i - 1) != '-');
+        if (!ok) return QString();
+    }
+    return n;
+}
+
 bool isDust(interfaces::Node& node, const QString& address, const CAmount& amount)
 {
     CTxDestination dest = DecodeDestination(address.toStdString());

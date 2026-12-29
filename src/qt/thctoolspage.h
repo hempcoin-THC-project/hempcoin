@@ -51,6 +51,7 @@ private Q_SLOTS:
     void toggleStaking();
     void vaultHelp();
     void hashVault();
+    void thcNames();
     void importOldKeys();
     void quantumVault();
     void jackpots();

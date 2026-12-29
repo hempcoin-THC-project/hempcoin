@@ -13,6 +13,12 @@
 #include <qt/walletmodel.h>
 
 #include <QApplication>
+#include <QDateTime>
+#include <QGridLayout>
+#include <QLabel>
+#include <QVBoxLayout>
+#include <univalue.h>
+#include <interfaces/node.h>
 #include <QClipboard>
 
 SendCoinsEntry::SendCoinsEntry(const PlatformStyle *_platformStyle, QWidget *parent) :
@@ -30,6 +36,27 @@ SendCoinsEntry::SendCoinsEntry(const PlatformStyle *_platformStyle, QWidget *par
         ui->payToLayout->setSpacing(4);
 
     GUIUtil::setupAddressWidget(ui->payTo, this);
+    ui->payTo->setPlaceholderText(tr("Address, or a name like tim.thc"));
+
+    // THC names: a line under Pay To that shows where a typed name goes.
+    m_nameInfo = new QLabel(this);
+    m_nameInfo->setWordWrap(true);
+    m_nameInfo->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_nameInfo->hide();
+    auto* grid = qobject_cast<QGridLayout*>(ui->payToLayout->parentWidget() ? ui->payToLayout->parentWidget()->layout() : nullptr);
+    const int idx = grid ? grid->indexOf(ui->payToLayout) : -1;
+    if (idx >= 0) {
+        int row = 0, col = 0, rs = 0, cs = 0;
+        grid->getItemPosition(idx, &row, &col, &rs, &cs);
+        auto* v = new QVBoxLayout();
+        v->setSpacing(2);
+        grid->removeItem(ui->payToLayout);
+        v->addLayout(ui->payToLayout);
+        v->addWidget(m_nameInfo);
+        grid->addLayout(v, row, col, rs, cs);
+    } else {
+        ui->payToLayout->addWidget(m_nameInfo);
+    }
 
     // format tool buttons
     GUIUtil::formatToolButtons(ui->addressBookButton, ui->pasteButton, ui->deleteButton);
@@ -66,7 +93,57 @@ void SendCoinsEntry::on_addressBookButton_clicked()
 
 void SendCoinsEntry::on_payTo_textChanged(const QString &address)
 {
-    updateLabel(address);
+    resolveName(address);
+    // A label filled in for an earlier name should not stay on a different payee.
+    const QString before = ui->addAsLabel->text();
+    if (updateLabel(m_nameAddress.isEmpty() ? address : m_nameAddress)) {
+        m_autoLabel = ui->addAsLabel->text();
+    } else if (!m_autoLabel.isEmpty() && before == m_autoLabel) {
+        ui->addAsLabel->clear();   // a label the person typed themselves is kept
+        m_autoLabel.clear();
+    }
+}
+
+bool SendCoinsEntry::resolveName(const QString& text)
+{
+    m_nameAddress.clear();
+    m_nameText.clear();
+    const QString key = GUIUtil::thcNameKey(text);
+    if (key.isEmpty() || !model) {
+        m_nameInfo->hide();
+        return false;
+    }
+    m_nameText = key + ".thc";
+    UniValue res;
+    try {
+        UniValue params(UniValue::VARR);
+        params.push_back(key.toStdString());
+        res = model->node().executeRpc("resolvename", params, "");
+    } catch (...) {
+        res = UniValue(UniValue::VOBJ);
+    }
+    const std::string status = res.isObject() && res.exists("status") ? res["status"].get_str() : "";
+    QString html;
+    if (status == "registered" && !res["address"].get_str().empty()) {
+        m_nameAddress = QString::fromStdString(res["address"].get_str());
+        const int64_t age = res["age_days"].getInt<int64_t>();
+        html = tr("%1 goes to %2").arg(m_nameText.toHtmlEscaped(), "<b>" + m_nameAddress.toHtmlEscaped() + "</b>");
+        if (age < 30) {
+            const QString when = age == 0 ? tr("today") : age == 1 ? tr("yesterday") : tr("%1 days ago").arg(age);
+            html += "<br><span style='color:#c05000'>" +
+                    tr("Careful: this name is new (registered %1). Check the address with the person before you send.").arg(when) +
+                    "</span>";
+        }
+    } else if (status == "free") {
+        html = "<span style='color:#c00000'>" + tr("Nobody owns %1. Check the spelling.").arg(m_nameText.toHtmlEscaped()) + "</span>";
+    } else if (status == "no_registry") {
+        html = "<span style='color:#c00000'>" + tr("THC names are not available on this network yet.") + "</span>";
+    } else {
+        html = "<span style='color:#c00000'>" + tr("%1 could not be looked up.").arg(m_nameText.toHtmlEscaped()) + "</span>";
+    }
+    m_nameInfo->setText(html);
+    m_nameInfo->show();
+    return !m_nameAddress.isEmpty();
 }
 
 void SendCoinsEntry::setModel(WalletModel *_model)
@@ -83,6 +160,9 @@ void SendCoinsEntry::clear()
 {
     // clear UI elements for normal payment
     ui->payTo->clear();
+    m_nameAddress.clear();
+    m_nameText.clear();
+    if (m_nameInfo) m_nameInfo->hide();
     ui->addAsLabel->clear();
     ui->payAmount->clear();
     if (model && model->getOptionsModel()) {
@@ -119,7 +199,16 @@ bool SendCoinsEntry::validate(interfaces::Node& node)
     // Check input validity
     bool retval = true;
 
-    if (!model->validateAddress(ui->payTo->text()))
+    // A name is looked up again right before sending, so the payment uses where it points now.
+    if (!GUIUtil::thcNameKey(ui->payTo->text()).isEmpty()) {
+        if (!resolveName(ui->payTo->text())) {
+            ui->payTo->setValid(false);
+            retval = false;
+        }
+    }
+    const QString payAddress = m_nameAddress.isEmpty() ? ui->payTo->text() : m_nameAddress;
+
+    if (retval && !model->validateAddress(payAddress))
     {
         ui->payTo->setValid(false);
         retval = false;
@@ -138,7 +227,7 @@ bool SendCoinsEntry::validate(interfaces::Node& node)
     }
 
     // Reject dust outputs:
-    if (retval && GUIUtil::isDust(node, ui->payTo->text(), ui->payAmount->value())) {
+    if (retval && GUIUtil::isDust(node, payAddress, ui->payAmount->value())) {
         ui->payAmount->setValid(false);
         retval = false;
     }
@@ -148,8 +237,9 @@ bool SendCoinsEntry::validate(interfaces::Node& node)
 
 SendCoinsRecipient SendCoinsEntry::getValue()
 {
-    recipient.address = ui->payTo->text();
+    recipient.address = m_nameAddress.isEmpty() ? ui->payTo->text() : m_nameAddress;
     recipient.label = ui->addAsLabel->text();
+    if (!m_nameAddress.isEmpty() && recipient.label.isEmpty()) recipient.label = m_nameText;
     recipient.amount = ui->payAmount->value();
     recipient.message = ui->messageTextLabel->text();
     recipient.fSubtractFeeFromAmount = (ui->checkboxSubtractFeeFromAmount->checkState() == Qt::Checked);

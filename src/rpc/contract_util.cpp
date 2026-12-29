@@ -1,5 +1,8 @@
 #include <rpc/contract_util.h>
 #include <rpc/util.h>
+#include <util/strencodings.h>
+#include <util/string.h>
+#include <common/args.h>
 #include <common/system.h>
 #include <key_io.h>
 #include <rpc/server.h>
@@ -57,6 +60,99 @@ UniValue transactionReceiptToJSON(const QtumTransactionReceipt& txRec)
     }
     result.pushKV("log", logEntries);
     return result;
+}
+
+std::string NormalizeThcName(const std::string& input)
+{
+    std::string n = ToLower(util::TrimString(input));
+    for (const std::string suffix : {".thc", "@thc"}) {
+        if (n.size() > suffix.size() && n.compare(n.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            n.resize(n.size() - suffix.size());
+            break;
+        }
+    }
+    // Same rule as the contract: 3 to 32 characters, a to z, 0 to 9, single hyphens inside.
+    if (n.size() < 3 || n.size() > 32) return "";
+    for (size_t i = 0; i < n.size(); ++i) {
+        const char c = n[i];
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                        (c == '-' && i > 0 && i + 1 < n.size() && n[i - 1] != '-');
+        if (!ok) return "";
+    }
+    return n;
+}
+
+std::string ThcNamesRegistry()
+{
+    // The registry is created after the network's switch; until Tim deploys it the default is empty for every network.
+    std::string def;
+    std::string r = ToLower(gArgs.GetArg("-thcnamesregistry", def));
+    if (r.size() == 42 && r.compare(0, 2, "0x") == 0) r = r.substr(2);
+    if (r.size() != 40 || !IsHex(r)) return "";
+    return r;
+}
+
+static uint64_t AbiWord64(const std::vector<unsigned char>& out, size_t word)
+{
+    uint64_t v = 0;
+    const size_t end = (word + 1) * 32;
+    if (out.size() < end) return 0;
+    for (size_t i = end - 8; i < end; ++i) v = (v << 8) | out[i];
+    return v;
+}
+
+UniValue ResolveThcName(const std::string& input, ChainstateManager& chainman, const std::string& registryOverride)
+{
+    UniValue r(UniValue::VOBJ);
+    const std::string name = NormalizeThcName(input);
+    r.pushKV("name", name.empty() ? input : name + ".thc");
+    if (name.empty()) { r.pushKV("status", "invalid"); return r; }
+    std::string reg = registryOverride.empty() ? ThcNamesRegistry() : ToLower(registryOverride);
+    if (reg.size() == 42 && reg.compare(0, 2, "0x") == 0) reg = reg.substr(2);
+    if (reg.size() != 40 || !IsHex(reg)) { r.pushKV("status", "no_registry"); return r; }
+    r.pushKV("registry", reg);
+
+    // resolve(string): selector, offset 0x20, length, the name padded to 32 bytes.
+    std::vector<unsigned char> data = ParseHex("461a4478");
+    std::vector<unsigned char> word(32, 0);
+    word[31] = 0x20; data.insert(data.end(), word.begin(), word.end());
+    std::fill(word.begin(), word.end(), 0); word[31] = (unsigned char)name.size(); data.insert(data.end(), word.begin(), word.end());
+    std::vector<unsigned char> body(name.begin(), name.end()); body.resize(32, 0); data.insert(data.end(), body.begin(), body.end());
+
+    std::vector<unsigned char> out;
+    int64_t tipTime = 0;
+    {
+        LOCK(cs_main);
+        CChain& chain = chainman.ActiveChain();
+        dev::Address account(reg);
+        if (!globalState->addressInUse(account)) { r.pushKV("status", "no_registry"); return r; }
+        TemporaryState ts(globalState);
+        std::vector<ResultExecute> res = CallContract(account, data, chainman.ActiveChainstate(), chain.Height(), dev::Address(), 0, 0);
+        if (res.empty() || res[0].execRes.excepted != dev::eth::TransactionException::None) { r.pushKV("status", "invalid"); return r; }
+        out = res[0].execRes.output;
+        tipTime = chain.Tip()->GetMedianTimePast();
+    }
+    // (bytes target, address owner, uint64 expires, uint64 registered)
+    if (out.size() < 160) { r.pushKV("status", "invalid"); return r; }
+    const uint64_t off = AbiWord64(out, 0);
+    const uint64_t expires = AbiWord64(out, 2), registered = AbiWord64(out, 3);
+    const std::string owner = HexStr(std::span<const unsigned char>(out.data() + 44, 20));
+    std::vector<unsigned char> target;
+    if (off + 32 <= out.size()) {
+        const uint64_t len = AbiWord64(out, off / 32);
+        if (off + 32 + len <= out.size()) target.assign(out.begin() + off + 32, out.begin() + off + 32 + len);
+    }
+    if (target.empty()) { r.pushKV("status", "free"); return r; }
+    const CScript script(target.begin(), target.end());
+    CTxDestination dest;
+    r.pushKV("status", "registered");
+    r.pushKV("address", ExtractDestination(script, dest) ? EncodeDestination(dest) : "");
+    r.pushKV("scriptPubKey", HexStr(target));
+    r.pushKV("owner", owner);
+    r.pushKV("expires", (int64_t)expires);
+    r.pushKV("registered", (int64_t)registered);
+    r.pushKV("age_days", tipTime > (int64_t)registered ? (tipTime - (int64_t)registered) / 86400 : 0);
+    return r;
 }
 
 UniValue CallToContract(const UniValue& params, ChainstateManager &chainman)

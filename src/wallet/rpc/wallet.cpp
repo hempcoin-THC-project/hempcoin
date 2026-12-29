@@ -1343,6 +1343,7 @@ RPCHelpMan rescanblockchain();
 RPCHelpMan abortrescan();
 RPCHelpMan getnewvaultaddress();
 RPCHelpMan getnewhashvaultaddress();
+RPCHelpMan findvaultbyid();
 RPCHelpMan getvaultinfo();
 RPCHelpMan getvaultphrase();
 RPCHelpMan getvaultstakingseeds();
@@ -1376,6 +1377,7 @@ std::span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &abortrescan},
         {"wallet", &getnewvaultaddress},
         {"wallet", &getnewhashvaultaddress},
+        {"wallet", &findvaultbyid},
         {"wallet", &enablemessaging},
         {"wallet", &getmessaginginfo},
         {"wallet", &sendmessage},

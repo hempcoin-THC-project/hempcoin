@@ -237,6 +237,9 @@ struct Params {
     int nThcJackpotV2Height{0};
     //! Height from which a vault coin may fund a contract call; its EVM sender is the first 20 bytes of the vault program (audit M-3).
     int nThcVaultSenderHeight{0};
+    //! Height from which the coins sent with a failed contract call paid by a vault go back to that vault (before it they
+    //! went to a key hash address built from the vault's 20 byte identity, which nobody can spend). Build 22.
+    int nThcVaultValueRefundHeight{0};
     int nThcMegaCap{3};
     int nThcMegaCapPeriod{27000};
     int nThcWildCap{3};

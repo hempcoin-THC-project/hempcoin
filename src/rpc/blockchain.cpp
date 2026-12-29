@@ -1295,6 +1295,35 @@ static RPCHelpMan getblock()
 }
 
 ////////////////////////////////////////////////////////////////////// // qtum
+static RPCHelpMan resolvename()
+{
+    return RPCHelpMan{"resolvename",
+                "\nLooks up a THC name (tim.thc and tim@thc mean the same name) in the THC names registry.\n",
+                {
+                    {"name", RPCArg::Type::STR, RPCArg::Optional::NO, "The name, for example tim.thc, tim@thc or tim"},
+                    {"registry", RPCArg::Type::STR, RPCArg::Default{""}, "Registry contract (hex); default is -thcnamesregistry"},
+                },
+                RPCResult{RPCResult::Type::OBJ, "", "",
+                    {
+                        {RPCResult::Type::STR, "name", "The name as name.thc"},
+                        {RPCResult::Type::STR, "status", "registered, free, invalid or no_registry"},
+                        {RPCResult::Type::STR, "registry", /*optional=*/true, "The registry used"},
+                        {RPCResult::Type::STR, "address", /*optional=*/true, "Where payments to the name go"},
+                        {RPCResult::Type::STR_HEX, "scriptPubKey", /*optional=*/true, "The target script"},
+                        {RPCResult::Type::STR_HEX, "owner", /*optional=*/true, "The owner's 20 byte identity"},
+                        {RPCResult::Type::NUM, "expires", /*optional=*/true, "Paid until (unix time)"},
+                        {RPCResult::Type::NUM, "registered", /*optional=*/true, "When it was first registered (unix time)"},
+                        {RPCResult::Type::NUM, "age_days", /*optional=*/true, "Days since it was registered (a new name may be a lookalike)"},
+                    }},
+                RPCExamples{HelpExampleCli("resolvename", "tim.thc") + HelpExampleRpc("resolvename", "\"tim@thc\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    ChainstateManager& chainman = EnsureAnyChainman(request.context);
+    return ResolveThcName(request.params[0].get_str(), chainman, request.params[1].isNull() ? "" : request.params[1].get_str());
+},
+    };
+}
+
 RPCHelpMan callcontract()
 {
     return RPCHelpMan{"callcontract",
@@ -5057,6 +5086,7 @@ void RegisterBlockchainRPCCommands(CRPCTable& t)
         {"blockchain", &loadtxoutset},
         {"blockchain", &getchainstates},
         {"blockchain", &callcontract},
+        {"blockchain", &resolvename},
         {"blockchain", &qrc20name},
         {"blockchain", &qrc20symbol},
         {"blockchain", &qrc20totalsupply},

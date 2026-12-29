@@ -102,6 +102,34 @@ RPCHelpMan getnewhashvaultaddress()
     };
 }
 
+RPCHelpMan findvaultbyid()
+{
+    return RPCHelpMan{"findvaultbyid",
+        "Find this wallet's own thc1z vault for a 20 byte contract identity (the first 20 bytes of the vault program,\n"
+        "which is msg.sender when the vault calls a contract). Used for THC names and token history.\n",
+        {
+            {"id", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "The 20 byte identity (40 hex characters, 0x optional)"},
+        },
+        RPCResult{RPCResult::Type::STR, "address", "The vault address, or empty if this wallet has none with that identity"},
+        RPCExamples{HelpExampleCli("findvaultbyid", "59d2912b2001d9e09aee2f17976710d75e650db4")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue
+{
+    std::shared_ptr<CWallet> const pwallet = GetWalletForJSONRPCRequest(request);
+    if (!pwallet) return UniValue::VNULL;
+    std::string hex = request.params[0].get_str();
+    if (hex.size() == 42 && (hex.compare(0, 2, "0x") == 0 || hex.compare(0, 2, "0X") == 0)) hex = hex.substr(2);
+    if (hex.size() != 40 || !IsHex(hex)) throw JSONRPCError(RPC_INVALID_PARAMETER, "id must be 40 hex characters");
+    LOCK(pwallet->cs_wallet);
+    VaultScriptPubKeyMan& vault = EnsureVault(*pwallet);
+    const std::vector<unsigned char> id = ParseHex(hex);
+    const auto spk = vault.FindVaultById(id);
+    CTxDestination d;
+    if (!spk || !ExtractDestination(*spk, d)) return std::string();
+    return EncodeDestination(d);
+},
+    };
+}
+
 RPCHelpMan getvaultinfo()
 {
     return RPCHelpMan{"getvaultinfo",

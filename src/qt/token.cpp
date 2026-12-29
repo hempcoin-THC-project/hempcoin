@@ -1,4 +1,8 @@
 ﻿#include <qt/token.h>
+#include <map>
+#include <interfaces/node.h>
+#include <univalue.h>
+#include <QUrl>
 #include <qt/execrpccommand.h>
 #include <qt/contractutil.h>
 #include <validation.h>
@@ -143,6 +147,27 @@ bool Token::execEvents(const int64_t &fromBlock, const int64_t &toBlock, const i
     if(!(d->eventLog->searchTokenTx(d->model->node(), d->model, fromBlock, toBlock, minconf, eventName, contractAddress, senderAddress, numTopics, resultVar)))
         return false;
 
+    // THC: an id that is one of this wallet's own vaults shows as that thc1z address (20 bytes cannot be
+    // turned back into a vault program, so ask the wallet). Others keep the old style address.
+    std::map<std::string, std::string> vaultCache;
+    auto vaultForId = [&](std::string& id) -> bool {
+        auto it = vaultCache.find(id);
+        if (it == vaultCache.end()) {
+            std::string found;
+            try {
+                UniValue p(UniValue::VARR);
+                p.push_back(id);
+                QByteArray enc = QUrl::toPercentEncoding(d->model->getWalletName());
+                const UniValue r = d->model->node().executeRpc("findvaultbyid", p, "/wallet/" + std::string(enc.constData(), enc.length()));
+                if (r.isStr()) found = r.get_str();
+            } catch (...) {}
+            it = vaultCache.emplace(id, found).first;
+        }
+        if (it->second.empty()) return false;
+        id = it->second;
+        return true;
+    };
+
     QList<QVariant> list = resultVar.toList();
     for(int i = 0; i < list.size(); i++)
     {
@@ -163,12 +188,12 @@ bool Token::execEvents(const int64_t &fromBlock, const int64_t &toBlock, const i
             if(numTopics > 1)
             {
                 tokenEvent.sender = topicsList[1].toString().toStdString().substr(24);
-                Token::ToQtumAddress(tokenEvent.sender, tokenEvent.sender);
+                if (!vaultForId(tokenEvent.sender)) Token::ToQtumAddress(tokenEvent.sender, tokenEvent.sender);
             }
             if(numTopics > 2)
             {
                 tokenEvent.receiver = topicsList[2].toString().toStdString().substr(24);
-                Token::ToQtumAddress(tokenEvent.receiver, tokenEvent.receiver);
+                if (!vaultForId(tokenEvent.receiver)) Token::ToQtumAddress(tokenEvent.receiver, tokenEvent.receiver);
             }
             std::string blockHashHex = variantMap.value("blockHash").toString().toStdString();
             tokenEvent.blockHash = uint256::FromHex(blockHashHex).value_or(uint256::ZERO);

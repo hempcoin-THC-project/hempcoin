@@ -3,6 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <qt/bitcoinaddressvalidator.h>
+#include <qt/guiutil.h>
 
 #include <key_io.h>
 
@@ -71,11 +72,18 @@ QValidator::State BitcoinAddressEntryValidator::validate(QString &input, int &po
         {
             // Alphanumeric and not a 'forbidden' character
         }
+        else if (ch == '.' || ch == '@' || ch == '-')
+        {
+            // THC names: tim.thc or tim@thc. Allowed while typing; the check validator decides.
+            if (state == QValidator::Acceptable) state = QValidator::Intermediate;
+        }
         else
         {
             state = QValidator::Invalid;
         }
     }
+    if (state == QValidator::Intermediate && !GUIUtil::thcNameKey(input).isEmpty())
+        state = QValidator::Acceptable;
 
     return state;
 }
@@ -94,6 +102,11 @@ QValidator::State BitcoinAddressCheckValidator::validate(QString &input, int &po
             !IsValidContractSenderAddressString(input.toStdString()))
     {
         return QValidator::Invalid;
+    }
+
+    // THC names (tim.thc, tim@thc) are fine as payees; the send page looks them up.
+    if (!m_senderAddress && !GUIUtil::thcNameKey(input).isEmpty()) {
+        return QValidator::Acceptable;
     }
 
     // Validate the passed Bitcoin address

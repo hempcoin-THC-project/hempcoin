@@ -741,4 +741,15 @@ bool VaultScriptPubKeyMan::SignWithProgram(const uint256& program, const char* c
     return true;
 }
 
+std::optional<CScript> VaultScriptPubKeyMan::FindVaultById(std::span<const unsigned char> id20) const
+{
+    if (id20.size() != 20) return std::nullopt;
+    LOCK(cs_vault);
+    for (const auto& [spk, va] : m_scripts) {
+        // thc1z: OP_2 <32 byte program>, the identity is the first 20 program bytes.
+        if (spk.size() == 34 && spk[0] == OP_2 && spk[1] == 32 && std::equal(id20.begin(), id20.end(), spk.begin() + 2)) return spk;
+    }
+    return std::nullopt;
+}
+
 } // namespace wallet

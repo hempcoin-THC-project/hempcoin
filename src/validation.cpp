@@ -3396,7 +3396,10 @@ bool ByteCodeExec::processingResults(ByteCodeExecResult& resultBCE){
         	if(txs[i].value() > 0){
         		CMutableTransaction tx;
                 tx.vin.push_back(CTxIn(Txid::FromUint256(h256Touint(txs[i].getHashWith())), txs[i].getNVout(), CScript() << OP_SPEND));
-        		CScript script(CScript() << OP_DUP << OP_HASH160 << txs[i].sender().asBytes() << OP_EQUALVERIFY << OP_CHECKSIG);
+        		// THC: a vault paid call gets its coins back into the vault (the same script as its gas refund).
+        		CScript script = (!txs[i].getRefundScript().empty() && chain.Height() + 1 >= consensusParams.nThcVaultValueRefundHeight)
+        		    ? txs[i].getRefundScript()
+        		    : CScript(CScript() << OP_DUP << OP_HASH160 << txs[i].sender().asBytes() << OP_EQUALVERIFY << OP_CHECKSIG);
         		tx.vout.push_back(CTxOut(CAmount(txs[i].value()), script));
         		resultBCE.valueTransfers.push_back(CTransaction(tx));
         	}

@@ -10,6 +10,7 @@
 #include <QWidget>
 
 class WalletModel;
+class QLabel;
 class PlatformStyle;
 
 namespace interfaces {
@@ -77,6 +78,13 @@ private:
     const PlatformStyle *platformStyle;
 
     bool updateLabel(const QString &address);
+
+    // THC names (build 22): "tim.thc" / "tim@thc" typed in Pay To is looked up in the names registry.
+    QLabel* m_nameInfo{nullptr};
+    QString m_nameAddress;     //!< where the typed name points, empty if none
+    QString m_nameText;        //!< the name as shown, e.g. tim.thc
+    QString m_autoLabel;       //!< label the address book filled in, cleared again when the payee changes
+    bool resolveName(const QString& text);
 };
 
 #endif // BITCOIN_QT_SENDCOINSENTRY_H
