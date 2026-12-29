@@ -1522,7 +1522,7 @@ void ThcToolsPage::thcNames()
         "<p><b>Get a name people can pay, like tim.thc.</b> Anyone can type it in Send instead of a long "
         "address.</p>"
         "<p>Names are paid by the year, up to 10 years at once. Shorter names cost more. The fee is locked in the names contract "
-        "forever: nobody receives it, not even the HempCoin team. If a name runs out, you have 30 days to renew before others can take it.</p>")));
+        "forever: nobody receives it, not even the HempCoin team. If a name runs out, you have 90 days to renew before others can take it.</p>")));
     // Build 23: one click network setup (done once by the project) and one click reserved names.
     auto* setupBox = new QWidget;
     auto* sbl = new QVBoxLayout(setupBox);

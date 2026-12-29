@@ -18,7 +18,7 @@ contract THCNames {
     }
 
     uint256 public constant YEAR = 365 days;
-    uint256 public constant GRACE = 30 days;   // after expiry, only a renewal works for 30 days
+    uint256 public constant GRACE = 90 days;   // after expiry, only a renewal works for 90 days (Tim, Dec 29: people do not open THC often)
     uint256 public constant MAX_YEARS = 10;
 
     uint256 public constant VOTE_PERIOD = 30 days;

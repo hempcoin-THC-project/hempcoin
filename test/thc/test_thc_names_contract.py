@@ -155,7 +155,14 @@ def main():
 
         # N10: jump past expiry plus grace (mock time two years ahead)
         now = int(time.time())
-        for days in (400, 800):
+        # N14: 60 days after the paid year ends the name is still held (grace is 90 days since Dec 29)
+        a.rpc('setmocktime', now + 790 * 86400)   # tim is paid 2 years (N7 renewed it), so day 790 is 60 days into grace
+        for _ in range(15):
+            a.rpc('generatetoaddress', 1, mine, 10_000_000)
+        (avg,), _ = call(a, C, 'available(string)', ['string'], ['tim'], ['bool'])
+        (gr,), _ = call(a, C, 'GRACE()', [], [], ['uint256'])
+        t.check('N14 grace is 90 days: 60 days after expiry the name is not free', gr == 90 * 86400 and not avg, f'grace {gr} available {avg}')
+        for days in (900,):   # past 2 paid years plus 90 days grace
             a.rpc('setmocktime', now + days * 86400)
             for _ in range(15):
                 a.rpc('generatetoaddress', 1, mine, 10_000_000)
