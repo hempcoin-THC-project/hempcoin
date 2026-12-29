@@ -26,3 +26,6 @@ target/
 /guix-build-*
 
 /ci/scratch/
+
+# throwaway old style test wallets, made by tools/get-private-keys/make_test_wallets.py
+tools/get-private-keys/test_wallets/

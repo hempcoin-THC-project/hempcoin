@@ -9,7 +9,13 @@ can only go into vaults, so this also proves the sweep satisfies the claim rule.
 import base64, json, os, shutil, subprocess, sys, time, urllib.request
 
 QTUMD = os.environ.get('HEMPCOIND', '/home/claude/qtum/build/bin/qtumd')
-W = '/home/claude/thc/keyfinder/test_wallets/'
+# Throwaway test wallets in the old formats (plain, Komodo style and 2014 HempCoin style encryption), made by
+# tools/get-private-keys/make_test_wallets.py from fixed test phrases. Made here if missing (needs db_load,
+# base58, coincurve, pycryptodome).
+_TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'get-private-keys')
+W = os.environ.get('THC_OLD_WALLETS', os.path.join(_TOOLS, 'test_wallets')) + '/'
+if not os.path.exists(W + 'expected.json') or 'big' not in json.load(open(W + 'expected.json')):
+    subprocess.run([sys.executable, os.path.join(_TOOLS, 'make_test_wallets.py')], check=True)
 EXP = json.load(open(W + 'expected.json'))
 PORT = 19910
 DD = '/tmp/thc_sweep'
@@ -49,7 +55,7 @@ def main():
             try: rpc('getblockcount'); break
             except Exception: time.sleep(1)
         rpc('createwallet', 'w')
-        for name in ('plain', 'komodo_encrypted', 'big'):
+        for name in ('plain', 'komodo_encrypted', 'hempcoin2014_encrypted', 'big'):
             e = EXP[name]
             t = time.time()
             r = rpc('readoldwallet', e['file'], e['password'] or '', wallet='w')

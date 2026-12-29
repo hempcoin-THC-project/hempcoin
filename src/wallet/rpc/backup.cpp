@@ -22,6 +22,10 @@
 #include <wallet/rpc/util.h>
 #include <wallet/wallet.h>
 #include <wallet/crypter.h>
+#include <crypto/aes.h>
+#include <crypto/sha512.h>
+#include <support/cleanse.h>
+#include <libscrypt.h>
 #include <wallet/migrate.h>
 
 #include <algorithm>
@@ -560,6 +564,30 @@ RPCHelpMan importoldkey()
     };
 }
 
+//! 2014 HempCoin wallets (derivation method 1): the password goes through scrypt (N 1024, r 1, p 1) once per round,
+//! each round salted with the last result, then the usual SHA-512 rounds give the AES key that opens the master key.
+static bool OldMasterFromScrypt(const SecureString& pass, const CMasterKey& mk, CKeyingMaterial& master)
+{
+    if (mk.nDeriveIterations < 1 || mk.nDeriveIterations > 2000000 || mk.vchSalt.size() != 8) return false;
+    std::vector<unsigned char> h(32), t(mk.vchSalt.begin(), mk.vchSalt.end());
+    for (unsigned int i = 0; i < mk.nDeriveIterations; ++i) {
+        if (libscrypt_scrypt((const uint8_t*)pass.data(), pass.size(), t.data(), t.size(), 1024, 1, 1, h.data(), h.size()) != 0) return false;
+        t = h;
+    }
+    unsigned char buf[CSHA512::OUTPUT_SIZE];
+    CSHA512().Write(h.data(), h.size()).Write(mk.vchSalt.data(), mk.vchSalt.size()).Finalize(buf);
+    for (unsigned int i = 1; i < mk.nDeriveIterations; ++i) CSHA512().Write(buf, sizeof(buf)).Finalize(buf);
+    AES256CBCDecrypt dec(buf, buf + 32, true);
+    master.resize(mk.vchCryptedKey.size());
+    const int len = dec.Decrypt(mk.vchCryptedKey.data(), mk.vchCryptedKey.size(), master.data());
+    memory_cleanse(buf, sizeof(buf));
+    memory_cleanse(h.data(), h.size());
+    memory_cleanse(t.data(), t.size());
+    if (len != 32) { master.clear(); return false; }
+    master.resize(len);
+    return true;
+}
+
 RPCHelpMan readoldwallet()
 {
     return RPCHelpMan{
@@ -648,10 +676,14 @@ RPCHelpMan readoldwallet()
         if (pass.empty()) throw JSONRPCError(RPC_WALLET_PASSPHRASE_INCORRECT, "This old wallet has a password. Type it to open the wallet.");
         bool opened = false;
         for (const CMasterKey& mk : masters) {
-            CCrypter crypter;
             CKeyingMaterial master;
-            if (!crypter.SetKeyFromPassphrase(pass, mk.vchSalt, mk.nDeriveIterations, mk.nDerivationMethod)) continue;
-            if (!crypter.Decrypt(mk.vchCryptedKey, master)) continue;
+            if (mk.nDerivationMethod == 1) {
+                if (!OldMasterFromScrypt(pass, mk, master)) continue;
+            } else {
+                CCrypter crypter;
+                if (!crypter.SetKeyFromPassphrase(pass, mk.vchSalt, mk.nDeriveIterations, mk.nDerivationMethod)) continue;
+                if (!crypter.Decrypt(mk.vchCryptedKey, master)) continue;
+            }
             size_t good = 0;
             for (const auto& [pub, secret] : crypted) {
                 CKey k;

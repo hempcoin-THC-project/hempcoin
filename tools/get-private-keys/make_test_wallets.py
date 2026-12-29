@@ -58,6 +58,7 @@ cases = {
     'plain': make('plain_wallet', 12),
     'komodo_encrypted': make('komodo_encrypted_wallet', 300, password='test pass 123', method=0, rounds=50000),
     'hempcoin2014_encrypted': make('hempcoin2014_encrypted_wallet', 10, password='old2014pass!', method=1, rounds=10000),
+    'big': make('big_wallet', 3000, password='big wallet pass', method=0, rounds=50000),   # a long used wallet: speed check
 }
 json.dump(cases, open(os.path.join(OUT, 'expected.json'), 'w'), indent=1)
 for k, v in cases.items(): print(k, len(v['keys']), 'keys', os.path.getsize(v['file']), 'bytes')
