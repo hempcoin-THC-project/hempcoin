@@ -91,6 +91,14 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | P-7 | Low | CoinMarketCap lists about 267.6M THC for the old chain, below the coin database's total | NOTED: the figure matches the dexstats richlist and stopped updating when THC left its last exchange; the launch total comes from the chain data, and the migration notice gives it (appendix M.9) |
 | P-8 | Medium (before launch) | The first snapshot (block 3,296,715) came from a node on a side branch that left Komodo's notarized chain at block 2,974,010 on March 13, 2025; nothing after that date on it had an outside record | FIXED December 18: snapshot moved to THC block 3,031,022 on the chain Komodo notarized (KMD transaction c7e2ef4a…051b), built from the public dexstats bootstrap and checked six ways; new node data for build 20 (appendix M) |
 | A-5 | Low | The Linux downloads of builds 18 and 19 ship the node with full debug information (524 MB instead of about 29 MB), and the checksum list inside the Linux and macOS packages leaves the node out, because the file pattern hempcoin-* does not match hempcoind. The download's own checksum in SHA256SUMS.txt is correct | FIXED in the release workflow; ships with the next build |
+| B21-1 | Medium | A pruned node of builds 18 to 20 kept only about 380 blocks, so it could not undo a chain rewrite of 1,000 blocks (the reorg limit is 2,000) | FIXED in build 21 and retested: pruned nodes keep at least 2,100 blocks (test_prune_keep 5 of 5; the build 18 control fails 2 of 5) |
+| B22-1 | High | When a contract call paid from a vault was refused, the coins sent with it went to a key hash address made from the vault's 20 byte identity, which nobody can spend, so they were lost (gas refunds were already right) | FIXED in build 22 and retested (test_thc_names_contract N4): the coins come back to the vault. Chain rule: on from the start on mainnet, testnet block 56,500 |
+| B22-2 | High | Coins a contract sent back to the vault calling it (a withdrawal, a vote refund) went to the same unspendable key hash address | FIXED in build 22 and retested (test_thc_names_vote V7): they land in the calling vault. Same switch as B22-1 |
+| B22-3 | Medium | A contract that sends THC to a different vault (not the caller) still pays the unspendable key hash address | OPEN: a chain record mapping a vault identity to its vault, with the January rules. Until then THC contracts let people withdraw their own coins; the bridge design is checked against this |
+| B22-4 | Medium | The 24 words did not bring back guarded vaults (their script holds other people's keys), and a plain wallet backup lost their names, approvers and message channel | FIXED in build 22 and retested (feature_thc_guarded_recovery 8 of 8): an encrypted on chain recovery record only the 24 words can read; approvals still work after a restore |
+| B22-5 | Low | Open My Old Wallet could not read 2014 HempCoin wallets with a password (scrypt key derivation); the offline key tool could | FIXED in build 22 and retested (test_old_wallet_sweep 11 of 11, all four wallet formats) |
+| B22-6 | Low | The vault staker read every coin on the chain and flushed the coin cache to disk every 20 blocks and after every win | FIXED in build 22 and retested (test_staker_follows_blocks 6 of 6): one full scan at start, then each new block updates the list |
+| B22-7 | Low | Wallets made with createwallet send change to old style addresses unless vault change is on; old style outputs stop after the freeze | OPEN: confirm every wallet the app creates has vault change on before mainnet (recovery records already force vault change) |
 
 ## 1. The 300M cap
 The reward rule in src/validation.cpp (GetThcSubsidy, the clamp in GetBlockSubsidy, SetThcMinted) was written out for the Z3 solver with the node's own integer sizes.
@@ -248,6 +256,25 @@ Every run below used the published build or the work branch, on GitHub's servers
 | Dec 18 | Live check before the block 20,000 switch | Tip 19,405, one chain, all four project nodes on build 18, 31.9 s average, supply matches the rules, every switch height set to 20,000 |
 | Dec 18 | Genesis rebuilt again from a pinned copy of the old chain's coin database | Snapshot fingerprint, total (274,142,817.77391741 THC) and 229 of 229 payouts match; that copy turned out to be a side branch and the snapshot was replaced the same day (appendix M) |
 
+
+## 13. Testing record, December 27 and 28, 2026 (builds 21 and 22)
+
+From December 28 the audit is carried out in house: Tim decided there will be no outside audit firm. Each build gets the full test list, new tests for every change, and a fresh check of anything a change touches.
+
+| Date | What was tested | Result |
+|---|---|---|
+| Dec 27 | Full test list on the build 21 node | 32 suites, 414 checks, all passed |
+| Dec 27 | Build 21 release from GitHub (run 21) | Checksums match; the node reports HempCoin build 21 and needs only standard system libraries |
+| Dec 28 | Coin Control and split sends in the real build 21 wallet (by Tim) | Works |
+| Dec 28 | THC names contract on regtest (register, wrong payment, owner rules, renewal, expiry, bad names, reserved names, fees locked) | 13 of 13; found B22-1 |
+| Dec 28 | Name price votes (bounds, one vote at a time, 180 day gap, quorum, withdrawals) | 10 of 10; found B22-2 |
+| Dec 28 | Wallet call data for names checked byte for byte against an independent encoder (eth_abi) | All match |
+| Dec 28 | Restore from 24 words with guarded vaults, approvals after the restore, locked wallet, restart | 8 of 8; found and fixed a status display bug during testing |
+| Dec 28 | Old wallet import, all four formats (plain, Komodo style, 2014 style, 3,000 keys) | 11 of 11; found B22-5 |
+| Dec 28 | 690,127 distinct old style coins on one chain (snapshot size) | Restart 1.0 s, staker full scan about 1.5 s, one address lookup 0.2 s, restore rescan 0.1 s, node memory 112 MB (2 core machine) |
+| Dec 28 | Wallet app on a virtual screen: Send box with names, new name warning, Get a name, Name Price Votes, a vote and a registration | Work; three layout and wording fixes made |
+| Dec 28 | Full test list on the frozen build 22 node | 41 test files, 498 checks, all passed; functional tests for guarded vaults, messaging and recovery pass. Two checks that depended on luck were rewritten to test the rule itself (no node or wallet change) |
+| Dec 28 | Testnet node with the block 56,500 switch | Starts cleanly; mainnet and regtest have the fixes from the start |
 
 ## Appendix A. Supply and distribution at launch
 
