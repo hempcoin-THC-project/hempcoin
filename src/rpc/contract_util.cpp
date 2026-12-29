@@ -137,6 +137,25 @@ UniValue ResolveThcName(const std::string& input, ChainstateManager& chainman, c
         const uint64_t len = AbiWord64(out, off / 32);
         if (off + 32 + len <= out.size()) target.assign(out.begin() + off + 32, out.begin() + off + 32 + len);
     }
+    if (target.empty() && owner != std::string(40, '0') && expires > 0) {
+        // Ran out, but still in the grace period: only a renewal works (the owner keeps it until then).
+        uint64_t grace = 0;
+        {
+            LOCK(cs_main);
+            TemporaryState ts(globalState);
+            std::vector<ResultExecute> res = CallContract(dev::Address(reg), ParseHex("137d29d9"), chainman.ActiveChainstate(), chainman.ActiveChain().Height(), dev::Address(), 0, 0);
+            if (!res.empty() && res[0].execRes.excepted == dev::eth::TransactionException::None && res[0].execRes.output.size() >= 32)
+                grace = AbiWord64(res[0].execRes.output, 0);
+        }
+        if (tipTime < (int64_t)(expires + grace)) {
+            r.pushKV("status", "expired");
+            r.pushKV("owner", owner);
+            r.pushKV("expires", (int64_t)expires);
+            r.pushKV("grace_until", (int64_t)(expires + grace));
+            r.pushKV("registered", (int64_t)registered);
+            return r;
+        }
+    }
     if (target.empty()) {
         // A free name can still be reserved (held for the registry's creator, who pays the normal price).
         std::string reservedBy;

@@ -119,6 +119,9 @@ QString pageStyle()
 #thcTools QPushButton#thcTile { background: %2; border: 1px solid %3; border-radius: 14px; padding: 18px; text-align: left; color: %7; }
 #thcTools QPushButton#thcTile:hover { background: #12301a; border: 1px solid %4; }
 #thcTools QPushButton#thcTile:pressed { background: %5; }
+#thcTools QCheckBox { spacing: 8px; }
+#thcTools QCheckBox::indicator { width: 16px; height: 16px; border: 2px solid #3daa4a; border-radius: 4px; background: %2; }
+#thcTools QCheckBox::indicator:checked { background: %5; image: url(:/styles/theme1/app-icons/checkbox_checked); }
 )").arg(C_BG, C_CARD, C_BORDER, C_G300, C_G500, C_GOLD2, C_TXT, C_MUTED, C_GOLD);
 }
 
@@ -141,7 +144,9 @@ QTabBar::tab { background: %2; color: %8; padding: 10px 18px; border-top-left-ra
 QTabBar::tab:selected { background: %4; color: white; }
 QTableWidget { background: %2; color: white; gridline-color: %3; border: 1px solid %3; }
 QHeaderView::section { background: %1; color: %8; border: 0; padding: 6px; }
-QCheckBox { color: %6; }
+QCheckBox { color: %6; spacing: 8px; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 2px solid #3daa4a; border-radius: 4px; background: %2; }
+QCheckBox::indicator:checked { background: %4; image: url(:/styles/theme1/app-icons/checkbox_checked); }
 )").arg(C_BG, C_CARD, C_BORDER, C_G500, C_GOLD2, C_TXT, C_GOLD, C_MUTED);
 }
 
@@ -933,6 +938,13 @@ void ThcToolsPage::refresh()
             });
         }
     }
+    // THC names: renew names with auto renew on, soon after start and then every 6 hours (staking wallets stay open
+    // for months), after staking had its turn.
+    if (walletModel && clientModel && QDateTime::currentSecsSinceEpoch() - autoRenewLast > 6 * 3600 &&
+        !clientModel->node().isInitialBlockDownload()) {
+        autoRenewLast = QDateTime::currentSecsSinceEpoch();
+        QTimer::singleShot(20000, this, &ThcToolsPage::autoRenewNames);
+    }
     try {
         int h = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
         heightValue->setText(QLocale(QLocale::English).toString(h));
@@ -1501,6 +1513,13 @@ static std::string abiStr(const std::string& s)
     return abiBytes(HexStr(std::span<const unsigned char>((const unsigned char*)s.data(), s.size())));
 }
 
+//! QSettings key for a per network, per wallet list of names.
+static QString namesKey(const char* prefix, WalletModel* wm)
+{
+    return QString::fromLatin1(prefix) + "/" + QString::fromStdString(ChainTypeToString(Params().GetChainType())) + "/" +
+           (wm ? wm->getWalletName() : QString());
+}
+
 static uint64_t abiOutWord(const std::string& outHex, size_t word)
 {
     if (outHex.size() < (word + 1) * 64) return 0;
@@ -1533,7 +1552,10 @@ void ThcToolsPage::thcNames()
     auto* srow = new QHBoxLayout;
     srow->addWidget(vaultBox, 1);
     srow->addWidget(setupBtn);
+    auto* projectLink = new QPushButton(tr("Project setup (HempCoin team only)"));
+    projectLink->setObjectName("ghost");
     sbl->addWidget(setupText);
+    sbl->addWidget(projectLink, 0, Qt::AlignLeft);
     sbl->addLayout(srow);
     v->addWidget(setupBox);
     setupBox->hide();
@@ -1563,6 +1585,10 @@ void ThcToolsPage::thcNames()
     acts->addWidget(renewBtn);
     acts->addStretch();
     v->addLayout(acts);
+    auto* autoBox = new QCheckBox(tr("Renew automatically (1 year at a time, when under 60 days are left)"));
+    autoBox->setChecked(true);
+    v->addWidget(autoBox);
+    autoBox->hide();
     // Owner only
     auto* ownerBox = new QWidget;
     auto* ob = new QGridLayout(ownerBox);
@@ -1587,7 +1613,8 @@ void ThcToolsPage::thcNames()
     regBtn->hide(); renewBtn->hide(); ownerBox->hide();
 
     // Per network and wallet, so testnet names never show in a mainnet list.
-    const QString settingsKey = "thcNames/" + QString::fromStdString(ChainTypeToString(Params().GetChainType())) + "/" + (walletModel ? walletModel->getWalletName() : QString());
+    const QString settingsKey = namesKey("thcNames", walletModel);
+    const QString autoKey = namesKey("thcNamesAuto", walletModel);
     struct State { std::string key, registry, ownerVault, price; bool registered{false}; std::function<void()> refreshReserved; };
     auto S = std::make_shared<State>();
 
@@ -1619,11 +1646,20 @@ void ThcToolsPage::thcNames()
                 const UniValue r = rpc("resolvename", p, false);
                 if (r["status"].get_str() == "registered")
                     lines << tr("%1, paid until %2").arg(n + ".thc", QDateTime::fromSecsSinceEpoch(r["expires"].getInt<int64_t>()).date().toString(Qt::ISODate));
+                else if (r["status"].get_str() == "expired")
+                    lines << tr("<span style='color:#c05000'>%1 ran out; renew it by %2</span>").arg(n + ".thc", QDateTime::fromSecsSinceEpoch(r["grace_until"].getInt<int64_t>()).date().toString(Qt::ISODate));
                 else
                     lines << tr("%1 (not active yet: a new name shows after the next block)").arg(n + ".thc");
             } catch (...) {}
         }
         mineLbl->setText("<b>" + tr("My names") + "</b><br>" + lines.join("<br>"));
+    };
+    auto setAuto = [=](const std::string& key, bool on) {
+        QStringList names = QSettings().value(autoKey).toStringList();
+        const QString k = QString::fromStdString(key);
+        names.removeAll(k);
+        if (on) names << k;
+        QSettings().setValue(autoKey, names);
     };
     auto remember = [=](const std::string& key) {
         QStringList names = QSettings().value(settingsKey).toStringList();
@@ -1631,7 +1667,7 @@ void ThcToolsPage::thcNames()
     };
 
     auto check = [=, this]() {
-        regBtn->hide(); renewBtn->hide(); ownerBox->hide(); st->setText("");
+        regBtn->hide(); renewBtn->hide(); ownerBox->hide(); autoBox->hide(); st->setText("");
         try {
             std::string typed = nameEdit->text().trimmed().toStdString();
             if (typed.find('.') == std::string::npos) typed += ".thc";
@@ -1659,6 +1695,30 @@ void ThcToolsPage::thcNames()
                 info->setText(tr("<b style='color:%1'>%2 is reserved for this wallet.</b> Register it at the normal price: %3 year(s) cost %4 THC.")
                                   .arg(C_G300, nm).arg(yearsBox->value()).arg(priceText));
                 regBtn->show();
+                autoBox->setChecked(true);
+                autoBox->show();
+                return;
+            }
+            if (status == "expired") {
+                S->registered = true;
+                UniValue ep(UniValue::VARR);
+                ep.push_back(r["owner"].get_str());
+                S->ownerVault = rpc("findvaultbyid", ep).get_str();
+                const QString ranOut = QDateTime::fromSecsSinceEpoch(r["expires"].getInt<int64_t>()).date().toString(Qt::ISODate);
+                const QString until = QDateTime::fromSecsSinceEpoch(r["grace_until"].getInt<int64_t>()).date().toString(Qt::ISODate);
+                if (S->ownerVault.empty()) {
+                    info->setText(tr("<b>%1 ran out on %2.</b> Its owner can still renew it until %3; after that anyone can register it.").arg(nm, ranOut, until));
+                } else {
+                    info->setText(tr("<b style='color:#c05000'>%1 ran out on %2 and pays nobody right now.</b> It is still yours: renew it by %3 "
+                                     "or anyone can take it.").arg(nm, ranOut, until));
+                    renewBtn->setText(tr("Renew %1 year(s) for %2 THC").arg(yearsBox->value()).arg(priceText));
+                    renewBtn->show();
+                    remember(S->key);
+                    const QSignalBlocker block(autoBox);
+                    autoBox->setChecked(QSettings().value(autoKey).toStringList().contains(QString::fromStdString(S->key)));
+                    autoBox->show();
+                }
+                fit();
                 return;
             }
             S->ownerVault.clear();
@@ -1667,6 +1727,8 @@ void ThcToolsPage::thcNames()
                 info->setText(tr("<b style='color:%1'>%2 is free.</b> %3 year(s) cost %4 THC.")
                                   .arg(C_G300, nm).arg(yearsBox->value()).arg(priceText));
                 regBtn->show();
+                autoBox->setChecked(true);
+                autoBox->show();
                 return;
             }
             S->registered = true;
@@ -1679,13 +1741,22 @@ void ThcToolsPage::thcNames()
                                    S->ownerVault.empty() ? tr("Someone else owns it.") : tr("<b style='color:%1'>This wallet owns it.</b>").arg(C_G300)));
             renewBtn->setText(tr("Renew %1 year(s) for %2 THC").arg(yearsBox->value()).arg(priceText));
             renewBtn->show();
-            if (!S->ownerVault.empty()) { ownerBox->show(); remember(S->key); }
+            if (!S->ownerVault.empty()) {
+                ownerBox->show();
+                remember(S->key);
+                const QSignalBlocker block(autoBox);
+                autoBox->setChecked(QSettings().value(autoKey).toStringList().contains(QString::fromStdString(S->key)));
+                autoBox->show();
+            }
             showMine();
         } catch (...) {
             info->setText(rpcError(std::current_exception()));
         }
         fit();
     };
+    connect(autoBox, &QCheckBox::toggled, d, [=](bool on) {
+        if (S->registered && !S->ownerVault.empty()) setAuto(S->key, on);   // owned names: the box is the setting itself
+    });
     connect(checkBtn, &QPushButton::clicked, d, check);
     connect(nameEdit, &QLineEdit::returnPressed, d, check);
     connect(yearsBox, qOverload<int>(&QSpinBox::valueChanged), d, [=] { if (!S->key.empty()) check(); });
@@ -1767,6 +1838,7 @@ void ThcToolsPage::thcNames()
                                                     : tr("The vault it is reserved for pays and becomes the owner.")),
                      data, S->price, S->ownerVault)) {
                 remember(S->key);
+                setAuto(S->key, autoBox->isChecked());
                 regBtn->hide();
                 showMine();
                 QTimer::singleShot(40000, d, [=] { check(); if (S->refreshReserved) S->refreshReserved(); });
@@ -1878,6 +1950,7 @@ void ThcToolsPage::thcNames()
         mineLbl->hide();
         vaultBox->hide();
         setupBtn->hide();
+        projectLink->hide();
         try {
             const int height = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
             const int need = Params().GetConsensus().nThcVaultValueRefundHeight;
@@ -1887,11 +1960,25 @@ void ThcToolsPage::thcNames()
                 fit();
                 return;
             }
-            QString text = tr("<p><b>THC names are not set up on this network yet.</b> This is done once per network by the HempCoin "
-                              "project. Everyone else gets names with the next wallet update.</p>"
-                              "<p>The vault you pick creates the names contract (at most about 1.6 THC of gas) and holds %1 for you. "
-                              "You then register them at the normal price, one click each. Prices: %2. A price vote needs "
-                              "3,000,000 THC.</p>").arg(reservedList(), QString::fromLatin1(THC_NAMES_SETTINGS));
+            setupText->setText(tr("<p><b>THC names are not available on this network yet.</b> They come with a wallet update.</p>"));
+            projectLink->show();
+        } catch (...) {
+            setupText->setText(rpcError(std::current_exception()));
+        }
+        fit();
+    };
+    // Only the project creates the names contract, once per network. A normal user who did this would only get
+    // a private contract nobody else uses, so it sits behind a plain warning.
+    connect(projectLink, &QPushButton::clicked, d, [=, this] {
+        if (QMessageBox::warning(d, tr("Project setup"),
+                tr("This is for the HempCoin team only, once per network.\n\nIf anyone else does it, they get a names contract that "
+                   "nobody else uses, and their names will not work for other people.\n\nContinue?"),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+        projectLink->hide();
+        try {
+            QString text = tr("<p><b>Set up THC names for this network.</b> The vault you pick creates the names contract (at most about "
+                              "1.6 THC of gas) and holds %1 for you. You then register them at the normal price, one click each. "
+                              "Prices: %2. A price vote needs 3,000,000 THC.</p>").arg(reservedList(), QString::fromLatin1(THC_NAMES_SETTINGS));
             const bool have = fillVaults();
             if (!have) text += tr("<p>You need a vault with at least 3 THC ready (coins that just won a block rest first).</p>");
             setupText->setText(text);
@@ -1901,7 +1988,7 @@ void ThcToolsPage::thcNames()
             setupText->setText(rpcError(std::current_exception()));
         }
         fit();
-    };
+    });
     connect(setupBtn, &QPushButton::clicked, d, [=, this] {
         const QString vault = vaultBox->currentData().toString();
         if (vault.isEmpty()) return;
@@ -2166,6 +2253,80 @@ void ThcToolsPage::thcNames()
     showMine();
     d->show();
     fit();
+}
+
+void ThcToolsPage::autoRenewNames()
+{
+    if (!walletModel) return;
+    const QStringList names = QSettings().value(namesKey("thcNamesAuto", walletModel)).toStringList();
+    if (names.isEmpty()) return;
+    const int64_t now = QDateTime::currentSecsSinceEpoch();
+    // Names run out by chain time (the contract uses the block time), so measure "days left" the same way.
+    int64_t chainNow = now;
+    try { chainNow = rpc("getblockchaininfo", UniValue(UniValue::VARR), false)["mediantime"].getInt<int64_t>(); } catch (...) {}
+    struct Due { std::string key, registry, price; int days; };
+    std::vector<Due> due;
+    for (const QString& n : names) {
+        try {
+            // Not again within a day (the renewal may still be waiting for a block).
+            const QString lastKey = namesKey("thcNamesRenewed", walletModel) + "/" + n;
+            if (now - QSettings().value(lastKey, 0).toLongLong() < 86400) continue;
+            UniValue p(UniValue::VARR);
+            p.push_back(n.toStdString() + ".thc");
+            const UniValue r = rpc("resolvename", p, false);
+            const std::string status = r["status"].get_str();
+            if (status != "registered" && status != "expired") continue;   // gone past the grace period, or not active yet
+            UniValue idp(UniValue::VARR);
+            idp.push_back(r["owner"].get_str());
+            if (rpc("findvaultbyid", idp).get_str().empty()) continue;   // given away: no longer ours to renew
+            const int64_t left = r["expires"].getInt<int64_t>() - chainNow;
+            if (left > 60 * 86400) continue;
+            UniValue cp(UniValue::VARR);
+            cp.push_back(r["registry"].get_str());
+            cp.push_back("19b989a0" + abiWord(0x40) + abiWord(1) + abiStr(n.toStdString()));
+            const UniValue c = rpc("callcontract", cp, false);
+            if (c["executionResult"]["excepted"].get_str() != "None") continue;
+            const uint64_t sats = abiOutWord(c["executionResult"]["output"].get_str(), 0);
+            due.push_back({n.toStdString(), r["registry"].get_str(), strprintf("%d.%08d", sats / 100000000, sats % 100000000),
+                           int(left / 86400)});
+        } catch (...) {}
+    }
+    if (due.empty()) return;
+    QStringList what;
+    for (const Due& x : due)
+        what << (x.days >= 0 ? tr("%1.thc (%2 days left): %3 THC").arg(QString::fromStdString(x.key)).arg(x.days).arg(QString::fromStdString(x.price))
+                             : tr("%1.thc (ran out %2 days ago, still yours to renew): %3 THC").arg(QString::fromStdString(x.key)).arg(-x.days).arg(QString::fromStdString(x.price)));
+    // Unlocked: renew right away. Locked: ask once for the password.
+    if (walletModel->getEncryptionStatus() == WalletModel::Locked) {
+        if (autoRenewDeclined) return;   // asked once this session already
+        if (QMessageBox::question(this, tr("Renew THC names"),
+                tr("Auto renew is on for these names, and they are running out:\n\n%1\n\nEnter your password to renew each for 1 year now?")
+                    .arg(what.join("\n")), QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes) {
+            autoRenewDeclined = true;
+            return;
+        }
+    }
+    WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+    if (!ctx.isValid()) return;
+    QStringList done, failed;
+    for (const Due& x : due) {
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back(x.registry);
+            p.push_back("acf1a841" + abiWord(0x40) + abiWord(1) + abiStr(x.key));
+            p.push_back(x.price);
+            p.push_back(300000);
+            rpc("sendtocontract", p);
+            QSettings().setValue(namesKey("thcNamesRenewed", walletModel) + "/" + QString::fromStdString(x.key), (qlonglong)now);
+            done << QString::fromStdString(x.key) + ".thc";
+        } catch (...) {
+            failed << tr("%1.thc: %2").arg(QString::fromStdString(x.key), rpcError(std::current_exception()));
+        }
+    }
+    QString msg;
+    if (!done.isEmpty()) msg += tr("Renewed for 1 more year: %1. It shows after the next block.").arg(done.join(", "));
+    if (!failed.isEmpty()) msg += (msg.isEmpty() ? "" : "\n\n") + tr("Could not renew:\n%1").arg(failed.join("\n"));
+    QMessageBox::information(this, tr("Renew THC names"), msg);
 }
 
 void ThcToolsPage::hashVault()

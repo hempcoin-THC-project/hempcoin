@@ -161,7 +161,10 @@ def main():
             a.rpc('generatetoaddress', 1, mine, 10_000_000)
         (avg,), _ = call(a, C, 'available(string)', ['string'], ['tim'], ['bool'])
         (gr,), _ = call(a, C, 'GRACE()', [], [], ['uint256'])
-        t.check('N14 grace is 90 days: 60 days after expiry the name is not free', gr == 90 * 86400 and not avg, f'grace {gr} available {avg}')
+        rg = a.rpc('resolvename', 'tim')
+        t.check('N14 grace is 90 days: 60 days after expiry the name is not free, and resolvename says expired with the renew deadline',
+                gr == 90 * 86400 and not avg and rg['status'] == 'expired' and rg['grace_until'] == rg['expires'] + 90 * 86400 and 'address' not in rg,
+                f'grace {gr} available {avg} {rg}')
         for days in (900,):   # past 2 paid years plus 90 days grace
             a.rpc('setmocktime', now + days * 86400)
             for _ in range(15):

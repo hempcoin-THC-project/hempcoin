@@ -97,6 +97,10 @@ private:
     QPushButton* stakeBtn{nullptr};
     QCheckBox* autoStakeBox{nullptr};
     bool autoStakeTried{false};
+    qint64 autoRenewLast{0};         // last auto renew check (wallets left open for months still renew)
+    bool autoRenewDeclined{false};   // asked for the password once this session and the holder said no
+    //! THC names: renew this wallet's names that have under 60 days left, if auto renew is on for them.
+    void autoRenewNames();
     bool vaultStakingOn{false};
     //! Start or stop staking this wallet's vault coins. Returns an error text, empty on success.
     QString startVaultStaking();
