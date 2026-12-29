@@ -129,7 +129,13 @@ def main():
         M('sendmany', '', {v: 2 for v in vaults}); M('sendmany', '', {v: 2 for v in vaults})
         rpc('generatetoaddress', 1, M('getnewaddress'))
         avail = [c for c in W('listunspent', 1) if c['scriptPubKey'].startswith('5220')]
-        chosen_addrs = set(vaults[:15])
+        # Tick whole vault addresses, in order, until they hold enough for 150 THC plus fees (the coins left at any
+        # one address depend on what the earlier sends picked).
+        chosen_addrs, total = set(), 0
+        for v in vaults:
+            if total >= 160 * 10**8: break
+            chosen_addrs.add(v)
+            total += sum(sats(c['amount']) for c in avail if c['address'] == v)
         picked = {(c['txid'], c['vout']) for c in avail if c['address'] in chosen_addrs}
         parts3, txids3 = plan_and_send(W, dest, 150, picked=picked)
         used = {(i['txid'], i['vout']) for x in txids3 for i in rpc('getrawtransaction', x, True)['vin']}

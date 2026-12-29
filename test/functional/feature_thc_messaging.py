@@ -71,6 +71,7 @@ class ThcMessagingTest(BitcoinTestFramework):
         assert_raises_rpc_error(-5, "has not turned on messaging", alice.sendmessage, fresh, "hi")
 
         self.log.info("Flood: a node holds at most 200 waiting messages for any one recipient")
+        before = bob.getmessaginginfo()["pool_messages"]
         sent = 0
         while True:
             try:
@@ -80,8 +81,12 @@ class ThcMessagingTest(BitcoinTestFramework):
                 assert "recipient inbox full" in str(e), str(e)
                 break
             assert sent < 300
-        assert sent < 200
-        self.log.info("Flood stopped after %d more messages" % sent)
+        # Once 200 wait, a new message gets in only by pushing out a lower scoring one (score comes from random proof
+        # of work), so how many are sent before one is refused varies. What must hold: the pool never holds more
+        # than 200 for her.
+        grew = bob.getmessaginginfo()["pool_messages"] - before
+        assert 0 < grew <= 200, grew
+        self.log.info("Flood refused after %d sends; the pool grew by %d (at most 200)" % (sent, grew))
 
         self.log.info("Sign in with a vault key")
         challenge = "THC login v1\nexample.org\nabc123\n2026-12-08T00:00:00Z"
