@@ -63,6 +63,7 @@ std::thread g_thread;
 std::atomic<bool> g_stop{false};
 //! Set when vaults are added to a running staker, so it looks for their coins at once.
 std::atomic<bool> g_rescan{false};
+std::atomic<uint64_t> g_full_scans{0};   //!< full UTXO scans so far (status and tests)
 std::atomic<bool> g_running{false};
 ChainstateManager* g_chainman{nullptr};
 std::function<size_t()> g_peer_counter;
@@ -98,8 +99,10 @@ void SetError(const std::string& e)
     g_status.last_error = e;
 }
 
-//! Scan the UTXO set for coins in our vaults.
-std::vector<StakeCoin> ScanVaultCoins(ChainstateManager& chainman)
+//! Scan the whole UTXO set for coins in our vaults. Used at start, after the vault list changes, after a reorg and
+//! once a day as a check; between those the list follows each new block (UpdateFromBlocks), because a full scan
+//! reads every coin on the chain (690,127 carried over addresses and more) and flushes the coin cache first.
+std::vector<StakeCoin> ScanVaultCoins(ChainstateManager& chainman, const CBlockIndex*& scanned_tip)
 {
     std::map<CScript, size_t> scripts;
     {
@@ -114,6 +117,7 @@ std::vector<StakeCoin> ScanVaultCoins(ChainstateManager& chainman)
         Chainstate& cs = chainman.ActiveChainstate();
         cs.ForceFlushStateToDisk();
         cursor = cs.CoinsDB().Cursor();
+        scanned_tip = chainman.ActiveChain().Tip();   // the cursor shows the coins as of this tip
     }
     if (!cursor) return out;
     for (; cursor->Valid(); cursor->Next()) {
@@ -127,6 +131,44 @@ std::vector<StakeCoin> ScanVaultCoins(ChainstateManager& chainman)
         out.push_back(StakeCoin{key, coin, it->second});
     }
     return out;
+}
+
+//! Bring the coin list from scanned_tip up to tip by reading the blocks in between: spent coins leave, new outputs
+//! to our vaults join. Returns false when that is not possible (a reorg, or too far behind): then do a full scan.
+bool UpdateFromBlocks(ChainstateManager& chainman, const CBlockIndex* tip, const CBlockIndex*& scanned_tip, std::vector<StakeCoin>& coins)
+{
+    if (!scanned_tip || !tip) return false;
+    if (tip == scanned_tip) return true;
+    if (tip->nHeight <= scanned_tip->nHeight || tip->nHeight - scanned_tip->nHeight > 500) return false;
+    if (tip->GetAncestor(scanned_tip->nHeight) != scanned_tip) return false;   // reorg
+    std::map<CScript, size_t> scripts;
+    {
+        LOCK(g_mutex);
+        for (size_t i = 0; i < g_vaults.size(); ++i) scripts.emplace(g_vaults[i]->script, i);
+    }
+    std::vector<const CBlockIndex*> path;
+    for (const CBlockIndex* p = tip; p != scanned_tip; p = p->pprev) path.push_back(p);
+    std::map<COutPoint, StakeCoin> byOut;
+    for (auto& c : coins) byOut.emplace(c.outpoint, std::move(c));
+    for (auto it = path.rbegin(); it != path.rend(); ++it) {
+        CBlock block;
+        if (!chainman.m_blockman.ReadBlock(block, **it)) return false;
+        for (const auto& tx : block.vtx) {
+            if (!tx->IsCoinBase()) for (const auto& in : tx->vin) byOut.erase(in.prevout);
+            for (uint32_t n = 0; n < tx->vout.size(); ++n) {
+                const CTxOut& o = tx->vout[n];
+                if (!o.scriptPubKey.IsPayToQuantumVault() && !o.scriptPubKey.IsPayToColdStakeVault()) continue;
+                auto f = scripts.find(o.scriptPubKey);
+                if (f == scripts.end()) continue;
+                const COutPoint op{tx->GetHash(), n};
+                byOut[op] = StakeCoin{op, Coin(o, (*it)->nHeight, tx->IsCoinBase(), tx->IsCoinStake()), f->second};
+            }
+        }
+    }
+    coins.clear();
+    for (auto& [op, c] : byOut) coins.push_back(std::move(c));
+    scanned_tip = tip;
+    return true;
 }
 
 //! Build, sign and submit a vault staked block for a coin whose kernel already passed.
@@ -257,6 +299,7 @@ void ThreadVaultStaker()
     util::ThreadRename("vaultstaker");
     ChainstateManager& chainman = *g_chainman;
     std::vector<StakeCoin> coins;
+    const CBlockIndex* scanned_tip = nullptr;   // the tip the coin list matches
     int last_scan_height = -1000;
     uint256 last_tip;
     uint32_t last_time = 0;
@@ -278,10 +321,13 @@ void ThreadVaultStaker()
         const Consensus::Params& consensus = chainman.GetConsensus();
 
         if (g_rescan.exchange(false)) force_scan = true;
-        if (force_scan || nHeight - last_scan_height >= 20) {
-            coins = ScanVaultCoins(chainman);
+        // Full scan at start, when the vaults change, after a reorg, and once a day (2,700 blocks) as a check.
+        if (!force_scan && nHeight - last_scan_height < 2700 && !UpdateFromBlocks(chainman, tip, scanned_tip, coins)) force_scan = true;
+        if (force_scan || nHeight - last_scan_height >= 2700) {
+            coins = ScanVaultCoins(chainman, scanned_tip);
             last_scan_height = nHeight;
             force_scan = false;
+            g_full_scans++;
         }
 
         const int maturity = consensus.CoinbaseMaturity(nHeight);
@@ -320,7 +366,7 @@ void ThreadVaultStaker()
                 hit = CheckKernel(const_cast<CBlockIndex*>(tip), nBits, nTime, c.outpoint, chainman.ActiveChainstate().CoinsTip(), chainman.ActiveChainstate());
             }
             if (!hit) continue;
-            if (StakeBlock(chainman, tip, c, nTime)) force_scan = true;
+            StakeBlock(chainman, tip, c, nTime);   // the new block updates the list when it connects
             break;
         }
     }
@@ -393,6 +439,7 @@ VaultStakerStatus GetVaultStakerStatus()
     LOCK(g_mutex);
     VaultStakerStatus s = g_status;
     s.running = g_running;
+    s.full_scans = g_full_scans;
     return s;
 }
 

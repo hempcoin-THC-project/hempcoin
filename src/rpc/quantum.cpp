@@ -824,6 +824,7 @@ static RPCHelpMan getvaultstakinginfo()
             {RPCResult::Type::NUM, "vaults", "Vaults loaded"},
             {RPCResult::Type::NUM, "coins", "Coins found in those vaults"},
             {RPCResult::Type::NUM, "mature_coins", "Coins old enough to stake"},
+            {RPCResult::Type::NUM, "full_scans", "Full coin set scans since start (between them the list follows each new block)"},
             {RPCResult::Type::STR_AMOUNT, "weight", "THC in mature coins"},
             {RPCResult::Type::NUM, "blocks_staked", "Blocks staked since start"},
             {RPCResult::Type::STR, "last_block", "Last staked block hash"},
@@ -841,6 +842,7 @@ static RPCHelpMan getvaultstakinginfo()
     r.pushKV("vaults", st.vaults);
     r.pushKV("coins", st.coins);
     r.pushKV("mature_coins", st.mature_coins);
+    r.pushKV("full_scans", st.full_scans);
     r.pushKV("weight", ValueFromAmount(st.weight));
     r.pushKV("blocks_staked", st.blocks_staked);
     r.pushKV("last_block", st.last_block_hash);

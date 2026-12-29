@@ -184,7 +184,9 @@ def main():
         check('stake and reward return to the same vault', csx['vout'][1]['scriptPubKey']['address'] == v['address'])
         prev_cs = rpc('getrawtransaction', csx['vin'][0]['txid'], True)
         staked_value = prev_cs['vout'][csx['vin'][0]['vout']]['value']
-        check('coinstake pays coin plus reward', csx['vout'][1]['value'] > staked_value, f"{staked_value} -> {csx['vout'][1]['value']}")
+        # Since build 20 the stake comes back split into pieces (about 10,000 THC each): add up every piece paid to the vault.
+        back = sum(o['value'] for o in csx['vout'] if o['scriptPubKey'].get('address') == v['address'])
+        check('coinstake pays coin plus reward (all pieces)', back > staked_value, f"{staked_value} -> {back} in {sum(1 for o in csx['vout'] if o['scriptPubKey'].get('address') == v['address'])} pieces")
         check('no elliptic curve key in the vault block', all(len(w) > 1000 for w in csx['vin'][0]['txinwitness']))
 
         # ---------------- Attacks on a vault staked block ----------------

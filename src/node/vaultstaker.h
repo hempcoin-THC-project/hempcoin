@@ -32,6 +32,7 @@ struct VaultStakerStatus {
     int mature_coins{0};
     CAmount weight{0};
     int blocks_staked{0};
+    uint64_t full_scans{0};   //!< full UTXO scans since start (between them the coin list follows new blocks)
     int64_t last_attempt_time{0};
     std::string last_block_hash;
     std::string last_error;
