@@ -1,7 +1,8 @@
 # Audit round 3, recheck (December 30, 2026): is the published Linux build 24 (with the gzip -n fix from 2f06138)
-# reproducible, wallet app included? Closes R3-6 if two clean builds match each other and the release.
+# reproducible, wallet app included? Second run: gzip -n alone was not enough (MIME database time stamp), so this
+# run adds SOURCE_DATE_EPOCH = commit time, the fix proposed for the release. Closes R3-6 if two clean builds match each other and the release.
 # Read only: never publishes, never touches a server.
-name: Audit round 3 build 24 reproducibility
+name: Audit round 3 build 24 reproducibility (with SOURCE_DATE_EPOCH)
 
 on:
   workflow_dispatch:
@@ -36,6 +37,8 @@ jobs:
           real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
           printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
           echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      - name: Fixed build time (proposed release fix for R3-6)
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - name: Build dependencies from scratch (no cache)
         run: make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"
       - name: Build HempCoin exactly as the release did (build number 24)
