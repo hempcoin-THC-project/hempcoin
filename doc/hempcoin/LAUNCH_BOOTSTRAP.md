@@ -30,6 +30,15 @@ advantage with this procedure.
 2. The first stake modifier comes from block 729. The jackpot draw cannot use a seed from a proof of work block, or
    from the 10 blocks after one, so the bootstrap can not set up a jackpot (audit fix for L-1).
 
+## Launch schedule (set in the release code)
+| When (UTC) | US Central | What |
+|---|---|---|
+| By Tuesday January 6, 2027 | | Mainnet release published with this schedule (14 days notice); launch gate script passes |
+| Tuesday January 19, 2027, 16:00 | 10:00 am | Snapshot blocks 1 to 229 made; claiming opens, claims wait in every memory pool |
+| Wednesday January 20, 2027, 16:00 | 10:00 am | Block 230, the first bootstrap block (the earliest time the rules allow) |
+| Wednesday January 20, 2027, about 20:26 | about 2:26 pm | Block 729 (one block every 32 seconds), canary in block 729 |
+| Right after | | Block 730 onward: staking; zero reward rescue blocks every 5 minutes if nobody stakes yet |
+
 ## What the code already guarantees
 * Fair bootstrap (audit B24-3): block 230 + n may not be timestamped before the published start plus n times 32 seconds,
   and no bootstrap block may be timestamped ahead of the clock. Nobody, the project included, can make the bootstrap
