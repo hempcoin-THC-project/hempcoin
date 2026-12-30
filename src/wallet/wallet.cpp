@@ -3752,13 +3752,56 @@ bool CWallet::AddTokenEntry(const CTokenInfo &token)
     return true;
 }
 
-bool CWallet::AddTokenTxEntry(const CTokenTx &tokenTx)
+// THC: the 20 byte ID behind a token history address (an old style address, a thc1z vault or the ID itself), so the
+// same transfer shown under an older label is recognised as the same entry.
+static std::string TokenId20(const std::string& s)
+{
+    if (s.size() == 40 && IsHex(s)) return ToLower(s);
+    const CTxDestination d = DecodeDestination(s);
+    if (const PKHash* pk = std::get_if<PKHash>(&d)) return HexStr(*pk);
+    if (IsVaultContractSender(d)) {
+        const auto& prog = std::get<WitnessUnknown>(d).GetWitnessProgram();
+        return HexStr(std::vector<unsigned char>(prog.begin(), prog.begin() + 20));
+    }
+    return s;
+}
+
+bool CWallet::AddTokenTxEntry(const CTokenTx &tokenTxIn)
 {
     LOCK(cs_wallet);
 
     WalletBatch batch(GetDatabase());
 
+    // THC: the same transfer stored earlier (by the Send screen before it was in a block, or under an older label such as
+    // an old style address for someone else's vault) is replaced instead of being listed twice. A full thc1z address
+    // stored earlier is kept for the matching ID, and so is the owner's note.
+    CTokenTx tokenTx = tokenTxIn;
+    std::string oldLabel;
+    auto sameTransfer = [&](const CTokenTx& o) {
+        return !tokenTx.transactionHash.IsNull() && o.transactionHash == tokenTx.transactionHash &&
+               o.strContractAddress == tokenTx.strContractAddress && o.nValue == tokenTx.nValue &&
+               (o.blockNumber == tokenTx.blockNumber || o.blockNumber < 0) &&
+               TokenId20(o.strSenderAddress) == TokenId20(tokenTx.strSenderAddress) &&
+               TokenId20(o.strReceiverAddress) == TokenId20(tokenTx.strReceiverAddress);
+    };
+    auto isId = [](const std::string& a) { return a.size() == 40 && IsHex(a); };
+    for (const auto& [h, o] : mapTokenTx) {
+        if (!sameTransfer(o)) continue;
+        if (isId(tokenTx.strSenderAddress) && !isId(o.strSenderAddress)) tokenTx.strSenderAddress = o.strSenderAddress;
+        if (isId(tokenTx.strReceiverAddress) && !isId(o.strReceiverAddress)) tokenTx.strReceiverAddress = o.strReceiverAddress;
+        if (oldLabel.empty()) oldLabel = o.strLabel;
+    }
     uint256 hash = tokenTx.GetHash();
+    for (auto itOld = mapTokenTx.begin(); itOld != mapTokenTx.end();) {
+        if (itOld->first != hash && sameTransfer(itOld->second)) {
+            const uint256 oldHash = itOld->first;
+            if (!batch.EraseTokenTx(oldHash)) return false;
+            itOld = mapTokenTx.erase(itOld);
+            NotifyTokenTransactionChanged(this, oldHash, CT_DELETED);
+        } else {
+            ++itOld;
+        }
+    }
 
     bool fInsertedNew = true;
 
@@ -3773,6 +3816,10 @@ bool CWallet::AddTokenTxEntry(const CTokenTx &tokenTx)
     if(!fInsertedNew)
     {
         wtokenTx.strLabel = it->second.strLabel;
+    }
+    else if (wtokenTx.strLabel.empty() && !oldLabel.empty())
+    {
+        wtokenTx.strLabel = oldLabel;
     }
     int64_t blockTime;
     // THC: after an unclean shutdown the event log can name blocks the active chain no longer has; never look those up

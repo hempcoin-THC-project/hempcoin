@@ -168,6 +168,17 @@ bool Token::execEvents(const int64_t &fromBlock, const int64_t &toBlock, const i
         return true;
     };
 
+    // Label for a 20 byte ID: this wallet's vault -> its thc1z address; this wallet's old style address -> that address;
+    // anyone else -> the 40 character token and NFT ID. A vault can not be rebuilt from 20 bytes, and showing it as an
+    // old style address would invite THC payments to an address nobody holds.
+    auto labelForId = [&](std::string& id) {
+        if (vaultForId(id)) return;
+        std::string legacy;
+        if (Token::ToQtumAddress(id, legacy) && d->model) {
+            try { if (d->model->wallet().isMineAddress(legacy)) { id = legacy; return; } } catch (...) {}
+        }
+    };
+
     QList<QVariant> list = resultVar.toList();
     for(int i = 0; i < list.size(); i++)
     {
@@ -188,12 +199,12 @@ bool Token::execEvents(const int64_t &fromBlock, const int64_t &toBlock, const i
             if(numTopics > 1)
             {
                 tokenEvent.sender = topicsList[1].toString().toStdString().substr(24);
-                if (!vaultForId(tokenEvent.sender)) Token::ToQtumAddress(tokenEvent.sender, tokenEvent.sender);
+                labelForId(tokenEvent.sender);
             }
             if(numTopics > 2)
             {
                 tokenEvent.receiver = topicsList[2].toString().toStdString().substr(24);
-                if (!vaultForId(tokenEvent.receiver)) Token::ToQtumAddress(tokenEvent.receiver, tokenEvent.receiver);
+                labelForId(tokenEvent.receiver);
             }
             std::string blockHashHex = variantMap.value("blockHash").toString().toStdString();
             tokenEvent.blockHash = uint256::FromHex(blockHashHex).value_or(uint256::ZERO);
