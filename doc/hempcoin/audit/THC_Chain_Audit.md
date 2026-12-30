@@ -290,6 +290,8 @@ The four mainnet rules were built and tested on December 29: the rescue path for
 | Dec 29 | Upgrade hooks: address versions 6 to 15 never relayed, counted as vaults by the freeze, claim and rescue rules, refused with the hook off; staked blocks carry a deployment bit and one period of them locks it in and activates it | 19 of 19 |
 | Dec 29 | Private mainnet launch rehearsal (two mainnet nodes, no internet, final snapshot file sha256 b7504fd3...): genesis, snapshot blocks 1 to 229 against the committed coinbase txids, total 273,345,514.07657541 in 690,127 outputs, bootstrap to 729 with no reward, canary in block 729, no proof of work after 729, a zero reward rescue block after the 300 second gap when nobody stakes, second node in full agreement | 17 of 17; an old snapshot file is refused by the node as it should be |
 | Dec 29 | Full test list on the frozen release candidate 1 node (sha256 53f175744961...) | 45 test files, 552 checks, all passed; functional tests for guarded vaults, messaging and recovery pass |
+| Dec 30 | Full test list on release candidate 2 (fair bootstrap, mainnet data folder; qtumd sha256 aee8ae0ce3e4...) | 46 test files, 559 checks, all passed; functional tests pass |
+| Dec 30 | Mainnet draft build 25 (not public): Windows, macOS, Linux built by GitHub, NIST vectors on real Windows, checksums match, Linux node starts on mainnet at the published genesis, mainnet files kept in a 'mainnet' folder | Passed |
 | Dec 29 | Build 24 Mac release (Apple Silicon) | Native arm64, build 24, only system libraries, signed ad hoc so it runs; needs macOS 13 or newer |
 
 | Finding | Severity | What | Status |
