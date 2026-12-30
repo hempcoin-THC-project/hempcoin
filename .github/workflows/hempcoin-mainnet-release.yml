@@ -1,0 +1,231 @@
+# Builds the HempCoin MAINNET wallets for Windows, Linux and macOS and puts them in a DRAFT release.
+# A draft is not public. Nothing reaches users until the owner checks the wallets and the draft is published by hand.
+# Runs on a push to claude/mainnet or from the Actions tab. Testnet builds stay in hempcoin-release.yml.
+name: HempCoin mainnet release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/mainnet']
+    paths-ignore: ['explorer/**', 'website/**', 'doc/**', '**.md']
+
+permissions:
+  contents: write
+
+jobs:
+  gate:
+    name: Launch gate (settings must be final)
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.n.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check the launch settings
+        run: python3 contrib/launch/check_launch_params.py
+      - id: n
+        name: Build number
+        run: echo "build=$(tr -dc 0-9 < contrib/launch/MAINNET_BUILD)" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: gate
+    name: Windows x64 (cross compiled)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+      - name: Install cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix nsis cmake pkg-config bison python3 curl zip
+      - name: Cache dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: depends/x86_64-w64-mingw32
+          key: depends-win-detgz-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      # Reproducible builds (audit R3-6): Qt, built with -no-zstd, compresses its MIME database with the gzip program,
+      # which stores the current time unless given -n. Put a gzip that always adds -n first on PATH.
+      - name: Deterministic gzip
+        shell: bash
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      - name: Build dependencies
+        run: make -C depends HOST=x86_64-w64-mingw32 NO_IPC=1 -j"$(nproc)"
+      - name: Build HempCoin
+        run: |
+          cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ needs.gate.outputs.build }}
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+      - name: Package
+        run: |
+          mkdir -p HempCoin-mainnet-win64
+          cp build/bin/qtum-qt.exe HempCoin-mainnet-win64/hempcoin-qt.exe
+          cp build/bin/qtumd.exe HempCoin-mainnet-win64/hempcoind.exe
+          cp build/bin/qtum-cli.exe HempCoin-mainnet-win64/hempcoin-cli.exe
+          x86_64-w64-mingw32-strip HempCoin-mainnet-win64/*.exe
+          cp contrib/launch/README_FIRST.txt HempCoin-mainnet-win64/
+          (cd HempCoin-mainnet-win64 && sha256sum *.exe > SHA256SUMS.txt)
+          zip -r HempCoin-mainnet-win64.zip HempCoin-mainnet-win64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: HempCoin-mainnet-win64
+          path: HempCoin-mainnet-win64.zip
+      - name: Build the NIST vector check for Windows (same compiler as the wallet)
+        run: |
+          CC=$(command -v x86_64-w64-mingw32-gcc-posix || command -v x86_64-w64-mingw32-gcc)
+          mkdir -p thc-kat-win
+          KAT_COMPILE_ONLY=1 KAT_CFLAGS=-static KAT_BIN=thc-kat-win/thc_kat.exe sh test/thc/crypto_kat/run.sh "$CC"
+          cp test/thc/crypto_kat/vectors.txt thc-kat-win/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: thc-kat-win
+          path: thc-kat-win
+
+  windows-kat:
+    name: Windows signature check (NIST vectors on real Windows)
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: thc-kat-win
+      - name: Run the NIST vectors
+        shell: bash
+        run: |
+          # The chain splits if Windows ever verifies a post quantum signature differently, so a mismatch stops the release.
+          cut -d' ' -f1-5 vectors.txt | ./thc_kat.exe | tr -d '\r' > got.txt
+          cut -d' ' -f6 vectors.txt | tr -d '\r' > want.txt
+          if cmp -s got.txt want.txt; then echo "PASS all $(wc -l < want.txt) NIST vectors on Windows"; else echo "FAIL"; diff got.txt want.txt | head; exit 1; fi
+
+  linux:
+    needs: gate
+    name: Linux x64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config bison python3 curl patch
+      # Every library comes from depends (as on Windows and macOS), so the download runs without installing
+      # libevent, Boost, OpenSSL and the rest first (audit finding A-2).
+      - name: Cache dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: depends/x86_64-pc-linux-gnu
+          key: depends-linux-detgz-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      # Reproducible builds (audit R3-6): Qt, built with -no-zstd, compresses its MIME database with the gzip program,
+      # which stores the current time unless given -n. Put a gzip that always adds -n first on PATH.
+      - name: Deterministic gzip
+        shell: bash
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      - name: Build dependencies
+        run: make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"
+      - name: Build HempCoin
+        run: |
+          cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ needs.gate.outputs.build }} -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+      - name: Check the node needs only standard system libraries
+        run: |
+          ldd build/bin/qtumd
+          if ldd build/bin/qtumd | grep -vE "linux-vdso|ld-linux|libc\.so|libm\.so|libpthread|libdl|librt" | grep -q "=>"; then echo "unexpected shared library"; exit 1; fi
+      - name: NIST vector check (Linux)
+        run: sh test/thc/crypto_kat/run.sh cc
+      - name: Package
+        run: |
+          mkdir -p HempCoin-mainnet-linux64
+          cp contrib/launch/README_FIRST.txt HempCoin-mainnet-linux64/
+          cp build/bin/qtum-qt HempCoin-mainnet-linux64/hempcoin-qt
+          cp build/bin/qtumd HempCoin-mainnet-linux64/hempcoind
+          cp build/bin/qtum-cli HempCoin-mainnet-linux64/hempcoin-cli
+          # Builds 18 and 19 shipped a 524 MB node with full debug info: the pattern hempcoin-* matches hempcoin-cli
+          # and hempcoin-qt but not hempcoind (no dash). Name all three, strip each, stop if any is still unstripped,
+          # and list all three in the checksum file. The stripped node is about 29 MB.
+          FILES="hempcoind hempcoin-cli hempcoin-qt"
+          for f in $FILES; do strip --strip-all "HempCoin-mainnet-linux64/$f"; done
+          ls -la HempCoin-mainnet-linux64
+          for f in $FILES; do file "HempCoin-mainnet-linux64/$f"; if file "HempCoin-mainnet-linux64/$f" | grep -q 'not stripped'; then echo "strip did not work on $f"; exit 1; fi; done
+          (cd HempCoin-mainnet-linux64 && sha256sum $FILES > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          tar czf HempCoin-mainnet-linux64.tar.gz HempCoin-mainnet-linux64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: HempCoin-mainnet-linux64
+          path: HempCoin-mainnet-linux64.tar.gz
+
+  macos:
+    needs: gate
+    name: macOS (Apple Silicon)
+    runs-on: macos-26   # macos-15 machines unavailable Dec 29; Xcode 26 needs depends/patches/qt/qyieldcpu_arm_acle.h
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+      - name: Install build tools
+        run: brew install cmake pkgconf automake libtool make
+      - name: Cache dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: depends/built
+          key: depends-mac-detgz-${{ hashFiles('depends/packages/*.mk', 'depends/hosts/*.mk') }}
+      # Reproducible builds (audit R3-6): Qt, built with -no-zstd, compresses its MIME database with the gzip program,
+      # which stores the current time unless given -n. Put a gzip that always adds -n first on PATH.
+      - name: Deterministic gzip
+        shell: bash
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      - name: Build dependencies (self contained, so the app runs on any Mac)
+        run: gmake -C depends NO_IPC=1 -j"$(sysctl -n hw.ncpu)"
+      - name: Build HempCoin
+        run: |
+          TC=$(ls -d depends/*-apple-darwin*/toolchain.cmake | head -1)
+          cmake -B build --toolchain "$TC" -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=${{ needs.gate.outputs.build }}
+          cmake --build build -j"$(sysctl -n hw.ncpu)" --target qtum-qt qtumd qtum-cli
+      - name: NIST vector check (macOS, Apple Silicon)
+        run: sh test/thc/crypto_kat/run.sh cc
+      - name: Package
+        run: |
+          mkdir -p HempCoin-mainnet-macos
+          cp contrib/launch/README_FIRST.txt HempCoin-mainnet-macos/
+          cp build/bin/qtum-qt HempCoin-mainnet-macos/hempcoin-qt
+          cp build/bin/qtumd HempCoin-mainnet-macos/hempcoind
+          cp build/bin/qtum-cli HempCoin-mainnet-macos/hempcoin-cli
+          (cd HempCoin-mainnet-macos && shasum -a 256 hempcoind hempcoin-cli hempcoin-qt > SHA256SUMS.txt)  # hempcoin-* missed hempcoind
+          tar czf HempCoin-mainnet-macos.tar.gz HempCoin-mainnet-macos
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: HempCoin-mainnet-macos
+          path: HempCoin-mainnet-macos.tar.gz
+  draft:
+    name: Draft mainnet release (not public)
+    needs: [gate, windows, linux, macos, windows-kat]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          pattern: HempCoin-mainnet-*
+          merge-multiple: true
+      - name: Checksums and draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum HempCoin-mainnet-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          TAG=mainnet-build-${{ needs.gate.outputs.build }}
+          # Replace an earlier DRAFT of the same build; never touch a published release.
+          if gh release view "$TAG" -R "${{ github.repository }}" --json isDraft -q .isDraft 2>/dev/null | grep -q false; then
+            echo "Build $TAG is already published. Raise contrib/launch/MAINNET_BUILD for a new build."; exit 1; fi
+          gh release delete "$TAG" -R "${{ github.repository }}" --yes 2>/dev/null || true
+          gh release create "$TAG" HempCoin-mainnet-* SHA256SUMS.txt -R "${{ github.repository }}" --target "${{ github.sha }}" --draft \
+            --title "HempCoin Quantum Harvest mainnet, build ${{ needs.gate.outputs.build }}" \
+            --notes-file ../contrib/launch/RELEASE_NOTES.md

@@ -13,8 +13,9 @@ m = re.search(r'consensus\.nThcBootstrapStart\s*=\s*(\d+)', main)
 start = int(m.group(1)) if m else 0
 if start == 0:
     problems.append('nThcBootstrapStart is 0: set the published launch time of block 230 (unix seconds, UTC)')
-elif start < time.time() + 14 * 86400:
-    problems.append('nThcBootstrapStart is less than 14 days away: LAUNCH_BOOTSTRAP.md asks for 14 days notice')
+elif start < time.time() + 14 * 86400 and start > time.time():
+    # The first mainnet release must come 14 days ahead (LAUNCH_BOOTSTRAP.md). Later fix releases still build.
+    print('NOTE: block 230 is less than 14 days away. Fine for a fix release, not for the first announcement.')
 spacing = re.search(r'consensus\.nThcBootstrapSpacing\s*=\s*(\d+)', main)
 if not spacing or int(spacing.group(1)) != 32:
     problems.append('nThcBootstrapSpacing must be 32 (one block every 32 seconds)')

@@ -21,6 +21,8 @@
 #include <util/chaintype.h>
 #include <qt/clientmodel.h>
 #include <qt/guiutil.h>
+#include <util/fs.h>
+#include <util/fs_helpers.h>
 #include <qt/bitcoinunits.h>
 #include <qt/platformstyle.h>
 #include <qt/qrimagewidget.h>
@@ -2669,7 +2671,11 @@ void ThcToolsPage::importOldKeys()
     row->addWidget(go);
     v->addLayout(row);
     connect(openBtn, &QPushButton::clicked, d, [=, this] {
-        const QString path = QFileDialog::getOpenFileName(d, tr("Open your old wallet.dat"), QDir::homePath(), tr("Wallet files (*.dat);;All files (*)"));
+        // Start where a 2014 HempCoin wallet lives if one is there (the new mainnet keeps its own files in a subfolder).
+        QString start = QDir::homePath();
+        const fs::path old_dir = GetDefaultDataDir();
+        if (fs::exists(old_dir / "wallet.dat")) start = GUIUtil::PathToQString(old_dir);
+        const QString path = QFileDialog::getOpenFileName(d, tr("Open your old wallet.dat"), start, tr("Wallet files (*.dat);;All files (*)"));
         if (path.isEmpty()) return;
         status->setText(tr("Reading your old wallet..."));
         QApplication::processEvents();

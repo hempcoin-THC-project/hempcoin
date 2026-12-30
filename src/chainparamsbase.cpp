@@ -41,7 +41,9 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const ChainType chain)
 {
     switch (chain) {
     case ChainType::MAIN:
-        return std::make_unique<CBaseChainParams>("", 36778); // THC
+        // THC: mainnet keeps its files in a "mainnet" subfolder, so a 2014 HempCoin wallet.dat, conf and blocks left in
+        // the same HempCoin folder (%APPDATA%\\HempCoin, ~/.hempcoin) are never opened, moved or written by the new node.
+        return std::make_unique<CBaseChainParams>("mainnet", 36778); // THC
     case ChainType::TESTNET:
         return std::make_unique<CBaseChainParams>("seedling", 36878); // THC Seedling testnet
     case ChainType::TESTNET4:
