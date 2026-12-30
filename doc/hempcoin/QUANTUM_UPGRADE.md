@@ -114,7 +114,7 @@ Each vault staked block header holds 3.7 KB of signature. The node keeps those s
 
 ## Known limits
 
-1. Smart contracts cannot yet be called from vault coins (the contract sender must be an old style address). Contracts work normally until the freeze, so this must be finished well before the backstop, or sooner if the canary falls.
+1. Contracts, tokens and NFTs work from vault coins: a vault deploys and calls contracts, its contract ID (its msg.sender, shown on the Receive screen and by gethexaddress) is the first 20 bytes of its program, and unused gas comes back to it. Tokens or NFTs left at an old style address can not move after the freeze, so keep them in a vault.
 2. On mainnet only vault coins stake, from block 1, so every staked block carries a post quantum signature and old style delegated (offline) staking is not possible. A cold staking vault (command line) lets a node hold only a stake key; that node still has to run.
 3. New crypto code (vault staking, hash vault, script vaults, cold staking, precompile, ML-KEM messaging and its P2P relay, guarded vaults) is self audited: a deep in house audit and stress test, recorded in the THC Chain Audit. There is no outside audit.
 4. Messaging recipient tags are stable per address, so a node can see how many messages one address gets (not who sends them or what they say). The node's message pool is held in memory, so a restarted node refills from its peers.

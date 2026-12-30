@@ -143,6 +143,7 @@ bool fGettingValuesDGP = false;
 std::set<std::pair<COutPoint, unsigned int>> setStakeSeen;
 bool fAddressIndex = false; // qtum
 bool fLogEvents = false;
+bool ThcDefaultLogEvents() { return Params().GetChainType() == ChainType::MAIN ? true : DEFAULT_LOGEVENTS; }
 
 const CBlockIndex* Chainstate::FindForkInGlobalIndex(const CBlockLocator& locator) const
 {
@@ -7418,7 +7419,7 @@ bool ChainstateManager::LoadBlockIndex()
 
     if (needs_init) {
         // Use the provided setting for -logevents in the new database
-        fLogEvents = gArgs.GetBoolArg("-logevents", DEFAULT_LOGEVENTS);
+        fLogEvents = gArgs.GetBoolArg("-logevents", ThcDefaultLogEvents());
         m_blockman.m_block_tree_db->WriteFlag("logevents", fLogEvents);
         /////////////////////////////////////////////////////////////// // qtum
         fAddressIndex = gArgs.GetBoolArg("-addrindex", DEFAULT_ADDRINDEX);

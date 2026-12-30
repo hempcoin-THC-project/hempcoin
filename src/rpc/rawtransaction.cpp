@@ -204,8 +204,14 @@ static RPCHelpMan gethexaddress()
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Qtum address");
     }
 
+    // THC: a thc1z vault's contract ID is the first 20 bytes of its program (its msg.sender, and how tokens and
+    // NFTs know it), the same rule as the vault sender in contract calls.
+    if (IsVaultContractSender(dest)) {
+        const auto& prog = std::get<WitnessUnknown>(dest).GetWitnessProgram();
+        return HexStr(std::vector<unsigned char>(prog.begin(), prog.begin() + 20));
+    }
     if(!std::holds_alternative<PKHash>(dest))
-        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Only pubkeyhash addresses are supported");
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Only old style (pubkeyhash) addresses and thc1z vault addresses have a contract ID");
     PKHash keyID = std::get<PKHash>(dest);
 
     return ToKeyID(keyID).GetReverseHex();

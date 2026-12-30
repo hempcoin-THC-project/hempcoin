@@ -51,6 +51,13 @@ private Q_SLOTS:
     void toggleStaking();
     void vaultHelp();
     void hashVault();
+    //! Tokens and NFTs made easy: create a token, create an NFT collection, mint, see and send your NFTs, find tokens sent to you.
+    void tokensHub();
+    void createTokenDialog();
+    void createCollectionDialog();
+    void mintNftDialog();
+    void myNftsDialog();
+    void findTokensDialog();
     void thcNames();
     void importOldKeys();
     void quantumVault();

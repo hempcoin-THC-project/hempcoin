@@ -13,6 +13,9 @@
 #include <qt/styleSheet.h>
 #include <qt/platformstyle.h>
 #include <qt/addresstablemodel.h>
+#include <key_io.h>
+#include <addresstype.h>
+#include <util/strencodings.h>
 #include <qt/recentrequeststablemodel.h>
 #include <qt/receivecoinsdialog.h>
 #include <qt/hardwaresigntx.h>
@@ -179,7 +182,16 @@ void ReceiveRequestDialog::update()
 
         ui->widgetPaymentInformation->setEnabled(true);
 
-        ui->address_content->setText(info.address);
+        // THC: a vault also has a contract ID (the first 20 bytes of its program). Tokens and NFTs are sent to that ID,
+        // so show it under the address for anyone who asks for it.
+        QString shown = info.address;
+        const CTxDestination dest = DecodeDestination(info.address.toStdString());
+        if (IsVaultContractSender(dest)) {
+            const auto& prog = std::get<WitnessUnknown>(dest).GetWitnessProgram();
+            shown += "\n" + tr("Token and NFT ID: %1").arg(QString::fromStdString(HexStr(std::vector<unsigned char>(prog.begin(), prog.begin() + 20))));
+        }
+        ui->address_content->setText(shown);
+        ui->address_content->setTextInteractionFlags(Qt::TextSelectableByMouse);
         SendCoinsRecipient _info;
         _info.address = info.address;
         QString _uri = GUIUtil::formatBitcoinURI(_info);

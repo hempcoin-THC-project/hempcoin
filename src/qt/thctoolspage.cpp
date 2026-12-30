@@ -3,6 +3,9 @@
 
 #include <qt/thctoolspage.h>
 #include <qt/thcnames_create.h>
+#include <qt/thc_templates.h>
+#include <arith_uint256.h>
+#include <interfaces/wallet.h>
 #include <functional>
 #include <map>
 #include <algorithm>
@@ -465,6 +468,12 @@ ThcToolsPage::ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent) 
     names->setToolTip(tr("A name people can pay instead of a long address. Anyone can type it in Send."));
     connect(names, &QPushButton::clicked, this, &ThcToolsPage::thcNames);
     vaultBox->addWidget(names, 0, Qt::AlignLeft);
+    auto* toks = new QPushButton(tr("Make a token or NFT"));
+    toks->setObjectName("thcLink");
+    toks->setCursor(Qt::PointingHandCursor);
+    toks->setToolTip(tr("Create your own token or NFT collection in a few clicks, mint NFTs, and see what was sent to you."));
+    connect(toks, &QPushButton::clicked, this, &ThcToolsPage::tokensHub);
+    vaultBox->addWidget(toks, 0, Qt::AlignLeft);
     earnLabel = new QLabel;
     earnLabel->setObjectName("thcStepText");
     earnLabel->setWordWrap(true);
@@ -4558,4 +4567,465 @@ void ThcToolsPage::sendToBase()
 void ThcToolsPage::buyGuide()
 {
     openUrl(WEBSITE + "/buy.html");
+}
+
+// ======================================================================================================
+// THC: tokens and NFTs made easy. Fixed templates (contracts/templates), always from and to vaults.
+// ======================================================================================================
+namespace {
+std::string abiWord(const arith_uint256& v) { return ArithToUint256(v).GetHex(); }   // big endian, 64 hex
+std::string abiAddr(const std::string& id40) { return std::string(24, '0') + id40; }
+// ABI encode a list of arguments: strings are dynamic, everything else is a 64 hex word already.
+std::string abiEncode(const std::vector<std::pair<bool, std::string>>& args)
+{
+    std::string head, tail;
+    const size_t base = 32 * args.size();
+    for (const auto& [is_str, v] : args) {
+        if (!is_str) { head += v; continue; }
+        head += abiWord(arith_uint256(base + tail.size() / 2));
+        tail += abiWord(arith_uint256(v.size())) + HexStr(v);
+        tail += std::string(((32 - v.size() % 32) % 32) * 2, '0');
+    }
+    return head + tail;
+}
+// "1,000,000.5" with `decimals` into the token's whole units. False if it is not a number or does not fit.
+bool parseAmount(QString s, int decimals, arith_uint256& out)
+{
+    s.remove(',').remove(' ');
+    const QStringList parts = s.split('.');
+    if (parts.size() > 2 || parts[0].isEmpty()) return false;
+    QString frac = parts.size() == 2 ? parts[1] : QString();
+    if (frac.size() > decimals) return false;
+    const QString digits = parts[0] + frac + QString(decimals - frac.size(), '0');
+    if (digits.size() > 70 || !QRegularExpression("^[0-9]+$").match(digits).hasMatch()) return false;
+    out = 0;
+    for (QChar c : digits) { out *= 10; out += (unsigned)(c.toLatin1() - '0'); }
+    return out > 0;
+}
+std::string decodeAbiString(const std::string& hex)
+{
+    if (hex.size() < 128) return {};
+    const uint64_t len = std::stoull(hex.substr(64 + 48, 16), nullptr, 16);
+    if (len > 4096 || hex.size() < 128 + len * 2) return {};
+    const auto b = ParseHex(hex.substr(128, len * 2));
+    return std::string(b.begin(), b.end());
+}
+// A vault address or a 40 hex contract ID into the 40 hex ID; empty if neither.
+std::string toContractId(const std::string& s)
+{
+    if (s.size() == 40 && IsHex(s)) return ToLower(s);
+    const CTxDestination d = DecodeDestination(s);
+    if (IsVaultContractSender(d)) {
+        const auto& prog = std::get<WitnessUnknown>(d).GetWitnessProgram();
+        return HexStr(std::vector<unsigned char>(prog.begin(), prog.begin() + 20));
+    }
+    return {};
+}
+} // namespace
+
+void ThcToolsPage::tokensHub()
+{
+    if (!walletModel) return;
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Tokens and NFTs"), &v);
+    v->addWidget(wrapLabel(tr("Make your own token or NFT collection in a few clicks. Everything is made from and kept in your post quantum vault, "
+                              "so only your vault key can move it.")));
+    struct Item { QString title, text; void (ThcToolsPage::*fn)(); };
+    const Item items[] = {
+        {tr("Create a Token"), tr("Your own coin on THC: pick a name, a symbol and how many. A fixed supply nobody can change."), &ThcToolsPage::createTokenDialog},
+        {tr("Create an NFT Collection"), tr("A collection you mint items into, each with a link to its picture."), &ThcToolsPage::createCollectionDialog},
+        {tr("Mint an NFT"), tr("Add an item to one of your collections and send it to anyone."), &ThcToolsPage::mintNftDialog},
+        {tr("My NFTs"), tr("See and send the NFTs in your vaults."), &ThcToolsPage::myNftsDialog},
+        {tr("Find tokens sent to me"), tr("Tokens other people sent to your vaults that are not in your list yet."), &ThcToolsPage::findTokensDialog},
+    };
+    for (const Item& it : items) {
+        auto* row = new QHBoxLayout;
+        auto* b = new QPushButton(it.title);
+        b->setMinimumWidth(230);
+        auto fn = it.fn;
+        connect(b, &QPushButton::clicked, this, [this, fn] { (this->*fn)(); });
+        row->addWidget(b);
+        row->addWidget(wrapLabel(it.text), 1);
+        v->addLayout(row);
+    }
+    v->addWidget(wrapLabel(tr("Anyone can make tokens and NFTs on THC. Ones made by other people are not checked or backed by HempCoin."), "dlgWarn"));
+    auto* close = new QPushButton(tr("Close"));
+    close->setObjectName("ghost");
+    connect(close, &QPushButton::clicked, d, &QDialog::close);
+    v->addWidget(close, 0, Qt::AlignRight);
+    d->show();
+}
+
+// Vaults with coins to pay a contract fee, largest first, as "X THC ready in addr".
+static void fillPayingVaults(ThcToolsPage* page, const std::function<UniValue(const std::string&, const UniValue&)>& rpcf, QComboBox* box, double min_thc)
+{
+    box->clear();
+    UniValue p(UniValue::VARR); p.push_back(1); p.push_back(9999999);
+    const UniValue u = rpcf("listunspent", p);
+    std::map<std::string, double> total;
+    for (size_t i = 0; i < u.size(); ++i) {
+        const UniValue& o = u[i];
+        if (!o["spendable"].get_bool()) continue;
+        const std::string spk = o["scriptPubKey"].get_str();
+        if (spk.size() != 68 || spk.compare(0, 4, "5220") != 0) continue;
+        total[o["address"].get_str()] += o["amount"].get_real();
+    }
+    std::vector<std::pair<double, std::string>> list;
+    for (const auto& [a, amt] : total) if (amt >= min_thc) list.emplace_back(amt, a);
+    std::sort(list.rbegin(), list.rend());
+    for (const auto& [amt, a] : list)
+        box->addItem(QObject::tr("%1 THC ready in %2").arg(fmtThc(amt), QString::fromStdString(a)), QString::fromStdString(a));
+    (void)page;
+}
+
+void ThcToolsPage::createTokenDialog()
+{
+    if (!walletModel) return;
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Create a Token"), &v);
+    v->addWidget(wrapLabel(tr("Your token is made from your vault and the whole supply goes to that vault. The supply is fixed for good: nobody, "
+                              "you included, can make more, freeze anyone or change the rules later.")));
+    auto* grid = new QGridLayout;
+    auto* name = new QLineEdit; name->setPlaceholderText(tr("For example: Garden Coin")); name->setMaxLength(64);
+    auto* sym = new QLineEdit; sym->setPlaceholderText(tr("For example: GARDEN")); sym->setMaxLength(12);
+    auto* supply = new QLineEdit; supply->setPlaceholderText(tr("For example: 1,000,000"));
+    auto* dec = new QSpinBox; dec->setRange(0, 18); dec->setValue(8);
+    auto* vault = new QComboBox;
+    grid->addWidget(new QLabel(tr("Name")), 0, 0); grid->addWidget(name, 0, 1);
+    grid->addWidget(new QLabel(tr("Symbol")), 1, 0); grid->addWidget(sym, 1, 1);
+    grid->addWidget(new QLabel(tr("How many")), 2, 0); grid->addWidget(supply, 2, 1);
+    grid->addWidget(new QLabel(tr("Decimal places")), 3, 0); grid->addWidget(dec, 3, 1);
+    grid->addWidget(new QLabel(tr("Make it from")), 4, 0); grid->addWidget(vault, 4, 1);
+    v->addLayout(grid);
+    v->addWidget(wrapLabel(tr("Fee: at most 1 THC, paid from the vault above. The part not used comes back to it.")));
+    v->addWidget(wrapLabel(tr("Tokens made by users are not checked or backed by HempCoin. Never promise anyone a price or a profit."), "dlgWarn"));
+    connect(sym, &QLineEdit::textEdited, sym, [sym](const QString& t) { sym->setText(t.toUpper()); });
+    auto rpcf = [this](const std::string& m, const UniValue& p) { return rpc(m, p); };
+    try { fillPayingVaults(this, rpcf, vault, 1.5); } catch (...) {}
+    auto* create = new QPushButton(tr("Create Token"));
+    v->addWidget(create, 0, Qt::AlignRight);
+    if (vault->count() == 0) {
+        create->setEnabled(false);
+        v->addWidget(wrapLabel(tr("You need at least 1.5 THC in a vault to pay the fee. Receive some THC first."), "dlgWarn"));
+    }
+    connect(create, &QPushButton::clicked, d, [=, this] {
+        const std::string n = name->text().trimmed().toStdString(), s = sym->text().trimmed().toStdString();
+        arith_uint256 amount;
+        if (n.empty() || s.empty()) { QMessageBox::warning(d, tr("Create a Token"), tr("Give the token a name and a symbol.")); return; }
+        if (!parseAmount(supply->text(), dec->value(), amount)) {
+            QMessageBox::warning(d, tr("Create a Token"), tr("How many: a whole number above 0 (or with at most %1 decimal places).").arg(dec->value())); return;
+        }
+        if (QMessageBox::question(d, tr("Create a Token"), tr("Create %1 %2 (%3) in your vault?\n\nThis can not be undone or changed later.")
+                .arg(supply->text().trimmed(), QString::fromStdString(s), QString::fromStdString(n))) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            const std::string args = abiEncode({{true, n}, {true, s}, {false, abiWord(arith_uint256(dec->value()))}, {false, abiWord(amount)}});
+            UniValue p(UniValue::VARR);
+            p.push_back(std::string(THC_TOKEN_CODE) + args);
+            p.push_back(2500000);
+            p.push_back(UniValue());
+            p.push_back(vault->currentData().toString().toStdString());
+            const UniValue r = rpc("createcontract", p);
+            const std::string addr = r["address"].get_str();
+            interfaces::TokenInfo ti;
+            ti.contract_address = addr; ti.token_name = n; ti.token_symbol = s; ti.decimals = dec->value();
+            ti.sender_address = vault->currentData().toString().toStdString();
+            walletModel->wallet().addTokenEntry(ti);
+            d->close();
+            QMessageBox::information(this, tr("Token created"),
+                tr("%1 (%2) is on its way. It shows in QRC Tokens after the next block (about 32 seconds).\n\nToken contract address:\n%3\n\n"
+                   "Share this address so others can add your token.").arg(QString::fromStdString(n), QString::fromStdString(s), QString::fromStdString(addr)));
+        } catch (...) {
+            QMessageBox::warning(d, tr("Create a Token"), tr("The token was not created: %1").arg(rpcError(std::current_exception())));
+        }
+    });
+    d->show();
+}
+
+// Every vault this wallet holds: receive addresses and change vaults (coins, staking rewards and fees often land in
+// new change vaults, and a token or NFT belongs to the vault that paid for it). Map of contract ID -> vault address.
+static std::map<std::string, std::string> ownVaultIds(const std::function<UniValue(const std::string&, const UniValue&)>& rpcf)
+{
+    std::map<std::string, std::string> out;
+    auto add = [&](const std::string& a) { const std::string id = toContractId(a); if (!id.empty()) out.emplace(id, a); };
+    try {
+        UniValue p(UniValue::VARR); p.push_back(0); p.push_back(true);
+        const UniValue r = rpcf("listreceivedbyaddress", p);
+        for (size_t i = 0; i < r.size(); ++i) add(r[i]["address"].get_str());
+    } catch (...) {}
+    try {
+        const UniValue g = rpcf("listaddressgroupings", UniValue(UniValue::VARR));
+        for (size_t i = 0; i < g.size(); ++i)
+            for (size_t j = 0; j < g[i].size(); ++j) add(g[i][j][0].get_str());
+    } catch (...) {}
+    return out;
+}
+
+static QString collectionsKey(WalletModel* m) { return "thcCollections/" + QString::fromStdString(Params().GetChainTypeString()) + "/" + m->getWalletName(); }
+
+void ThcToolsPage::createCollectionDialog()
+{
+    if (!walletModel) return;
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Create an NFT Collection"), &v);
+    v->addWidget(wrapLabel(tr("A collection holds the NFTs you mint. Each item gets a number and a link to its picture and description "
+                              "(an ipfs:// or https:// link). Only the link goes on the chain, never the picture.")));
+    auto* grid = new QGridLayout;
+    auto* name = new QLineEdit; name->setPlaceholderText(tr("For example: Garden Art")); name->setMaxLength(64);
+    auto* sym = new QLineEdit; sym->setPlaceholderText(tr("For example: GART")); sym->setMaxLength(12);
+    auto* maxn = new QSpinBox; maxn->setRange(0, 1000000); maxn->setValue(0); maxn->setSpecialValueText(tr("No limit"));
+    auto* vault = new QComboBox;
+    grid->addWidget(new QLabel(tr("Name")), 0, 0); grid->addWidget(name, 0, 1);
+    grid->addWidget(new QLabel(tr("Symbol")), 1, 0); grid->addWidget(sym, 1, 1);
+    grid->addWidget(new QLabel(tr("Most items ever")), 2, 0); grid->addWidget(maxn, 2, 1);
+    grid->addWidget(new QLabel(tr("Make it from")), 3, 0); grid->addWidget(vault, 3, 1);
+    v->addLayout(grid);
+    v->addWidget(wrapLabel(tr("Fee: at most 1.5 THC. Only this vault can mint into the collection. Nobody can take an item back from its owner.")));
+    connect(sym, &QLineEdit::textEdited, sym, [sym](const QString& t) { sym->setText(t.toUpper()); });
+    auto rpcf = [this](const std::string& m, const UniValue& p) { return rpc(m, p); };
+    try { fillPayingVaults(this, rpcf, vault, 2); } catch (...) {}
+    auto* create = new QPushButton(tr("Create Collection"));
+    v->addWidget(create, 0, Qt::AlignRight);
+    if (vault->count() == 0) { create->setEnabled(false); v->addWidget(wrapLabel(tr("You need at least 2 THC in a vault to pay the fee."), "dlgWarn")); }
+    connect(create, &QPushButton::clicked, d, [=, this] {
+        const std::string n = name->text().trimmed().toStdString(), s = sym->text().trimmed().toStdString();
+        if (n.empty() || s.empty()) { QMessageBox::warning(d, tr("Create an NFT Collection"), tr("Give the collection a name and a symbol.")); return; }
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            const std::string from = vault->currentData().toString().toStdString();
+            UniValue p(UniValue::VARR);
+            p.push_back(std::string(THC_COLLECTION_CODE) + abiEncode({{true, n}, {true, s}, {false, abiWord(arith_uint256(maxn->value()))}}));
+            p.push_back(3500000); p.push_back(UniValue()); p.push_back(from);
+            const std::string addr = rpc("createcontract", p)["address"].get_str();
+            QSettings st;
+            QStringList l = st.value(collectionsKey(walletModel)).toStringList();
+            l << QString::fromStdString(addr + "|" + n + "|" + s + "|" + from);
+            st.setValue(collectionsKey(walletModel), l);
+            d->close();
+            QMessageBox::information(this, tr("Collection created"),
+                tr("%1 is on its way. You can mint into it after the next block (about 32 seconds).\n\nCollection address:\n%2")
+                    .arg(QString::fromStdString(n), QString::fromStdString(addr)));
+        } catch (...) {
+            QMessageBox::warning(d, tr("Create an NFT Collection"), tr("The collection was not created: %1").arg(rpcError(std::current_exception())));
+        }
+    });
+    d->show();
+}
+
+void ThcToolsPage::mintNftDialog()
+{
+    if (!walletModel) return;
+    const QStringList cols = QSettings().value(collectionsKey(walletModel)).toStringList();
+    if (cols.isEmpty()) { QMessageBox::information(this, tr("Mint an NFT"), tr("Create an NFT collection first.")); return; }
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Mint an NFT"), &v);
+    auto* grid = new QGridLayout;
+    auto* col = new QComboBox;
+    for (const QString& c : cols) col->addItem(c.section('|', 1, 1) + " (" + c.section('|', 2, 2) + ")", c);
+    auto* to = new QLineEdit; to->setPlaceholderText(tr("A thc1z vault address or a token and NFT ID. Empty: your own vault"));
+    auto* link = new QLineEdit; link->setPlaceholderText(tr("ipfs://... or https://... (at most 256 characters)"));
+    grid->addWidget(new QLabel(tr("Collection")), 0, 0); grid->addWidget(col, 0, 1);
+    grid->addWidget(new QLabel(tr("Send it to")), 1, 0); grid->addWidget(to, 1, 1);
+    grid->addWidget(new QLabel(tr("Link to picture")), 2, 0); grid->addWidget(link, 2, 1);
+    v->addLayout(grid);
+    v->addWidget(wrapLabel(tr("The link usually points to a small file that names the item and links its picture. Put the files on IPFS or your "
+                              "own site first. Fee: well under 1 THC.")));
+    auto* mint = new QPushButton(tr("Mint"));
+    v->addWidget(mint, 0, Qt::AlignRight);
+    connect(mint, &QPushButton::clicked, d, [=, this] {
+        const QString c = col->currentData().toString();
+        const std::string addr = c.section('|', 0, 0).toStdString(), creator = c.section('|', 3, 3).toStdString();
+        const std::string l = link->text().trimmed().toStdString();
+        const std::string dest = to->text().trimmed().isEmpty() ? creator : to->text().trimmed().toStdString();
+        const std::string id = toContractId(dest);
+        if (id.empty()) { QMessageBox::warning(d, tr("Mint an NFT"), tr("Send it to: use a thc1z vault address or a 40 character token and NFT ID.")); return; }
+        if (l.empty() || l.size() > 256 || !(l.rfind("ipfs://", 0) == 0 || l.rfind("https://", 0) == 0)) {
+            QMessageBox::warning(d, tr("Mint an NFT"), tr("The link must start with ipfs:// or https:// and be at most 256 characters.")); return;
+        }
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back(addr);
+            p.push_back(std::string(THC_SEL_MINT) + abiEncode({{false, abiAddr(id)}, {true, l}}));
+            p.push_back(0); p.push_back(600000); p.push_back(UniValue()); p.push_back(creator);
+            const UniValue r = rpc("sendtocontract", p);
+            d->close();
+            QMessageBox::information(this, tr("NFT minted"), tr("Your NFT is on its way and shows in My NFTs after the next block.\n\nTransaction: %1")
+                .arg(QString::fromStdString(r["txid"].get_str())));
+        } catch (...) {
+            QMessageBox::warning(d, tr("Mint an NFT"), tr("Not minted: %1").arg(rpcError(std::current_exception())));
+        }
+    });
+    d->show();
+}
+
+void ThcToolsPage::myNftsDialog()
+{
+    if (!walletModel) return;
+    // This wallet's vaults and their contract IDs.
+    const std::map<std::string, std::string> idToVault = ownVaultIds([this](const std::string& m, const UniValue& p) { return rpc(m, p); });
+    // Collections: made here, added by hand, and found from transfers to our vaults (needs the event log, on by default on mainnet).
+    std::set<std::string> cols;
+    for (const QString& c : QSettings().value(collectionsKey(walletModel)).toStringList()) cols.insert(c.section('|', 0, 0).toStdString());
+    for (const QString& c : QSettings().value(collectionsKey(walletModel) + "/watched").toStringList()) cols.insert(c.toStdString());
+    for (const auto& [id, va] : idToVault) {
+        try {
+            UniValue topics(UniValue::VARR); topics.push_back(THC_TOPIC_TRANSFER); topics.push_back(UniValue()); topics.push_back(std::string(24, '0') + id);
+            UniValue tf(UniValue::VOBJ); tf.pushKV("topics", topics);
+            UniValue p(UniValue::VARR); p.push_back(0); p.push_back(-1); p.push_back(UniValue(UniValue::VOBJ)); p.push_back(tf);
+            const UniValue logs = rpc("searchlogs", p, false);
+            for (size_t i = 0; i < logs.size(); ++i) {
+                const UniValue& lg = logs[i]["log"];
+                for (size_t j = 0; j < lg.size(); ++j)
+                    if (lg[j]["topics"].size() == 4) cols.insert(lg[j]["address"].get_str());   // NFT transfers have 4 topics
+            }
+        } catch (...) {}   // event log off: only known collections are shown
+    }
+    auto call = [this](const std::string& contract, const std::string& data) -> std::string {
+        UniValue p(UniValue::VARR); p.push_back(contract); p.push_back(data);
+        const UniValue r = rpc("callcontract", p, false);
+        if (r["executionResult"]["excepted"].get_str() != "None") return {};
+        return r["executionResult"]["output"].get_str();
+    };
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("My NFTs"), &v);
+    d->setMinimumWidth(820);
+    auto* table = new QTableWidget(0, 4);
+    table->setHorizontalHeaderLabels({tr("Collection"), tr("Item"), tr("In vault"), tr("Link")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    for (const std::string& c : cols) {
+        try {
+            const std::string nm = decodeAbiString(call(c, THC_SEL_NAME));
+            const std::string ts = call(c, THC_SEL_TOTALSUPPLY);
+            if (ts.size() != 64) continue;
+            const uint64_t n = std::min<uint64_t>(std::stoull(ts.substr(48), nullptr, 16), 2000);
+            for (uint64_t i = 1; i <= n; ++i) {
+                const std::string own = call(c, std::string(THC_SEL_OWNEROF) + abiWord(arith_uint256(i)));
+                if (own.size() != 64) continue;
+                auto it = idToVault.find(own.substr(24));
+                if (it == idToVault.end()) continue;
+                const std::string uri = decodeAbiString(call(c, std::string(THC_SEL_TOKENURI) + abiWord(arith_uint256(i))));
+                const int r = table->rowCount();
+                table->insertRow(r);
+                auto* first = new QTableWidgetItem(QString::fromStdString(nm.empty() ? c : nm));
+                first->setData(Qt::UserRole, QString::fromStdString(c));
+                first->setToolTip(tr("Collection address %1").arg(QString::fromStdString(c)));
+                table->setItem(r, 0, first);
+                table->setItem(r, 1, new QTableWidgetItem("#" + QString::number(i)));
+                table->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(it->second)));
+                table->setItem(r, 3, new QTableWidgetItem(QString::fromStdString(uri)));
+            }
+        } catch (...) {}
+    }
+    v->addWidget(table);
+    if (table->rowCount() == 0) v->addWidget(wrapLabel(tr("No NFTs in your vaults yet. NFTs sent to you show here by themselves; you can also add a collection by its address.")));
+    v->addWidget(wrapLabel(tr("Pictures are not loaded by the wallet. Open a link only if you trust who made the collection: anyone can copy a famous name, "
+                              "so check the collection address."), "dlgWarn"));
+    auto* row = new QHBoxLayout;
+    auto* open = new QPushButton(tr("Open link"));
+    auto* send = new QPushButton(tr("Send to..."));
+    auto* add = new QPushButton(tr("Add a collection")); add->setObjectName("ghost");
+    row->addWidget(add); row->addStretch(); row->addWidget(open); row->addWidget(send);
+    v->addLayout(row);
+    connect(open, &QPushButton::clicked, d, [=, this] {
+        const int r = table->currentRow(); if (r < 0) return;
+        QString l = table->item(r, 3)->text();
+        if (l.startsWith("ipfs://")) l = "https://ipfs.io/ipfs/" + l.mid(7);
+        if (!l.startsWith("https://")) return;
+        if (QMessageBox::question(d, tr("Open link"), tr("Open this page in your browser?\n\n%1\n\nHempCoin does not check what is there.").arg(l)) == QMessageBox::Yes)
+            QDesktopServices::openUrl(QUrl(l));
+    });
+    connect(add, &QPushButton::clicked, d, [=, this] {
+        bool ok = false;
+        const QString a = QInputDialog::getText(d, tr("Add a collection"), tr("Collection address (40 characters):"), QLineEdit::Normal, QString(), &ok).trimmed().toLower();
+        if (!ok || a.size() != 40 || !IsHex(a.toStdString())) return;
+        QSettings st; QStringList l = st.value(collectionsKey(walletModel) + "/watched").toStringList();
+        if (!l.contains(a)) l << a;
+        st.setValue(collectionsKey(walletModel) + "/watched", l);
+        d->close(); myNftsDialog();
+    });
+    connect(send, &QPushButton::clicked, d, [=, this] {
+        const int r = table->currentRow(); if (r < 0) return;
+        const std::string c = table->item(r, 0)->data(Qt::UserRole).toString().toStdString();
+        const uint64_t item = table->item(r, 1)->text().mid(1).toULongLong();
+        const std::string from = table->item(r, 2)->text().toStdString();
+        bool ok = false;
+        const QString dest = QInputDialog::getText(d, tr("Send NFT"), tr("Send item #%1 to (a thc1z vault address or a token and NFT ID):").arg(item), QLineEdit::Normal, QString(), &ok).trimmed();
+        if (!ok) return;
+        const std::string toid = toContractId(dest.toStdString()), fromid = toContractId(from);
+        if (toid.empty()) { QMessageBox::warning(d, tr("Send NFT"), tr("Use a thc1z vault address or a 40 character token and NFT ID.")); return; }
+        if (QMessageBox::question(d, tr("Send NFT"), tr("Send item #%1 to %2? This can not be undone.").arg(item).arg(dest)) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        try {
+            UniValue p(UniValue::VARR);
+            p.push_back(c);
+            p.push_back(std::string(THC_SEL_TRANSFERFROM) + abiAddr(fromid) + abiAddr(toid) + abiWord(arith_uint256(item)));
+            p.push_back(0); p.push_back(300000); p.push_back(UniValue()); p.push_back(from);
+            rpc("sendtocontract", p);
+            QMessageBox::information(d, tr("Send NFT"), tr("Sent. It leaves your list after the next block."));
+            d->close();
+        } catch (...) {
+            QMessageBox::warning(d, tr("Send NFT"), tr("Not sent: %1").arg(rpcError(std::current_exception())));
+        }
+    });
+    d->show();
+}
+
+void ThcToolsPage::findTokensDialog()
+{
+    if (!walletModel) return;
+    std::set<std::string> have;
+    for (const auto& t : walletModel->wallet().getTokens()) have.insert(t.contract_address);
+    std::map<std::string, std::string> found;   // contract -> vault that received it
+    bool no_log = false;
+    try {
+        for (const auto& [id, a] : ownVaultIds([this](const std::string& m, const UniValue& p) { return rpc(m, p); })) {
+            UniValue topics(UniValue::VARR); topics.push_back(THC_TOPIC_TRANSFER); topics.push_back(UniValue()); topics.push_back(std::string(24, '0') + id);
+            UniValue tf(UniValue::VOBJ); tf.pushKV("topics", topics);
+            UniValue p(UniValue::VARR); p.push_back(0); p.push_back(-1); p.push_back(UniValue(UniValue::VOBJ)); p.push_back(tf);
+            UniValue logs;
+            try { logs = rpc("searchlogs", p, false); } catch (...) { no_log = true; break; }
+            for (size_t k = 0; k < logs.size(); ++k) {
+                const UniValue& lg = logs[k]["log"];
+                for (size_t j = 0; j < lg.size(); ++j)
+                    if (lg[j]["topics"].size() == 3 && !have.count(lg[j]["address"].get_str())) found.emplace(lg[j]["address"].get_str(), a);
+            }
+        }
+    } catch (...) {}
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Find tokens sent to me"), &v);
+    if (no_log) {
+        v->addWidget(wrapLabel(tr("This wallet does not keep the contract event log, so it can not look for tokens by itself. "
+                                  "Add a token by its contract address in QRC Tokens instead.")));
+    } else if (found.empty()) {
+        v->addWidget(wrapLabel(tr("No new tokens. Every token sent to your vaults is already in your list.")));
+    } else {
+        v->addWidget(wrapLabel(tr("New tokens, not checked. Anyone can send you a token, including fake copies of real ones. Only add a token you expect."), "dlgWarn"));
+        for (const auto& [c, va] : found) {
+            UniValue p(UniValue::VARR); p.push_back(c);
+            std::string nm = "?", sy = "?"; int dc = 0;
+            try { nm = rpc("qrc20name", p, false).get_str(); sy = rpc("qrc20symbol", p, false).get_str(); dc = rpc("qrc20decimals", p, false).getInt<int>(); } catch (...) {}
+            auto* row = new QHBoxLayout;
+            row->addWidget(wrapLabel(QString::fromStdString(nm + " (" + sy + ")\n" + c)), 1);
+            auto* addb = new QPushButton(tr("Add"));
+            row->addWidget(addb);
+            v->addLayout(row);
+            connect(addb, &QPushButton::clicked, d, [=, this] {
+                interfaces::TokenInfo ti;
+                ti.contract_address = c; ti.token_name = nm; ti.token_symbol = sy; ti.decimals = dc; ti.sender_address = va;
+                walletModel->wallet().addTokenEntry(ti);
+                addb->setEnabled(false); addb->setText(tr("Added"));
+            });
+        }
+    }
+    auto* close = new QPushButton(tr("Close")); close->setObjectName("ghost");
+    connect(close, &QPushButton::clicked, d, &QDialog::close);
+    v->addWidget(close, 0, Qt::AlignRight);
+    d->show();
 }

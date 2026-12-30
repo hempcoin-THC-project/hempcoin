@@ -100,6 +100,9 @@ static const uint64_t ADD_DELEGATION_MIN_GAS_LIMIT = 2200000;
 
 static const bool DEFAULT_ADDRINDEX = false;
 static const bool DEFAULT_LOGEVENTS = false;
+/** THC: contract event logs (token and NFT history in the wallet) are kept by default on mainnet, which starts fresh,
+ *  so nobody ever has to rebuild the database to see their tokens. Other networks keep the old default. */
+bool ThcDefaultLogEvents();
 /** Block files containing a block-height within MIN_BLOCKS_TO_KEEP of ActiveChain().Tip() will not be pruned. */
 /** Block files a pruned node always keeps from the tip. THC: 2,100, above the 2,000 block rewrite limit, so a pruned
  *  wallet can always undo a rewrite the network allows (Bitcoin Core keeps 288). About 16 MB of vault staked blocks. */
