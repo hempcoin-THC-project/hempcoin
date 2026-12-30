@@ -288,6 +288,10 @@ struct Params {
      *  txid through the merkle root) already proves the staker holds that vault's key, so the second ML-DSA signature
      *  inside the coinstake is not needed. Saves about 3.7 KB per block. Cold staking vault blocks keep both. */
     int nThcOneSigHeight{0};
+    /** Upgrade hook: from this height (0 = off) witness versions 6 to 15 count as vaults for the freeze, claim and
+     *  rescue rules, so a future vault type added by soft fork is never frozen and can receive claims and rescues
+     *  without a hard fork. Until such a soft fork, outputs to them are nonstandard and never relayed. */
+    int nThcFutureVaultHeight{0};
 
     int64_t StakeTimestampMask(int height) const
     {

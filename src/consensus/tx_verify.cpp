@@ -311,6 +311,9 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
     bool spends_canary_bounty = false;
     // THC rescue path: frozen old style coins this transaction moves by commit and reveal, and the commitments it spends.
     const bool rescue_active = thc_params.nThcLegacyRescueHeight > 0 && nSpendHeight >= thc_params.nThcLegacyRescueHeight;
+    // Upgrade hook: future vault types (witness versions 6 to 15) count as vaults for every rule below.
+    const bool future_vaults = thc_params.nThcFutureVaultHeight > 0 && nSpendHeight >= thc_params.nThcFutureVaultHeight;
+    auto vault_like = [&](const CScript& s) { return s.IsThcVault() || (future_vaults && s.IsThcFutureVault()); };
     std::vector<std::vector<unsigned char>> rescue_keys;
     std::vector<std::pair<uint256, int>> rescue_commits; // commitment, height it was made
 
@@ -325,7 +328,7 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         const bool contract_owned = prev_script.HasOpCreate() || prev_script.HasOpCall();
         if (rescue_active && IsThcRescueCommitScript(prev_script)) {
             rescue_commits.emplace_back(uint256(std::span<const unsigned char>(prev_script.data() + 2, 32)), (int)coin.nHeight);
-        } else if (sunset_active && !contract_owned && !prev_script.IsThcVault()) {
+        } else if (sunset_active && !contract_owned && !vault_like(prev_script)) {
             std::vector<unsigned char> key;
             if (rescue_active) key = ThcRevealedLegacyKey(tx.vin[i], prev_script);
             if (key.empty()) {
@@ -363,7 +366,7 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
                 strprintf("%s: a rescue commitment can only be spent together with the frozen coin it rescues", __func__));
         }
         for (const CTxOut& out : tx.vout) {
-            if (!out.scriptPubKey.IsThcVault()) {
+            if (!vault_like(out.scriptPubKey)) {
                 return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-rescue-not-vault",
                     strprintf("%s: a rescued old style coin can only move into quantum vaults", __func__));
             }
@@ -416,7 +419,7 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
     if (spends_migrated_coin) {
         // Claim rule: a migrated coin moves only into quantum vaults. A zero value OP_RETURN note is allowed.
         for (const CTxOut& out : tx.vout) {
-            if (out.scriptPubKey.IsThcVault()) continue;
+            if (vault_like(out.scriptPubKey)) continue;
             if (out.nValue == 0 && !out.scriptPubKey.empty() && out.scriptPubKey[0] == OP_RETURN && !tx.IsCoinStake()) continue;
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-claim-not-vault",
                 strprintf("%s: migrated coins can only be claimed into quantum vault (thc1z) addresses", __func__));

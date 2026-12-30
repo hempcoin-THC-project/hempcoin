@@ -96,6 +96,11 @@ bool IsStandard(const CScript& scriptPubKey, TxoutType& whichType)
         // output anyone can spend, so a malformed vault address must never be paid.
         const int version = CScript::DecodeOP_N((opcodetype)scriptPubKey[0]);
         if (version >= 2 && version <= 5 && vSolutions[1].size() != 32) return false;
+        // Upgrade hook: versions 6 to 15 are kept for future vault types. Until a soft fork gives one its rules an
+        // output there is one anyone can spend, so it is never relayed or staked.
+        if (version >= 6 && version <= 15) return false;
+        // Version 16 is only the 32 byte rescue commitment.
+        if (version == 16 && vSolutions[1].size() != 32) return false;
     }
 
     return true;

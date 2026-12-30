@@ -163,6 +163,11 @@ void UpdateConstantinopleBlockHeight(int nHeight)
     const_cast<CChainParams*>(globalChainParams.get())->UpdateConstantinopleBlockHeight(nHeight);
 }
 
+void UpdateThcFutureVault(int nHeight)
+{
+    const_cast<CChainParams*>(globalChainParams.get())->UpdateThcFutureVault(nHeight);
+}
+
 void UpdateThcOneSig(int nHeight)
 {
     const_cast<CChainParams*>(globalChainParams.get())->UpdateThcOneSig(nHeight);

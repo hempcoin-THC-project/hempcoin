@@ -634,6 +634,9 @@ public:
     static bool IsPayToHashVault(int version, const std::vector<unsigned char>& program);
     //! Any THC quantum vault output (ML-DSA vault, and the hash vault once added).
     bool IsThcVault() const;
+    //! Upgrade hook: witness versions 6 to 15, kept free for future vault types (a tree vault, one signature for
+    //! many coins). They mean nothing yet; a later soft fork gives one of them its rules.
+    bool IsThcFutureVault() const;
     ///////////////////////////////////////////////// // qtum
     bool IsPayToPubkey() const;
     bool IsPayToPubkeyHash() const;

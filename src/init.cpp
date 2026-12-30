@@ -708,6 +708,7 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-stakesplittarget=<n>", strprintf("Vault staking: when a vault coin wins, pay it back as pieces of about <n> THC so a win only rests one piece (0 = never split, default: %d)", node::DEFAULT_STAKE_SPLIT_TARGET), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-stakesplitmax=<n>", strprintf("Vault staking: split a winning coin into at most <n> pieces per win (default: %d)", node::DEFAULT_STAKE_SPLIT_MAX), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-thcstakeneedspeers", "Apply the no staking without peers rule on regtest too (regtest-only test switch)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thcfuturevaultheight=<n>", "THC upgrade hook for future vault types start height, 0 = off (regtest-only; default 1)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thconesigheight=<n>", "THC one signature per block start height, 0 = off (regtest-only; default 1)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thclegacyrescue=<height>:<wait>", "THC rescue path for frozen old style coins: start height and wait in blocks (regtest-only; default 1:2700)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcsunsettimefloor=<unix time>", "THC backstop calendar floor (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
@@ -1314,8 +1315,9 @@ bool AppInitParameterInteraction(const ArgsManager& args)
         }
         UpdateThcLegacyRescue(rh, rw);
         UpdateThcOneSig(args.GetIntArg("-thconesigheight", 1));
-    } else if (args.IsArgSet("-thclegacyrescue") || args.IsArgSet("-thconesigheight")) {
-        return InitError(Untranslated("-thclegacyrescue and -thconesigheight are regtest only."));
+        UpdateThcFutureVault(args.GetIntArg("-thcfuturevaultheight", 1));
+    } else if (args.IsArgSet("-thclegacyrescue") || args.IsArgSet("-thconesigheight") || args.IsArgSet("-thcfuturevaultheight")) {
+        return InitError(Untranslated("-thclegacyrescue, -thconesigheight and -thcfuturevaultheight are regtest only."));
     }
     if (args.IsArgSet("-thcsunsettimefloor")) {
         if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thcsunsettimefloor is regtest only."));

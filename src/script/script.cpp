@@ -269,6 +269,13 @@ bool CScript::IsThcVault() const
     return IsPayToQuantumVault() || IsPayToHashVault() || IsPayToScriptVault() || IsPayToColdStakeVault();
 }
 
+bool CScript::IsThcFutureVault() const
+{
+    int version;
+    std::vector<unsigned char> program;
+    return IsWitnessProgram(version, program) && version >= 6 && version <= 15;
+}
+
 bool CScript::IsPayToQuantumVault(int version, const std::vector<unsigned char>& program)
 {
     return version == 2 && program.size() == 32;

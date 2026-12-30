@@ -233,6 +233,7 @@ public:
         consensus.nThcLegacyRescueHeight = 1;
         consensus.nThcLegacyRescueWait = 2700; // about a day
         consensus.nThcOneSigHeight = 1; // one signature per block from the start
+        consensus.nThcFutureVaultHeight = 1; // upgrade hook for future vault types from the start
 #ifdef THC_TEST_JACKPOTS
         // Test builds only (defined by the test snapshot header): rewards and jackpots during the
         // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.
@@ -340,6 +341,7 @@ public:
         // the rehearsal testnet and mainnet have it from the start.
         consensus.nThcLegacyRescueHeight = 0;
         consensus.nThcOneSigHeight = 0; // the rehearsal testnet and mainnet have it from the start
+        consensus.nThcFutureVaultHeight = 0; // same
     }
 };
 /**

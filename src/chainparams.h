@@ -55,6 +55,8 @@ void UpdateThcSunsetTimeFloor(int64_t nTime);
 void UpdateThcLegacyRescue(int nHeight, int nWait);
 //! Regtest only: one signature per block start height (0 = off).
 void UpdateThcOneSig(int nHeight);
+//! Regtest only: start height of the future vault upgrade hook (0 = off).
+void UpdateThcFutureVault(int nHeight);
 void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock);
 
 void UpdateDifficultyChangeBlockHeight(int nHeight);
