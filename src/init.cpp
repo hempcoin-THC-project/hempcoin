@@ -708,6 +708,7 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-stakesplittarget=<n>", strprintf("Vault staking: when a vault coin wins, pay it back as pieces of about <n> THC so a win only rests one piece (0 = never split, default: %d)", node::DEFAULT_STAKE_SPLIT_TARGET), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-stakesplitmax=<n>", strprintf("Vault staking: split a winning coin into at most <n> pieces per win (default: %d)", node::DEFAULT_STAKE_SPLIT_MAX), ArgsManager::ALLOW_ANY, OptionsCategory::OPTIONS);
     argsman.AddArg("-thcstakeneedspeers", "Apply the no staking without peers rule on regtest too (regtest-only test switch)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
+    argsman.AddArg("-thclegacyrescue=<height>:<wait>", "THC rescue path for frozen old style coins: start height and wait in blocks (regtest-only; default 1:2700)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcsunsettimefloor=<unix time>", "THC backstop calendar floor (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thccheckpointspan=<n>", "Deepest chain switch a node accepts, in blocks (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
     argsman.AddArg("-thcjackpottest=<n>", "Pick THC jackpot kinds with high test odds and small caps; new draw from height n (regtest-only)", ArgsManager::ALLOW_ANY, OptionsCategory::DEBUG_TEST);
@@ -1299,6 +1300,20 @@ bool AppInitParameterInteraction(const ArgsManager& args)
         UpdateThcLaunchRules(args.GetIntArg("-thcmaxsupply", c.nThcMaxSupply), args.GetIntArg("-thcsnapshottotal", c.nThcSnapshotTotal),
                              args.GetIntArg("-thcrescueheight", c.nThcRescueHeight), args.GetIntArg("-thcrescuegap", c.nThcRescueGap),
                              args.GetIntArg("-thclastpowblock", 0));
+    }
+    if (chainparams.MineBlocksOnDemand()) {
+        // Regtest: the rescue path is on from block 1 like mainnet, with the same wait unless a test sets another.
+        int rh = 1, rw = 2700;
+        const std::string r = args.GetArg("-thclegacyrescue", "");
+        if (!r.empty()) {
+            const auto colon = r.find(':');
+            if (colon == std::string::npos) return InitError(Untranslated("-thclegacyrescue needs <height>:<wait>"));
+            rh = LocaleIndependentAtoi<int>(r.substr(0, colon));
+            rw = LocaleIndependentAtoi<int>(r.substr(colon + 1));
+        }
+        UpdateThcLegacyRescue(rh, rw);
+    } else if (args.IsArgSet("-thclegacyrescue")) {
+        return InitError(Untranslated("-thclegacyrescue is regtest only."));
     }
     if (args.IsArgSet("-thcsunsettimefloor")) {
         if (!chainparams.MineBlocksOnDemand()) return InitError(Untranslated("-thcsunsettimefloor is regtest only."));

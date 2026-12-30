@@ -49,7 +49,7 @@ def test_backstop():
         try:
             legacy_spend(a, 'w', dest); refused = False; why = 'accepted'
         except RuntimeError as e:
-            refused = 'sunset' in str(e) or 'legacy' in str(e); why = str(e)[:90]
+            refused = 'sunset' in str(e) or 'legacy' in str(e) or 'rescue' in str(e); why = str(e)[:90]  # build 25: frozen old coins can only leave by the rescue path
         t.check('B3 after the floor date: old style coins are frozen', refused, why)
         t.check('B4 status RPC reports frozen with the floor', 'backstop_not_before' in info, str({k: info.get(k) for k in ('backstop_freeze_height', 'backstop_not_before')}))
         tt = a.tip_time(); a.stop(); a.start(mock=tt + 60)
@@ -57,7 +57,7 @@ def test_backstop():
         try:
             legacy_spend(a, 'w', dest); refused = False; why = 'accepted'
         except RuntimeError as e:
-            refused = 'sunset' in str(e) or 'legacy' in str(e); why = str(e)[:90]
+            refused = 'sunset' in str(e) or 'legacy' in str(e) or 'rescue' in str(e); why = str(e)[:90]  # build 25: frozen old coins can only leave by the rescue path
         t.check('B5 still frozen after a restart', refused, why)
     finally:
         a.stop()

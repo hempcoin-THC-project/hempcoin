@@ -274,6 +274,15 @@ struct Params {
      *  "nothing up my sleeve" key nobody knows the private key for. Spending it proves elliptic curve keys
      *  are broken and freezes every old style coin from that moment on. 0 turns it off. */
     int nThcCanaryHeight{0};
+    /** Rescue path for frozen old style coins (Tim, Dec 2026). From this height (0 = off), an old style coin
+     *  (P2PKH or P2WPKH) that the freeze holds can still move into quantum vaults, by commit and reveal:
+     *  first a rescue commitment output, OP_16 <SHA256("THC rescue v1" || public key || SHA256(outputs))>, is
+     *  made in any transaction; after nThcLegacyRescueWait blocks a transaction spends the old coin together
+     *  with that commitment and pays exactly the committed outputs, all of them vaults. The public key is shown
+     *  only in the reveal, so nobody can commit for a key they have never seen; a later commitment made after
+     *  the reveal is too young to use before the owner's reveal is in a block. */
+    int nThcLegacyRescueHeight{0};
+    int nThcLegacyRescueWait{2700};
 
     int64_t StakeTimestampMask(int height) const
     {

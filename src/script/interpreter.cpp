@@ -2294,6 +2294,10 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion, 
         return set_success(serror);
     } else if (!is_p2sh && CScript::IsPayToAnchor(witversion, program)) {
         return true;
+    } else if (!is_p2sh && witversion == 16 && program.size() == 32) {
+        // THC rescue commitment (OP_16 <32 bytes>). It succeeds here as every unknown witness program always has;
+        // when it may be spent is decided by the rescue rule in CheckTxInputs. Only exempt from the policy flag.
+        return set_success(serror);
     } else {
         if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) {
             return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM);

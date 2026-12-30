@@ -546,7 +546,7 @@ def main():
         check('getquantumstatus reports the block that spent the canary', st.get('canary_spent_height') == spent_at, str(st))
         check('freeze: pending old style spend dropped from the mempool', rpc('decoderawtransaction', pending_legacy)['txid'] not in rpc('getrawmempool'))
         ok, why = accept(pending_legacy)
-        check('freeze: old style coins can no longer move at all', not ok and 'sunset' in why, why)
+        check('freeze: old style coins can no longer move at all', not ok and ('sunset' in why or 'rescue' in why), why)
         ms2 = rpc('createscriptvault', 'multisig', {'required': 1, 'keys': [A['pubkey_hash']]})
         sw = rpc('sweepquantumvault', out_vault['seed'], ms2['address'])
         check('freeze: vault coins keep moving', sw['txid'] in rpc('getrawmempool'))
@@ -562,7 +562,7 @@ def main():
             except Exception: time.sleep(1)
         rpc('loadwallet', 'w')
         ok, why = accept(pending_legacy)
-        check('freeze holds after a restart', not ok and 'sunset' in why and rpc('getquantumstatus')['legacy_frozen'], why)
+        check('freeze holds after a restart', not ok and ('sunset' in why or 'rescue' in why) and rpc('getquantumstatus')['legacy_frozen'], why)
         check('after a restart the node finds the spend block again (no saved file) and passed a deep block check',
               rpc('getquantumstatus').get('canary_spent_height') == spent_at)
         spend_block = [rpc('getblockhash', hh) for hh in range(rpc('getblockcount'), 0, -1)
@@ -572,7 +572,7 @@ def main():
         check('reorg that undoes the canary spend lifts the freeze', ok and rpc('getquantumstatus')['canary_state'] == 'alive', why)
         rpc('reconsiderblock', spend_block)
         ok, why = accept(pending_legacy)
-        check('reorg back to the canary spend restores the freeze', not ok and 'sunset' in why, why)
+        check('reorg back to the canary spend restores the freeze', not ok and ('sunset' in why or 'rescue' in why), why)
     finally:
         try: rpc('stop')
         except Exception: pass

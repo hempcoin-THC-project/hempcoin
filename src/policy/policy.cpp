@@ -233,6 +233,10 @@ bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
         if (whichType == TxoutType::WITNESS_UNKNOWN && prev.scriptPubKey.IsThcVault()) {
             continue; // THC quantum vault spends are standard
         }
+        if (whichType == TxoutType::WITNESS_UNKNOWN && prev.scriptPubKey.size() == 34 && prev.scriptPubKey[0] == OP_16 &&
+            prev.scriptPubKey[1] == 0x20 && tx.vin[i].scriptWitness.IsNull()) {
+            continue; // THC rescue commitment, empty witness (consensus decides when it may be spent)
+        }
         if (whichType == TxoutType::NONSTANDARD || whichType == TxoutType::WITNESS_UNKNOWN) {
             // WITNESS_UNKNOWN failures are typically also caught with a policy
             // flag in the script interpreter, but it can be helpful to catch

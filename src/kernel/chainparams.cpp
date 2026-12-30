@@ -226,8 +226,12 @@ public:
         // The canary sits in the last proof of work block, so blocks 230 to 728 stay free for claims that must
         // be mature when staking starts.
         consensus.nThcCanaryHeight = consensus.nLastPOWBlock;
-        consensus.nThcLegacySunsetHeight = 9860000;
-        consensus.nThcLegacySunsetTimeFloor = 2114380800; // January 1, 2037 00:00 UTC: never freeze before this date
+        // Backstop (Tim, Dec 2026): about 3 years in (985,500 blocks a year), and never before January 1, 2030.
+        // Honest late owners can still move frozen old style coins into vaults by commit and reveal (rescue path).
+        consensus.nThcLegacySunsetHeight = 2960000;
+        consensus.nThcLegacySunsetTimeFloor = 1893456000; // January 1, 2030 00:00 UTC: never freeze before this date
+        consensus.nThcLegacyRescueHeight = 1;
+        consensus.nThcLegacyRescueWait = 2700; // about a day
 #ifdef THC_TEST_JACKPOTS
         // Test builds only (defined by the test snapshot header): rewards and jackpots during the
         // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.
@@ -331,6 +335,9 @@ public:
         // to the vault calling it land in that vault. Testnet switch at 56,500 (Tim, Dec 28: about 3 days after the
         // build 22 release at height 48,061); on from the start on mainnet and regtest.
         consensus.nThcVaultValueRefundHeight = 56500;
+        // Rescue path for frozen old style coins: off on the running Seedling testnet (its freeze is years away);
+        // the rehearsal testnet and mainnet have it from the start.
+        consensus.nThcLegacyRescueHeight = 0;
     }
 };
 /**

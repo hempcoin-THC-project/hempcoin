@@ -15,6 +15,9 @@
 #include <util/moneystr.h>
 #include <chainparams.h>
 #include <util/strencodings.h>
+#include <crypto/sha256.h>
+#include <hash.h>
+#include <script/solver.h>
 #include <sync.h>
 
 #include <atomic>
@@ -228,6 +231,56 @@ int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& i
     return nSigOps;
 }
 
+
+uint256 ThcRescueOutputsHash(const CTransaction& tx)
+{
+    HashWriter hw{};
+    for (const CTxOut& out : tx.vout) hw << out;
+    return hw.GetSHA256();
+}
+
+uint256 ThcRescueCommitment(const std::vector<unsigned char>& pubkey, const uint256& outputs_hash)
+{
+    static const std::string tag = "THC rescue v1";
+    uint256 out;
+    CSHA256().Write((const unsigned char*)tag.data(), tag.size()).Write(pubkey.data(), pubkey.size())
+        .Write(outputs_hash.begin(), 32).Finalize(out.begin());
+    return out;
+}
+
+bool IsThcRescueCommitScript(const CScript& script)
+{
+    return script.size() == 34 && script[0] == OP_16 && script[1] == 0x20;
+}
+
+//! The public key an old style input reveals: the last push of a P2PKH input script, or the second witness item of
+//! a P2WPKH input. Empty if the input is not one of those, or the key does not match the coin's key hash.
+static std::vector<unsigned char> ThcRevealedLegacyKey(const CTxIn& in, const CScript& prev_script)
+{
+    std::vector<std::vector<unsigned char>> sol;
+    const TxoutType type = Solver(prev_script, sol);
+    std::vector<unsigned char> key;
+    if (type == TxoutType::PUBKEYHASH) {
+        CScript::const_iterator pc = in.scriptSig.begin();
+        opcodetype op;
+        std::vector<unsigned char> data;
+        while (pc < in.scriptSig.end()) {
+            if (!in.scriptSig.GetOp(pc, op, data)) return {};
+            if (op > OP_PUSHDATA4) return {};
+            key = data;
+        }
+    } else if (type == TxoutType::WITNESS_V0_KEYHASH) {
+        if (in.scriptWitness.stack.size() != 2) return {};
+        key = in.scriptWitness.stack[1];
+    } else {
+        return {};
+    }
+    if (key.size() != 33 && key.size() != 65) return {};
+    const uint160 id = Hash160(key);
+    if (sol.empty() || sol[0].size() != 20 || memcmp(id.begin(), sol[0].data(), 20) != 0) return {};
+    return key;
+}
+
 bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee)
 {
     // are the actual inputs available?
@@ -256,6 +309,10 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
     bool spends_migrated_coin = false;
     bool spends_canary = false;
     bool spends_canary_bounty = false;
+    // THC rescue path: frozen old style coins this transaction moves by commit and reveal, and the commitments it spends.
+    const bool rescue_active = thc_params.nThcLegacyRescueHeight > 0 && nSpendHeight >= thc_params.nThcLegacyRescueHeight;
+    std::vector<std::vector<unsigned char>> rescue_keys;
+    std::vector<std::pair<uint256, int>> rescue_commits; // commitment, height it was made
 
     CAmount nValueIn = 0;
     for (unsigned int i = 0; i < tx.vin.size(); ++i) {
@@ -266,9 +323,16 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         // THC quantum migration rules.
         const CScript& prev_script = coin.out.scriptPubKey;
         const bool contract_owned = prev_script.HasOpCreate() || prev_script.HasOpCall();
-        if (sunset_active && !contract_owned && !prev_script.IsThcVault()) {
-            return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-legacy-sunset",
-                strprintf("%s: old style signatures have ended (canary spent or backstop height %d reached), only quantum vault coins can move", __func__, thc_params.nThcLegacySunsetHeight));
+        if (rescue_active && IsThcRescueCommitScript(prev_script)) {
+            rescue_commits.emplace_back(uint256(std::span<const unsigned char>(prev_script.data() + 2, 32)), (int)coin.nHeight);
+        } else if (sunset_active && !contract_owned && !prev_script.IsThcVault()) {
+            std::vector<unsigned char> key;
+            if (rescue_active) key = ThcRevealedLegacyKey(tx.vin[i], prev_script);
+            if (key.empty()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-legacy-sunset",
+                    strprintf("%s: old style signatures have ended (canary spent or backstop height %d reached), only quantum vault coins can move", __func__, thc_params.nThcLegacySunsetHeight));
+            }
+            rescue_keys.push_back(std::move(key));
         }
         if (canary) {
             if (prevout == *canary) spends_canary = true;
@@ -289,6 +353,45 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         nValueIn += coin.out.nValue;
         if (!MoneyRange(coin.out.nValue) || !MoneyRange(nValueIn)) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-inputvalues-outofrange");
+        }
+    }
+
+    if (rescue_active && (!rescue_keys.empty() || !rescue_commits.empty())) {
+        // A rescue commitment can only be spent by the rescue it was made for, and a rescue pays only vaults.
+        if (rescue_keys.empty()) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-rescue-commit-unused",
+                strprintf("%s: a rescue commitment can only be spent together with the frozen coin it rescues", __func__));
+        }
+        for (const CTxOut& out : tx.vout) {
+            if (!out.scriptPubKey.IsThcVault()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-rescue-not-vault",
+                    strprintf("%s: a rescued old style coin can only move into quantum vaults", __func__));
+            }
+        }
+        const uint256 outputs_hash = ThcRescueOutputsHash(tx);
+        // Every commitment spent here must belong to a key this transaction reveals, so nobody can take or spoil
+        // someone else's commitment by adding it to their own rescue.
+        for (const auto& [c, h] : rescue_commits) {
+            bool mine = false;
+            for (const auto& key : rescue_keys) if (ThcRescueCommitment(key, outputs_hash) == c) { mine = true; break; }
+            if (!mine) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-rescue-commit-unused",
+                    strprintf("%s: a rescue commitment can only be spent by the rescue it was made for", __func__));
+            }
+        }
+        for (const auto& key : rescue_keys) {
+            const uint256 want = ThcRescueCommitment(key, outputs_hash);
+            bool found = false, too_young = false;
+            for (const auto& [c, h] : rescue_commits) {
+                if (c != want) continue;
+                if (nSpendHeight - h >= thc_params.nThcLegacyRescueWait) { found = true; break; }
+                too_young = true;
+            }
+            if (!found) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS, too_young ? "bad-txns-rescue-too-early" : "bad-txns-rescue-no-commitment",
+                    too_young ? strprintf("%s: the rescue commitment must be %d blocks old before the coin can move", __func__, thc_params.nThcLegacyRescueWait)
+                              : strprintf("%s: this frozen coin needs a matching rescue commitment (commit and reveal)", __func__));
+            }
         }
     }
 

@@ -37,6 +37,13 @@ int ThcCanarySpentHeight();
 //! nThcLegacySunsetTimeFloor. Updated on every tip change; the next block's freeze check reads it.
 void ThcSetBackstopTimeReached(bool reached);
 bool ThcBackstopTimeReached();
+//! THC rescue path: the commitment an old style key's owner publishes before moving a frozen coin.
+//! SHA256("THC rescue v1" || pubkey || SHA256 of the serialized outputs of the reveal transaction).
+uint256 ThcRescueCommitment(const std::vector<unsigned char>& pubkey, const uint256& outputs_hash);
+//! SHA256 of the serialized outputs of a transaction (what a rescue commitment binds to).
+uint256 ThcRescueOutputsHash(const CTransaction& tx);
+//! True for a rescue commitment output script: OP_16 <32 bytes>.
+bool IsThcRescueCommitScript(const CScript& script);
 /** True for single key elliptic curve outputs (P2PK, P2PKH, P2WPKH, P2TR) that Phase A stops creating. */
 bool IsThcLegacySingleKeyOutput(const CScript& script);
 

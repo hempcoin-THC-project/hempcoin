@@ -51,6 +51,8 @@ void UpdateThcQuantumRules(int nClaimLastBlock, int nSunsetHeight, int nOutputsE
 void UpdateThcJackpotTest(int nV2Height);
 void UpdateThcCheckpointSpan(int nSpan);
 void UpdateThcSunsetTimeFloor(int64_t nTime);
+//! Regtest only: rescue path start height and wait (blocks).
+void UpdateThcLegacyRescue(int nHeight, int nWait);
 void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock);
 
 void UpdateDifficultyChangeBlockHeight(int nHeight);
