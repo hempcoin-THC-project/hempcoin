@@ -137,6 +137,7 @@ public:
     void UpdateThcSunsetTimeFloor(int64_t nTime);
     void UpdateThcOneSig(int nHeight) { consensus.nThcOneSigHeight = nHeight; }
     void UpdateThcFutureVault(int nHeight) { consensus.nThcFutureVaultHeight = nHeight; }
+    void UpdateThcVaultStakeOnly(int nHeight) { consensus.nThcVaultStakeOnlyHeight = nHeight; }
     void UpdateThcBootstrap(int64_t nStart, int64_t nSpacing) { consensus.nThcBootstrapStart = nStart; consensus.nThcBootstrapSpacing = nSpacing; }
     void UpdateThcLegacyRescue(int nHeight, int nWait) { consensus.nThcLegacyRescueHeight = nHeight; consensus.nThcLegacyRescueWait = nWait; }
     void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock);

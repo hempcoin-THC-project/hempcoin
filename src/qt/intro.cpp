@@ -47,12 +47,12 @@ Intro::Intro(QWidget *parent, int64_t blockchain_size_gb, int64_t chain_state_si
     ui->welcomeLabel->setText(ui->welcomeLabel->text().arg(CLIENT_NAME));
     ui->storageLabel->setText(ui->storageLabel->text().arg(CLIENT_NAME));
 
-    ui->lblExplanation1->setText(ui->lblExplanation1->text()
+    // THC: the inherited text spoke of the first transactions in 2017; the HempCoin chain starts from the balances
+    // carried over from the chain HempCoin has run since 2014.
+    ui->lblExplanation1->setText(tr("When you click OK, %1 will begin to download and check the full HempCoin block chain "
+                                    "(about %2 GB), starting from the balances carried over from the chain HempCoin has run since 2014.")
         .arg(CLIENT_NAME)
-        .arg(m_blockchain_size_gb)
-        .arg(2017)
-        .arg(tr("HempCoin"))
-    );
+        .arg(m_blockchain_size_gb));
     ui->lblExplanation2->setText(ui->lblExplanation2->text().arg(CLIENT_NAME));
 
     const int min_prune_target_GB = std::ceil(MIN_DISK_SPACE_FOR_BLOCK_FILES / 1e9);

@@ -19,7 +19,7 @@ elif start < time.time() + 14 * 86400 and start > time.time():
 spacing = re.search(r'consensus\.nThcBootstrapSpacing\s*=\s*(\d+)', main)
 if not spacing or int(spacing.group(1)) != 32:
     problems.append('nThcBootstrapSpacing must be 32 (one block every 32 seconds)')
-for name, want in (('nThcOneSigHeight', '1'), ('nThcFutureVaultHeight', '1'), ('nThcLegacyRescueHeight', '1'),
+for name, want in (('nThcOneSigHeight', '1'), ('nThcVaultStakeOnlyHeight', '1'), ('nThcFutureVaultHeight', '1'), ('nThcLegacyRescueHeight', '1'),
                    ('nThcLegacySunsetHeight', '2960000'), ('nThcLegacySunsetTimeFloor', '1893456000')):
     v = re.search(r'consensus\.' + name + r'\s*=\s*(\d+)', main)
     if not v or v.group(1) != want:

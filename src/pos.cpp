@@ -384,6 +384,15 @@ bool CheckRecoveredPubKeyFromBlockSignature(CBlockIndex* pindexPrev, const CBloc
         }
     }
 
+    // THC: only vault coins stake (no old style or delegated staking).
+    {
+        const int vso = Params().GetConsensus().nThcVaultStakeOnlyHeight;
+        if (vso > 0 && pindexPrev->nHeight + 1 >= vso) {
+            LogError("CheckRecoveredPubKeyFromBlockSignature(): only vault coins can stake\n");
+            return false;
+        }
+    }
+
     // Recover the public key
     if (pindexPrev->nHeight + 1 >= Params().GetConsensus().nOfflineStakeHeight)
     {

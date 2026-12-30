@@ -342,6 +342,9 @@ struct Params {
     /** Fair bootstrap (audit L-5, B24-3): bootstrap block h (after the snapshot, up to nLastPOWBlock) may not be
      *  timestamped before nThcBootstrapStart + (h - first bootstrap height) * nThcBootstrapSpacing, and not ahead of
      *  the clock. Nobody can make the bootstrap early or faster than the published pace. 0 = off. */
+    /** From this height (0 = off) only vault coins can stake, so every staked block carries a post quantum signature
+     *  and old style delegated (offline) staking is gone. */
+    int nThcVaultStakeOnlyHeight{0};
     int64_t nThcBootstrapStart{0};
     int64_t nThcBootstrapSpacing{32};
     bool IsThcBootstrapHeight(int h) const

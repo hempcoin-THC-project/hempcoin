@@ -44,7 +44,7 @@ class Node:
                                    '-fallbackfee=0.01', '-staking=0', '-txindex', '-stakesplittarget=0',
                                    f'-thcclaimlastblock={CLAIM}', f'-thclastpowblock={LASTPOW}', f'-thcrescueheight={LASTPOW + 1}',
                                    f'-thcrescuegap={GAP}', '-thcsunsetheight=1000000',
-                                   f'-thcbootstrapstart={start_time}', f'-thcbootstrapspacing={SPACING}'] + self.extra)
+                                   f'-thcbootstrapstart={start_time}', f'-thcbootstrapspacing={SPACING}', '-thcvaultstakeonly=1'] + self.extra)
         for _ in range(120):
             try:
                 self.rpc('getblockcount'); return

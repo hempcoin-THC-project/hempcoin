@@ -59,6 +59,8 @@ void UpdateThcOneSig(int nHeight);
 void UpdateThcFutureVault(int nHeight);
 //! Regtest only: fair bootstrap start time and spacing (start 0 = off).
 void UpdateThcBootstrap(int64_t nStart, int64_t nSpacing);
+//! Regtest only: only vault coins stake from this height (0 = off, the regtest default).
+void UpdateThcVaultStakeOnly(int nHeight);
 void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock);
 
 void UpdateDifficultyChangeBlockHeight(int nHeight);

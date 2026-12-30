@@ -718,6 +718,9 @@ QCheckBox:disabled {
 QCheckBox::indicator {
     width: 16px;
     height: 16px;
+    /* THC: a visible box on dark backgrounds, checked or not */
+    border: 2px solid #3daa4a;
+    border-radius: 4px;
 }
 QCheckBox::indicator::unchecked {
     image: url(:/styles/theme1/app-icons/checkbox_unchecked);

@@ -40,6 +40,7 @@
 #include <QSpinBox>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QTimeZone>
 #include <set>
 #include <QFile>
 #include <QFileDialog>
@@ -1045,15 +1046,29 @@ void ThcToolsPage::refreshHealth(bool vaultStakingOn, bool regularOn, double inV
     const int64_t off = offset < 0 ? -offset : offset;
 
     QString level = "good", msg;
+    bool ui_prelaunch = false;
     auto set = [&](const QString& lv, const QString& m) {
         if (level == "bad" || (level == "warn" && lv != "bad")) return; // keep the most serious problem
         level = lv;
         msg = m;
     };
-    if (peers == 0) set("bad", tr("<b>Not connected.</b> Check your internet connection. The wallet keeps trying by itself."));
+    // Before the mainnet launch there is no network to join yet: say when it starts instead of "not connected".
+    {
+        const auto& cp = Params().GetConsensus();
+        const int64_t snapshot_time = cp.nThcBootstrapStart - 86400;   // snapshot blocks one day before block 230
+        const int64_t now_s = GetTime();
+        if (cp.nThcBootstrapStart > 0 && clientModel && clientModel->getNumBlocks() == 0 && now_s < snapshot_time + 6 * 3600) {
+            set("good", tr("<b>The HempCoin network starts %1 UTC.</b> Nothing to do until then. Leave the wallet open or start it again then; it connects by itself.")
+                          .arg(QDateTime::fromSecsSinceEpoch(snapshot_time, QTimeZone::utc()).toString("dddd MMMM d, yyyy, HH:mm")));
+            level = "good";
+            ui_prelaunch = true;
+        }
+    }
+    if (peers == 0 && !ui_prelaunch) set("bad", tr("<b>Not connected.</b> Check your internet connection. The wallet keeps trying by itself."));
     if (off >= 3) set("bad", tr("<b>Your clock is %1 seconds off.</b> Turn on \"Set time automatically\" in your computer's date and time settings. "
                                 "Staking needs the clock within 3 seconds.").arg(off));
-    if (ibd || behind > 10) set("warn", tr("<b>Catching up</b> with the network: %1 blocks to go. Keep the wallet open.").arg(QLocale(QLocale::English).toString(behind)));
+    if (ui_prelaunch) {}
+    else if (ibd || behind > 10) set("warn", tr("<b>Catching up</b> with the network: %1 blocks to go. Keep the wallet open.").arg(QLocale(QLocale::English).toString(behind)));
     else if (peers > 0 && tipAge > 2 * 3600) set("warn", tr("<b>No new block for %1 hours.</b> If this lasts, close and reopen the wallet.").arg(tipAge / 3600));
     if (off == 2) set("warn", tr("<b>Your clock is 2 seconds off.</b> Turn on \"Set time automatically\" in your date and time settings before it gets worse."));
     if (backupDue) set("warn", tr("<b>Back up your wallet.</b> Use step 3 below. It takes a minute."));
@@ -1070,7 +1085,7 @@ void ThcToolsPage::refreshHealth(bool vaultStakingOn, bool regularOn, double inV
     const QString tip = tr("%1 Synced\n%2 Connected (%3 peers)\n%4 Clock on time\n%5 Backed up\n%6 Staking")
                             .arg(tick(!ibd && behind <= 10 && tipAge <= 2 * 3600), tick(peers > 0)).arg(peers)
                             .arg(tick(off < 2), tick(!backupDue), tick(staking || !hasCoins));
-    if (level == "good") {
+    if (level == "good" && !ui_prelaunch) {
         msg = tr("<b>All good.</b> Synced · %1 peers · clock on time%2%3")
                   .arg(peers)
                   .arg(hasCoins ? tr(" · backed up") : QString())

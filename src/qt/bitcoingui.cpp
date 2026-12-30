@@ -281,12 +281,9 @@ BitcoinGUI::BitcoinGUI(interfaces::Node& node, const PlatformStyle *_platformSty
     m_app_nap_inhibitor = new CAppNapInhibitor;
 #endif
 
-    // Show the backup overlay screen the first time the application is started
-    if(enableWallet && settings.value("ShowBackupOverlay", true).toBool())
-    {
-        showModalBackupOverlay();
-        settings.setValue("ShowBackupOverlay", false);
-    }
+    // THC: no backup screen at first start, when there is no wallet yet to back up. THC Tools asks for a backup
+    // right after a wallet is made and after big changes (step 3, and the backup prompts).
+    settings.setValue("ShowBackupOverlay", false);
     GUIUtil::handleCloseWindowShortcut(this);
 }
 
@@ -743,8 +740,7 @@ void BitcoinGUI::createToolBars()
         appNavigationBar->mapGroup(smartContractAction, contractActions);
         QList<QAction*> walletStakeActions;
         walletStakeActions.append(stakeAction);
-        walletStakeActions.append(delegationAction);
-        walletStakeActions.append(superStakerAction);
+        // THC: no delegated (offline) staking. Only vault coins stake, from the owner's own running node.
         appNavigationBar->mapGroup(walletStakeAction, walletStakeActions);
         appNavigationBar->addAction(QRCTokenAction);
         appNavigationBar->buildUi();
