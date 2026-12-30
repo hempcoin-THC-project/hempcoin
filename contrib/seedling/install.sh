@@ -7,9 +7,9 @@ set -euo pipefail
 ROLE="${1:-seed}"
 REPO="hempcoin-THC-project/hempcoin"
 BRANCH="${BRANCH:-claude/seedling}"
-TAG="${TAG:-}"
+TAG="${TAG:-seedling-build-24}"   # pinned: once the mainnet release is out, "latest" is the mainnet build
 RAW="https://raw.githubusercontent.com/$REPO/$BRANCH"
-if [ -n "$TAG" ]; then BIN_URL="https://github.com/$REPO/releases/download/$TAG/HempCoin-linux64.tar.gz"; else BIN_URL="https://github.com/$REPO/releases/latest/download/HempCoin-linux64.tar.gz"; fi
+BIN_URL="https://github.com/$REPO/releases/download/$TAG/HempCoin-linux64.tar.gz"
 SEEDS="138.197.114.188 134.209.82.74 167.71.194.168 104.236.11.248"
 P2P=36877; RPC=36878
 DOMAIN="${DOMAIN:-explorer.hempcoin.org}"
