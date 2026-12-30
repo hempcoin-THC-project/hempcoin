@@ -486,6 +486,9 @@ bool CheckFirstCoinstakeOutput(const CBlock& block);
 bool GetBlockPublicKey(const CBlock& block, std::vector<unsigned char>& vchPubKey);
 //! THC vault staking: verify the ML-DSA-44 block signature and return the vault script it may stake (thc1z or cold staking).
 bool CheckQuantumBlockSignature(const CBlockHeader& block, CScript* vault_script_out);
+//! THC one signature per block: true when this coinstake's inputs carry no signatures and all come from the thc1z vault
+//! whose ML-DSA key signed the block header, at a height where that is allowed. Such inputs need no script check.
+bool ThcOneSigCoinstake(const CBlockHeader& header, const CTransaction& tx, const CCoinsViewCache& view, int height);
 //! THC Bitcoin anchored checkpoints: block hashes whose existence at a height was written into Bitcoin.
 //! Loaded with -anchorfile or addanchor. A conflicting block at an anchored height is rejected.
 bool CheckAnchorCheckpoint(int nHeight, const uint256& hash);

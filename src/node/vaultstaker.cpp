@@ -237,15 +237,20 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
         }
     }
 
-    const uint256 sighash = SignatureHash(vault_script, cs, 0, SIGHASH_ALL, sc.coin.out.nValue, SigVersion::WITNESS_V0);
-    std::vector<unsigned char> txsig;
-    if (!mldsa44::Sign(seckey, sighash, txsig)) {
-        memory_cleanse(seckey.data(), seckey.size());
-        SetError("ML-DSA signing of the coinstake failed");
-        return false;
+    // One signature per block: a thc1z vault coinstake needs no signature of its own once that rule is on; the block
+    // signature below covers it. Cold staking vault coinstakes always carry their stake key signature.
+    const bool one_sig = !cold && consensus.nThcOneSigHeight > 0 && pindexPrev->nHeight + 1 >= consensus.nThcOneSigHeight;
+    if (!one_sig) {
+        const uint256 sighash = SignatureHash(vault_script, cs, 0, SIGHASH_ALL, sc.coin.out.nValue, SigVersion::WITNESS_V0);
+        std::vector<unsigned char> txsig;
+        if (!mldsa44::Sign(seckey, sighash, txsig)) {
+            memory_cleanse(seckey.data(), seckey.size());
+            SetError("ML-DSA signing of the coinstake failed");
+            return false;
+        }
+        if (cold) cs.vin[0].scriptWitness.stack = {txsig, pubkey, spend_keyhash, {0x01}};
+        else cs.vin[0].scriptWitness.stack = {txsig, pubkey};
     }
-    if (cold) cs.vin[0].scriptWitness.stack = {txsig, pubkey, spend_keyhash, {0x01}};
-    else cs.vin[0].scriptWitness.stack = {txsig, pubkey};
     block.vtx[1] = MakeTransactionRef(std::move(cs));
     block.prevoutStake = sc.outpoint;
     block.nTime = nTime;

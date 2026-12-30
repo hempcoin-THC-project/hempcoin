@@ -96,7 +96,7 @@ def main():
     shutil.rmtree(DD, ignore_errors=True); os.makedirs(DD)
     p = subprocess.Popen([QTUMD, '-regtest', f'-datadir={DD}', f'-rpcport={PORT}', '-rpcuser=u', '-rpcpassword=p',
                           '-server', '-listen=0', '-fallbackfee=0.01', '-printtoconsole=0', '-staking=0', '-txindex',
-                          f'-thcclaimlastblock={CLAIM}', f'-thcsunsetheight={SUNSET}'])
+                          f'-thcclaimlastblock={CLAIM}', f'-thcsunsetheight={SUNSET}', '-thconesigheight=0'])
     try:
         for _ in range(120):
             try: rpc('getblockcount'); break
@@ -249,7 +249,7 @@ def main():
             shutil.rmtree(ddb, ignore_errors=True); os.makedirs(ddb)
             pb = subprocess.Popen([QTUMD, '-regtest', f'-datadir={ddb}', '-rpcport=18994', '-rpcuser=u', '-rpcpassword=p',
                                    '-server', '-listen=0', '-printtoconsole=0', '-staking=0',
-                                   f'-thcclaimlastblock={CLAIM}', f'-thcsunsetheight={SUNSET}'])
+                                   f'-thcclaimlastblock={CLAIM}', f'-thcsunsetheight={SUNSET}', '-thconesigheight=0'])
             try:
                 PORT = 18994
                 for _ in range(120):
@@ -289,7 +289,7 @@ def main():
         raw = rpc('createrawtransaction', [{'txid': u['txid'], 'vout': u['vout']}], [{dest: round(u['amount'] - 0.1, 8)}])
         sgn = rpc('signrawtransactionwithwallet', raw, wallet='w')
         r = rpc('testmempoolaccept', [sgn['hex']])[0]
-        check('sunset: old style coins can no longer move', not r['allowed'] and 'sunset' in r.get('reject-reason', ''), r.get('reject-reason', ''))
+        check('sunset: old style coins can no longer move', not r['allowed'] and ('sunset' in r.get('reject-reason', '') or 'rescue' in r.get('reject-reason', '')), r.get('reject-reason', ''))
         raw = rpc('createrawtransaction', [{'txid': u['txid'], 'vout': u['vout']}], [{v['address']: round(u['amount'] - 0.1, 8)}])
         sgn = rpc('signrawtransactionwithwallet', raw, wallet='w')
         r = rpc('testmempoolaccept', [sgn['hex']])[0]

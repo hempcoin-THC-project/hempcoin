@@ -53,6 +53,8 @@ void UpdateThcCheckpointSpan(int nSpan);
 void UpdateThcSunsetTimeFloor(int64_t nTime);
 //! Regtest only: rescue path start height and wait (blocks).
 void UpdateThcLegacyRescue(int nHeight, int nWait);
+//! Regtest only: one signature per block start height (0 = off).
+void UpdateThcOneSig(int nHeight);
 void UpdateThcLaunchRules(int64_t nMaxSupply, int64_t nSnapshotTotal, int nRescueHeight, int64_t nRescueGap, int nLastPOWBlock);
 
 void UpdateDifficultyChangeBlockHeight(int nHeight);

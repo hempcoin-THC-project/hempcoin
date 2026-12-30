@@ -3996,7 +3996,9 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         }
 
         bool hasOpSpend = tx.HasOpSpend();
-        if (!tx.IsCoinBase() && fScriptChecks)
+        // THC one signature per block: the block signature already proves the coinstake's vault key.
+        const bool one_sig = i == 1 && ThcOneSigCoinstake(block, tx, view, pindex->nHeight);
+        if (!tx.IsCoinBase() && fScriptChecks && !one_sig)
         {
             bool fCacheResults = fJustCheck; /* Don't cache results if we're actually connecting blocks (still consult the cache, though) */
             bool tx_ok;
@@ -5887,6 +5889,21 @@ bool CheckQuantumBlockSignature(const CBlockHeader& block, CScript* vault_script
     return true;
 }
 
+bool ThcOneSigCoinstake(const CBlockHeader& header, const CTransaction& tx, const CCoinsViewCache& view, int height)
+{
+    const Consensus::Params& p = Params().GetConsensus();
+    if (p.nThcOneSigHeight <= 0 || height < p.nThcOneSigHeight) return false;
+    if (!tx.IsCoinStake() || !header.IsQuantumBlockSig() || header.vchBlockSigDlgt[0] != QUANTUM_BLOCK_SIG_MARKER) return false;
+    CScript expected;
+    if (!CheckQuantumBlockSignature(header, &expected)) return false;
+    for (const CTxIn& in : tx.vin) {
+        if (!in.scriptSig.empty() || !in.scriptWitness.IsNull()) return false;
+        const Coin& coin = view.AccessCoin(in.prevout);
+        if (coin.IsSpent() || coin.out.scriptPubKey != expected) return false;
+    }
+    return true;
+}
+
 bool CheckBlockSignature(const CBlock& block)
 {
     std::vector<unsigned char> vchBlockSig = block.GetBlockSignature();
@@ -6422,7 +6439,7 @@ bool Chainstate::UpdateHashProof(const CBlock& block, BlockValidationState& stat
     if (block.IsProofOfStake())
     {
         uint256 targetProofOfStake;
-        if (!CheckProofOfStake(pindex->pprev, state, *block.vtx[1], block.nBits, block.nTime, block.GetProofOfDelegation(), block.prevoutStake, hashProof, targetProofOfStake, view, *this))
+        if (!CheckProofOfStake(pindex->pprev, state, *block.vtx[1], block.nBits, block.nTime, block.GetProofOfDelegation(), block.prevoutStake, hashProof, targetProofOfStake, view, *this, &block))
         {
             LogError("UpdateHashProof() : check proof-of-stake failed for block %s", hash.ToString());
             return false;

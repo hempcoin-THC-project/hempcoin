@@ -283,6 +283,11 @@ struct Params {
      *  the reveal is too young to use before the owner's reveal is in a block. */
     int nThcLegacyRescueHeight{0};
     int nThcLegacyRescueWait{2700};
+    /** One signature per block: from this height (0 = off), a vault staked block's coinstake may leave its thc1z vault
+     *  input witness empty. The block signature (ML-DSA key in the header, signing the header and so the coinstake's
+     *  txid through the merkle root) already proves the staker holds that vault's key, so the second ML-DSA signature
+     *  inside the coinstake is not needed. Saves about 3.7 KB per block. Cold staking vault blocks keep both. */
+    int nThcOneSigHeight{0};
 
     int64_t StakeTimestampMask(int height) const
     {

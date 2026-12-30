@@ -232,6 +232,7 @@ public:
         consensus.nThcLegacySunsetTimeFloor = 1893456000; // January 1, 2030 00:00 UTC: never freeze before this date
         consensus.nThcLegacyRescueHeight = 1;
         consensus.nThcLegacyRescueWait = 2700; // about a day
+        consensus.nThcOneSigHeight = 1; // one signature per block from the start
 #ifdef THC_TEST_JACKPOTS
         // Test builds only (defined by the test snapshot header): rewards and jackpots during the
         // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.
@@ -338,6 +339,7 @@ public:
         // Rescue path for frozen old style coins: off on the running Seedling testnet (its freeze is years away);
         // the rehearsal testnet and mainnet have it from the start.
         consensus.nThcLegacyRescueHeight = 0;
+        consensus.nThcOneSigHeight = 0; // the rehearsal testnet and mainnet have it from the start
     }
 };
 /**
