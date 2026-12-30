@@ -1,4 +1,4 @@
-# Audit round 3, checks 4 to 7 (December 29, 2026): known vulnerabilities in bundled libraries, timing safety of
+# Audit round 3, checks 4 to 7 (December 29, 2026; rerun December 30 on the mainnet candidate): known vulnerabilities in bundled libraries, timing safety of
 # the post quantum code, memory and undefined behavior test runs, and a full CodeQL scan.
 # Read only: never publishes, never touches a server, uploads no code scanning alerts (results are artifacts).
 name: Audit round 3 deep checks
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 env:
-  CODE_REF: claude/next-build
+  CODE_REF: 5376991fda4e2c65c853d2763f468d175837e0d5   # recheck Dec 30: next-build tip (mainnet candidate plus B24-9/10)
 
 jobs:
   vulns:

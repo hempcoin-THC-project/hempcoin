@@ -1,0 +1,76 @@
+# Audit round 3, recheck (December 30, 2026): is the published Linux build 24 (with the gzip -n fix from 2f06138)
+# reproducible, wallet app included? Closes R3-6 if two clean builds match each other and the release.
+# Read only: never publishes, never touches a server.
+name: Audit round 3 build 24 reproducibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-repro24.yml']
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_SHA: 11617d09483b1de33179226f0aded2221eb1dc87   # seedling-build-24
+  RELEASE_TAG: seedling-build-24
+
+jobs:
+  repro:
+    name: Reproducible Linux build (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      matrix:
+        copy: [a, b]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.RELEASE_SHA }}', submodules: recursive }
+      - name: Install build tools (same as the release)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config bison python3 curl patch
+      - name: Deterministic gzip (same as the release)
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      - name: Build dependencies from scratch (no cache)
+        run: make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"
+      - name: Build HempCoin exactly as the release did (build number 24)
+        run: |
+          cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=24 -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+          mkdir -p out && cp build/bin/qtumd out/hempcoind && cp build/bin/qtum-cli out/hempcoin-cli && cp build/bin/qtum-qt out/hempcoin-qt
+          for f in hempcoind hempcoin-cli hempcoin-qt; do strip --strip-all out/$f; done
+          (cd out && sha256sum hempcoind hempcoin-cli hempcoin-qt | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: repro-${{ matrix.copy }}
+          path: out/
+
+  repro-compare:
+    name: Compare the two builds with the release
+    needs: repro
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: builds }
+      - name: Compare
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          curl -fsSL -o rel.tgz "https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/HempCoin-linux64.tar.gz"
+          tar xzf rel.tgz
+          echo "file           release                                                           build a                                                           build b"
+          ok=1
+          for f in hempcoind hempcoin-cli hempcoin-qt; do
+            r=$(sha256sum HempCoin-linux64/$f | cut -c1-64); a=$(sha256sum builds/repro-a/$f | cut -c1-64); b=$(sha256sum builds/repro-b/$f | cut -c1-64)
+            echo "$f  $r  $a  $b"
+            [ "$a" = "$b" ] || { echo "  a and b DIFFER"; ok=0; }
+            [ "$a" = "$r" ] || echo "  build differs from the release"
+            if [ "$a" != "$b" ]; then cmp -l builds/repro-a/$f builds/repro-b/$f | wc -l | xargs echo "  differing bytes a vs b:"; fi
+            if [ "$a" != "$r" ]; then cmp -l builds/repro-a/$f HempCoin-linux64/$f | wc -l | xargs echo "  differing bytes a vs release:"; fi
+          done
+          [ $ok = 1 ] && echo "RESULT: two clean builds are identical" || echo "RESULT: the two clean builds differ"
+
