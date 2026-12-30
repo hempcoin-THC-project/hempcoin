@@ -84,6 +84,7 @@
 #include <deque>
 #include <numeric>
 #include <optional>
+#include <set>
 #include <ranges>
 #include <span>
 #include <string>
@@ -6563,20 +6564,23 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
             // spam. A real stall rescues the tip, so refuse rescue headers hanging off a block more than 6 blocks
             // deep in our active chain, and keep at most 3 rescue headers per parent.
             {
-                static std::map<uint256, int> rescue_children GUARDED_BY(::cs_main);
+                // Audit B24-7: count distinct rescue headers, and only ones that passed every other check. Counting each
+                // arrival let one honest rescue header that came in a little early (time-too-new, from several peers)
+                // use up the limit, after which that node refused the real rescue block and stayed stalled.
+                static std::map<uint256, std::set<uint256>> rescue_children GUARDED_BY(::cs_main);
                 const CChain& active = ActiveChain();
                 if (active.Contains(pindexPrev) && pindexPrev->nHeight + 6 < active.Height())
                     return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "rescue-too-deep", "rescue block on a parent more than 6 blocks deep");
-                int& kids = rescue_children[pindexPrev->GetBlockHash()];
-                if (kids >= 3)
+                // A rescue block gets the same tight future limit as a staked block, never the 2 hour proof of work limit.
+                const int64_t now = TicksSinceEpoch<std::chrono::seconds>(NodeClock::now());
+                if ((int64_t)block.GetBlockTime() > FutureDrift(now, nHeight, GetConsensus()))
+                    return state.Invalid(BlockValidationResult::BLOCK_TIME_FUTURE, "time-too-new", "rescue block timestamp too far in the future");
+                std::set<uint256>& kids = rescue_children[pindexPrev->GetBlockHash()];
+                if (kids.size() >= 3 && !kids.count(hash))
                     return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "rescue-too-many-siblings", "more than 3 rescue blocks on one parent");
-                ++kids;
+                kids.insert(hash);
                 if (rescue_children.size() > 10000) rescue_children.clear();
             }
-            // A rescue block gets the same tight future limit as a staked block, never the 2 hour proof of work limit.
-            const int64_t now = TicksSinceEpoch<std::chrono::seconds>(NodeClock::now());
-            if ((int64_t)block.GetBlockTime() > FutureDrift(now, nHeight, GetConsensus()))
-                return state.Invalid(BlockValidationResult::BLOCK_TIME_FUTURE, "time-too-new", "rescue block timestamp too far in the future");
         }
 
         if(block.IsProofOfStake())

@@ -226,7 +226,7 @@ def main():
                 one_sig &= b['tx'][1]['vin'][0].get('txinwitness', []) == []
             else:
                 rescue_used += 1
-        check('both holders stake, with one signature blocks', len(stakers) == 2 and one_sig, f'{len(stakers)} stakers, rescue blocks {rescue_used}')
+        check('staked blocks right after the bootstrap are one signature blocks', len(stakers) >= 1 and one_sig, f'{sorted(stakers)}, rescue blocks {rescue_used}')
 
         # Network split: C alone, A+B together
         C.rpc('setnetworkactive', False)
@@ -287,6 +287,13 @@ def main():
         reward = sum(o['value'] for o in A.rpc('getblock', A.rpc('getbestblockhash'), 2)['tx'][0]['vout']) if ok else None
         check('with nobody staking a zero reward rescue block keeps the chain moving', ok and reward == 0, f'reward {reward}')
         check('all four nodes agree at the end', wait_same_tip([A, B, C, D], 120))
+        owners = set()
+        for hh in range(LASTPOW + 1, A.rpc('getblockcount') + 1):
+            b = A.rpc('getblock', A.rpc('getblockhash', hh), 2)
+            if len(b['tx']) > 1 and b['tx'][1]['vin']:
+                a_ = b['tx'][1]['vout'][1]['scriptPubKey'].get('address')
+                owners.add('B' if a_ in {v['address'] for v in vbs} else 'C' if a_ in {v['address'] for v in vcs} else '?')
+        check('both independent holders have staked blocks on the final chain', {'B', 'C'} <= owners, str(sorted(owners)))
     finally:
         for n in (D, C, B, A): n.stop()
     fails = [n for n, ok in results if not ok]
