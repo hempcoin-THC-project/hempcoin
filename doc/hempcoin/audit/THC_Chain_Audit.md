@@ -279,6 +279,25 @@ From December 28 the audit is carried out in house: Tim decided there will be no
 | Dec 28 | Full test list on the frozen build 22 node | 41 test files, 498 checks, all passed; functional tests for guarded vaults, messaging and recovery pass. Two checks that depended on luck were rewritten to test the rule itself (no node or wallet change) |
 | Dec 28 | Testnet node with the block 56,500 switch | Starts cleanly; mainnet and regtest have the fixes from the start |
 
+## 14. Testing record, December 29, 2026 (mainnet rules, release candidate 1)
+
+The four mainnet rules were built and tested on December 29: the rescue path for frozen old coins, one signature per block, upgrade hooks with staker signaling, and the final freeze date (block 2,960,000, never before January 1, 2030, confirmed by Tim).
+
+| Date | What was tested | Result |
+|---|---|---|
+| Dec 29 | Rescue path: commit and reveal, the 2,700 block wait, outputs fixed by the commitment, vault outputs only, someone else's commitment refused, one old address to one vault address | 13 of 13 |
+| Dec 29 | One signature per block: staked blocks switch at the start height, about 3.7 KB smaller, header signature checked by separate FIPS 204 code; hand built attack blocks (unsigned coinstake before the start, header from another vault, payout changed after signing) refused | 18 of 18; found B24-1 |
+| Dec 29 | Upgrade hooks: address versions 6 to 15 never relayed, counted as vaults by the freeze, claim and rescue rules, refused with the hook off; staked blocks carry a deployment bit and one period of them locks it in and activates it | 19 of 19 |
+| Dec 29 | Private mainnet launch rehearsal (two mainnet nodes, no internet, final snapshot file sha256 b7504fd3...): genesis, snapshot blocks 1 to 229 against the committed coinbase txids, total 273,345,514.07657541 in 690,127 outputs, bootstrap to 729 with no reward, canary in block 729, no proof of work after 729, a zero reward rescue block after the 300 second gap when nobody stakes, second node in full agreement | 17 of 17; an old snapshot file is refused by the node as it should be |
+| Dec 29 | Full test list on the frozen release candidate 1 node (sha256 53f175744961...) | 45 test files, 552 checks, all passed; functional tests for guarded vaults, messaging and recovery pass |
+| Dec 29 | Build 24 Mac release (Apple Silicon) | Native arm64, build 24, only system libraries, signed ad hoc so it runs; needs macOS 13 or newer |
+
+| Finding | Severity | What | Status |
+|---|---|---|---|
+| B24-1 | Medium (caught before release) | With one signature per block, the staker built its witness commitment as if the block were not staked, so its own unsigned blocks were refused | FIXED before any release; covered by test_one_sig_block |
+| B24-2 | Info | Step 1 of a rescue needs a few THC already in a vault, because frozen coins can not pay its fee | ACCEPTED: the wallet explains it and shows a vault address to receive a little THC |
+| B24-3 | Low | Bootstrap blocks 230 to 729 are proof of work at the easiest target: the rehearsal made all 500 in 11 seconds. Anyone, not only the seed nodes, could make them quickly and publish a longer chain, choosing which claims go first and the first stake modifier (L-5). No coins can be taken: claims left out stay in the memory pool | OPEN: decision for Tim before launch |
+
 ## Appendix A. Supply and distribution at launch
 
 Part of the HempCoin (THC) chain audit, December 2026. Revised December 18, 2026 for the snapshot at THC block
