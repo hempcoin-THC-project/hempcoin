@@ -4995,7 +4995,7 @@ void ThcToolsPage::findTokensDialog()
             UniValue tf(UniValue::VOBJ); tf.pushKV("topics", topics);
             UniValue p(UniValue::VARR); p.push_back(0); p.push_back(-1); p.push_back(UniValue(UniValue::VOBJ)); p.push_back(tf);
             UniValue logs;
-            try { logs = rpc("searchlogs", p, false); } catch (...) { no_log = true; break; }
+            try { logs = rpc("searchlogs", p, false); } catch (...) { if (rpcError(std::current_exception()).contains("indexing disabled")) { no_log = true; break; } continue; }
             for (size_t k = 0; k < logs.size(); ++k) {
                 const UniValue& lg = logs[k]["log"];
                 for (size_t j = 0; j < lg.size(); ++j)
@@ -5416,6 +5416,7 @@ int ThcToolsPage::autoAddTokens()
     if (ids.empty()) return 0;
     int tip = 0;
     try { tip = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>(); } catch (...) { return 0; }
+    if (tip < 1) return 0;   // before launch there is nothing to look at (and a search of block 0 alone is refused)
     int from = st.value(key + "/scanHeight", 0).toInt();
     from = (int)ids.size() != st.value(key + "/scanVaults", 0).toInt() ? 0 : std::max(0, from - 10);
     const QStringList ignored = st.value(key + "/ignored").toStringList();
@@ -5425,7 +5426,11 @@ int ThcToolsPage::autoAddTokens()
         UniValue tf(UniValue::VOBJ); tf.pushKV("topics", topics);
         UniValue p(UniValue::VARR); p.push_back(from); p.push_back(tip); p.push_back(UniValue(UniValue::VOBJ)); p.push_back(tf);
         UniValue logs;
-        try { logs = rpc("searchlogs", p, false); } catch (...) { tokenScanOff = true; return 0; }   // event log off
+        try { logs = rpc("searchlogs", p, false); } catch (...) {
+            // Stop for this session only when the node keeps no event log; any other error is tried again next minute.
+            if (rpcError(std::current_exception()).contains("indexing disabled")) tokenScanOff = true;
+            return 0;
+        }
         for (size_t i = 0; i < logs.size(); ++i) {
             const UniValue& lg = logs[i]["log"];
             for (size_t j = 0; j < lg.size(); ++j) {
