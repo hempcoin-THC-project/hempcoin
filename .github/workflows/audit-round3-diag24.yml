@@ -1,0 +1,30 @@
+# Audit round 3, R3-6 recheck (December 30, 2026): which bytes still differ between two clean build 24 wallet apps.
+# Read only: never publishes, never touches a server.
+name: Audit round 3 build 24 wallet diff
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-diag24.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: builds, run-id: 52847405753, github-token: '${{ github.token }}' }
+      - name: Differing bytes, the text around them, and which section they are in
+        run: |
+          A=builds/repro-a/hempcoin-qt; B=builds/repro-b/hempcoin-qt
+          cmp -l $A $B | awk '{print $1}' | tr '\n' ' '; echo
+          readelf -SW $A | awk '$2 ~ /^\./ {print $2, $4, $5, $6}' > sections
+          for off in $(cmp -l $A $B | awk 'NR==1 || $1>p+64 {print $1} {p=$1}'); do
+            o=$((off-1)); sec=$(awk -v o=$o '{s=strtonum("0x"$3); z=strtonum("0x"$4); if (o>=s && o<s+z) print $1}' sections)
+            echo "== byte $off in section $sec"; s=$((off-64)); dd if=$A bs=1 skip=$s count=128 2>/dev/null | xxd; echo "-- b"; dd if=$B bs=1 skip=$s count=128 2>/dev/null | xxd
+          done
+          echo "== date like strings that differ:"; strings -n 6 $A | sort > sa; strings -n 6 $B | sort > sb; diff sa sb | head -30
