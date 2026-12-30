@@ -213,13 +213,13 @@ def genesis_flow(w=830, h=210):
 
 def quantum_timeline(w=830, h=232):
     L, R = 10, 10
-    span = 10.7
+    span = 3.4
     X = lambda yr: L + (w - L - R) * yr / span
     y = 76
     out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="The quantum migration path" style="{FONT}">']
     segs = [(0, 1.5, G, 'Claim window', 'Carried over coins can only move into vaults.'),
-            (1.5, 10, B, 'Phase A: no new single key outputs', 'From block 1,480,000 payments can no longer create new single key old style outputs. Old coins still move, into vaults.'),
-            (10, span, Y, 'Frozen', 'Old style coins freeze at block 9,860,000 if the canary never fell first.')]
+            (1.5, 3, B, 'Phase A: no new single key outputs', 'From block 1,480,000 payments can no longer create new single key old style outputs. Old coins still move, into vaults.'),
+            (3, span, Y, 'Frozen', 'Old style coins freeze at block 2,960,000, never before January 1, 2030, if the canary never fell first. Late owners can still move them into a vault by commit and reveal.')]
     for a0, a1, c, t, tip in segs:
         out.append(f'<g class="tip" data-tip="{esc(tip)}"><rect x="{X(a0)+1:.1f}" y="{y-16}" width="{X(a1)-X(a0)-2:.1f}" height="32" rx="7" fill="{c}" fill-opacity="0.88"/></g>')
         if a1 - a0 > 0.9:
@@ -227,14 +227,14 @@ def quantum_timeline(w=830, h=232):
     # labels: launch and backstop above, Phase A below so they never touch
     out.append(f'<text x="{X(0)}" y="{y-50}" fill="{TXT}" font-size="15" font-weight="700">Launch</text>')
     out.append(f'<text x="{X(0)}" y="{y-31}" fill="{MUTED}" font-size="12.5">Vaults live from block 0</text>')
-    out.append(f'<text x="{X(10)}" y="{y-50}" fill="{TXT}" font-size="15" font-weight="700" text-anchor="end">Backstop</text>')
-    out.append(f'<text x="{X(10)}" y="{y-31}" fill="{MUTED}" font-size="12.5" text-anchor="end">Block 9,860,000, about 10 years</text>')
+    out.append(f'<text x="{X(3)}" y="{y-50}" fill="{TXT}" font-size="15" font-weight="700" text-anchor="end">Backstop</text>')
+    out.append(f'<text x="{X(3)}" y="{y-31}" fill="{MUTED}" font-size="12.5" text-anchor="end">Block 2,960,000, not before Jan 1, 2030</text>')
     out.append(f'<line x1="{X(1.5):.1f}" y1="{y+16}" x2="{X(1.5):.1f}" y2="{y+34}" stroke="{TXT}" stroke-width="1.5"/>')
     out.append(f'<text x="{X(1.5)-6:.1f}" y="{y+50}" fill="{TXT}" font-size="15" font-weight="700">Phase A</text>')
     out.append(f'<text x="{X(1.5)-6:.1f}" y="{y+68}" fill="{MUTED}" font-size="12.5">Block 1,480,000, about 18 months</text>')
     cy = y + 112
-    out.append(f'<rect x="{X(0)}" y="{cy-2}" width="{X(10)-X(0):.1f}" height="4" rx="2" fill="{M}" opacity="0.55"/>')
-    out.append(f'<g class="tip" data-tip="The canary: a coin in block 729 locked by a key nobody holds. If it is ever spent, old style coins freeze from the next block, whenever that happens."><circle cx="{X(6.6):.1f}" cy="{cy}" r="9" fill="{M}" stroke="#0c1e0e" stroke-width="3"/></g>')
+    out.append(f'<rect x="{X(0)}" y="{cy-2}" width="{X(span)-X(0):.1f}" height="4" rx="2" fill="{M}" opacity="0.55"/>')
+    out.append(f'<g class="tip" data-tip="The canary: a coin in block 729 locked by a key nobody holds. If it is ever spent, old style coins freeze from the next block, whenever that happens."><circle cx="{X(2.3):.1f}" cy="{cy}" r="9" fill="{M}" stroke="#0c1e0e" stroke-width="3"/></g>')
     out.append(f'<text x="{X(0)}" y="{cy-14}" fill="{TXT}" font-size="14" font-weight="700">Quantum canary, at any time</text>')
     out.append(f'<text x="{X(0)}" y="{cy+26}" fill="{MUTED}" font-size="12.5">If it is ever spent, old style coins freeze from the next block. Vault coins never freeze.</text>')
     out.append('</svg>')

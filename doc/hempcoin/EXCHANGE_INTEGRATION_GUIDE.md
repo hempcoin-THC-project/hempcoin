@@ -44,7 +44,7 @@ Three consensus rules matter for custody. None can be moved by a vote, key or pe
 | --- | --- | --- |
 | Phase A | Block 1,480,000, about 18 months after launch | Payments can no longer create new P2PK, P2PKH, P2WPKH or P2TR (taproot) outputs. Withdrawals to those address types are refused by the network, so validate addresses before queuing. Old coins still move, and P2SH and P2WSH still work |
 | Canary | Any time | A coin no one has the key for sits in block 729. If it is ever spent, elliptic curve keys are broken and every old style coin freezes from the next block. Vault coins keep moving |
-| Backstop | Block 9,860,000, about 10 years after launch | Old style coins freeze if the canary never fell |
+| Backstop | Block 2,960,000, never before January 1, 2030 | Old style coins freeze if the canary never fell |
 
 If you keep standard P2WSH multisig custody for now, it works until the freeze. Moving hot and cold storage to vaults before Phase A removes the risk entirely, and the setup below does that with tools you already use.
 

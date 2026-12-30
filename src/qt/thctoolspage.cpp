@@ -945,6 +945,9 @@ void ThcToolsPage::refresh()
         autoRenewLast = QDateTime::currentSecsSinceEpoch();
         QTimer::singleShot(20000, this, &ThcToolsPage::autoRenewNames);
     }
+    if (walletModel && clientModel && !rescueAsked && !clientModel->node().isInitialBlockDownload()) {
+        QTimer::singleShot(25000, this, &ThcToolsPage::checkRescueReady);
+    }
     try {
         int h = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>();
         heightValue->setText(QLocale(QLocale::English).toString(h));
@@ -1148,6 +1151,13 @@ void ThcToolsPage::toggleStaking()
 void ThcToolsPage::protectCoins()
 {
     if (!walletModel) return;
+    try {
+        // After the freeze old style coins can only move by the two step rescue.
+        if (rpc("getquantumstatus", UniValue(UniValue::VARR), false)["legacy_frozen"].get_bool()) {
+            rescueFrozenCoins();
+            return;
+        }
+    } catch (...) {}
     WalletModel::UnlockContext ctx(walletModel->requestUnlock());
     if (!ctx.isValid()) return;
     try {
@@ -2254,6 +2264,151 @@ void ThcToolsPage::thcNames()
     showMine();
     d->show();
     fit();
+}
+
+static QString RescueWait(int blocks)
+{
+    const int hours = (int)((blocks * 32LL + 3599) / 3600);
+    if (hours >= 48) return QObject::tr("about %1 days").arg((hours + 23) / 24);
+    return QObject::tr("about %1 hours").arg(std::max(1, hours));
+}
+
+void ThcToolsPage::checkRescueReady()
+{
+    if (!walletModel || rescueAsked) return;
+    const QStringList pending = QSettings().value(namesKey("thcRescue", walletModel)).toStringList();
+    if (pending.isEmpty()) return;
+    int height = 0;
+    try { height = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>(); } catch (...) { return; }
+    int ready = 0;
+    for (const QString& e : pending) if (e.section('|', 4, 4).toInt() <= height) ++ready;
+    if (ready == 0) return;
+    rescueAsked = true;
+    if (QMessageBox::question(this, tr("Rescue old coins"),
+            tr("Step 2 of your old coin rescue is ready for %1 old address(es). Move them into their vaults now?").arg(ready))
+        == QMessageBox::Yes) rescueFrozenCoins();
+}
+
+void ThcToolsPage::rescueFrozenCoins()
+{
+    if (!walletModel) return;
+    const QString key = namesKey("thcRescue", walletModel);
+    QStringList pending = QSettings().value(key).toStringList();   // old|vault|commit txid|amount|step 2 from height
+    int height = 0;
+    try { height = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>(); } catch (...) {}
+
+    if (!pending.isEmpty()) {
+        int ready = 0, longest = 0;
+        for (const QString& e : pending) {
+            const int from = e.section('|', 4, 4).toInt();
+            if (from <= height) ++ready; else longest = std::max(longest, from - height);
+        }
+        if (ready == 0) {
+            QMessageBox::information(this, tr("Rescue old coins"),
+                tr("Step 1 is done. Step 2 opens in %1 (block %2). Leave the wallet open or come back then; it will ask you when it is ready.")
+                    .arg(RescueWait(longest)).arg(height + longest));
+            return;
+        }
+        if (QMessageBox::question(this, tr("Rescue old coins"),
+                tr("Step 2: move the coins of %1 old address(es) into their vault addresses now?").arg(ready)) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        QStringList left, errors;
+        int done = 0;
+        for (const QString& e : pending) {
+            if (e.section('|', 4, 4).toInt() > height) { left << e; continue; }
+            UniValue p(UniValue::VARR);
+            p.push_back(e.section('|', 1, 1).toStdString());
+            p.push_back(e.section('|', 2, 2).toStdString());
+            p.push_back(e.section('|', 3, 3).toStdString());
+            p.push_back(e.section('|', 0, 0).toStdString());
+            try {
+                rpc("rescuelegacycoins", p);
+                ++done;
+            } catch (...) {
+                left << e;
+                errors << e.section('|', 0, 0) + ": " + rpcError(std::current_exception());
+            }
+        }
+        QSettings().setValue(key, left);
+        QString msg = tr("Done. %1 old address(es) are moving into their own vault addresses and will show after the next block.").arg(done);
+        if (!errors.isEmpty()) msg += tr("\n\nNot moved yet (press the button again later):\n%1").arg(errors.join("\n"));
+        QMessageBox::information(this, tr("Rescue old coins"), msg);
+        if (done > 0) showBackupPrompt();
+        refresh();
+        return;
+    }
+
+    // Step 1: one commitment per old address, each into its own new vault address (one to one, nothing combined).
+    WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+    if (!ctx.isValid()) return;
+    try {
+        UniValue lp(UniValue::VARR);
+        lp.push_back(1);
+        const UniValue u = rpc("listunspent", lp);
+        std::map<std::string, CAmount> old;
+        CAmount total = 0;
+        for (size_t i = 0; i < u.size(); ++i) {
+            const UniValue& c = u[i];
+            const std::string a = c["address"].isStr() ? c["address"].get_str() : std::string();
+            if (a.empty() || IsVaultAddress(a)) continue;
+            const CAmount v = AmountFromValue(c["amount"]);
+            old[a] += v;
+            total += v;
+        }
+        if (old.empty()) {
+            QMessageBox::information(this, tr("Rescue old coins"), tr("This wallet has no frozen old style coins. Everything is already in your vault."));
+            return;
+        }
+        if (QMessageBox::question(this, tr("Rescue old coins"),
+                tr("Old style coins froze to protect them from quantum computers. Yours can still move into your vault in two steps:\n\n"
+                   "Step 1 (now): the wallet publishes a sealed claim for each old address. It hides your old key, so nobody else can take the coins.\n"
+                   "Step 2 (about a day later): the coins move into their own vault addresses.\n\n"
+                   "%1 THC from %2 old address(es). Step 1 needs a few THC already in your vault to pay its small fee. Start step 1?")
+                    .arg(fmtThc(total / 1e8, 8)).arg((int)old.size())) != QMessageBox::Yes) return;
+        QStringList errors;
+        bool need_funds = false;
+        int started = 0, from_max = 0;
+        for (const auto& [a, v] : old) {
+            try {
+                UniValue lab(UniValue::VARR);
+                lab.push_back(ClaimLabel(a));
+                const std::string vaddr = rpc("getnewvaultaddress", lab).get_str();
+                UniValue p(UniValue::VARR);
+                p.push_back(vaddr);
+                p.push_back(UniValue());
+                p.push_back(UniValue());
+                p.push_back(a);
+                const UniValue r = rpc("rescuelegacycoins", p);
+                const int from = r["reveal_from_height"].getInt<int>();
+                pending << QString::fromStdString(a + "|" + vaddr + "|" + r["txid"].get_str() + "|" + r["amount"].getValStr()) + "|" + QString::number(from);
+                from_max = std::max(from_max, from);
+                ++started;
+            } catch (...) {
+                const QString e = rpcError(std::current_exception());
+                if (e.contains("needs a few THC")) { need_funds = true; break; }
+                errors << QString::fromStdString(a) + ": " + e;
+            }
+        }
+        QSettings().setValue(key, pending);
+        QString msg;
+        if (started > 0) {
+            msg = tr("Step 1 is sent for %1 old address(es). Step 2 opens in %2 (block %3). The wallet will ask you when it is ready.")
+                      .arg(started).arg(RescueWait(std::max(0, from_max - height))).arg(from_max);
+        }
+        if (need_funds) {
+            std::string addr;
+            try { addr = rpc("getnewvaultaddress", UniValue(UniValue::VARR)).get_str(); } catch (...) {}
+            msg += (msg.isEmpty() ? QString() : QString("\n\n")) +
+                   tr("Step 1 needs a few THC (about 2) in your vault to pay its fee. Have someone send a little THC to your vault address:\n\n%1\n\nThen press the button again.")
+                       .arg(QString::fromStdString(addr));
+        }
+        if (!errors.isEmpty()) msg += tr("\n\nNot started:\n%1").arg(errors.join("\n"));
+        QMessageBox::information(this, tr("Rescue old coins"), msg);
+    } catch (...) {
+        QMessageBox::warning(this, tr("Rescue old coins"), tr("The rescue did not go through: %1").arg(rpcError(std::current_exception())));
+    }
+    refresh();
 }
 
 void ThcToolsPage::autoRenewNames()

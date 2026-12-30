@@ -91,7 +91,7 @@ Most of the chain was audited before launch. These checks need the live mainnet 
 | Every new build | Full test suite and fuzzing on the release, release checksums, inherited security advisories | Sections 9 and F |
 | Every 3 months | Bitcoin Core and Qtum advisories, library updates, outside scans of servers and websites, supply check against the rules, decentralization numbers | Quarterly update |
 | Block 1,480,000 (about 18 months) | Phase A: no new old style outputs. Checked on testnet first | Upgrade report |
-| Never before January 1, 2037 | Backstop freeze at block 9,860,000; circulating supply leaves frozen coins out (K-1). The canary coin is watched all along | Upgrade report |
+| Never before January 1, 2030 | Backstop freeze at block 2,960,000; circulating supply leaves frozen coins out (K-1). The canary coin is watched all along | Upgrade report |
 | January 8, 2027 | Replies from the Bittrex estates to the December 17 notice (J-1) | Update to Appendix J.10 |
 
 ## L.7 Open before mainnet

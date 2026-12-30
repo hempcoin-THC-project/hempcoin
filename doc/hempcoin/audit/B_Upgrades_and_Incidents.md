@@ -10,7 +10,7 @@ the project's sign off.
 * There are no admin keys. No person can freeze, move or reverse anyone's coins, and no contract on the chain can
   change block size, gas or fee rules (audit report section 4).
 * The only freeze in the rules applies to everyone the same way and is published years ahead: unmoved old style coins
-  freeze at the backstop (block 9,860,000 and never before January 1, 2037), or earlier only if the public quantum
+  freeze at the backstop (block 2,960,000 and never before January 1, 2030), or earlier only if the public quantum
   canary coin is spent (appendix A.4).
 
 ## B.2 How a rule change happens

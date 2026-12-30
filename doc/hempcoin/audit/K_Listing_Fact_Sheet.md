@@ -53,8 +53,8 @@ Actual issuance in any year varies with the jackpot draws. On the live testnet t
 the coin (Appendix E).
 
 **Circulating supply method, to fix before mainnet.** Today both endpoints return the same number: everything ever
-minted. That is right until old style coins can freeze. From the backstop (block 9,860,000 and never before January 1,
-2037), or earlier if the canary coin is ever spent, frozen coins can never move and should be left out of circulating
+minted. That is right until old style coins can freeze. From the backstop (block 2,960,000 and never before January 1,
+2030), or earlier if the canary coin is ever spent, frozen coins can never move and should be left out of circulating
 supply. The endpoint should subtract them then, and the method should be published.
 
 ## K.3 Distribution at launch

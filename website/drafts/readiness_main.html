@@ -10,7 +10,7 @@
 <tr><td>Stage</td><td>Public testnet live since December 11, 2026. Mainnet starts with post quantum vaults as the default, not an option.</td></tr>
 <tr><td>Usable today</td><td>Yes, natively. The testnet wallet makes vault addresses by default.</td></tr>
 <tr><td>Signature schemes</td><td>ML-DSA-44 (NIST FIPS 204, lattice based) for everyday vaults and staking blocks. SLH-DSA-SHA2-128s (NIST FIPS 205, hash based) for the maximum safety vault.</td></tr>
-<tr><td>Signs with</td><td>Post quantum keys for every new coin. Old style ECDSA keys only to claim coins carried over from the old chain, into a vault, until a published freeze date.</td></tr>
+<tr><td>Signs with</td><td>Post quantum keys for every new coin. Old style ECDSA keys only to claim coins carried over from the old chain, into a vault, until the freeze (block 2,960,000, never before January 1, 2030).</td></tr>
 <tr><td>Key exposure</td><td>A vault address is the SHA256 of its public key, so the key shows only when coins move. With a post quantum key, a visible key gives an attacker nothing to work with.</td></tr>
 <tr><td>Key rotation</td><td>Move coins to a new vault in one step. Every vault comes back from one set of 24 words.</td></tr>
 <tr><td>Encrypted messages</td><td>Wallet to wallet messages use ML-KEM-768 and ML-DSA-44 and never touch the chain.</td></tr>
@@ -26,7 +26,7 @@
 <h3>Blocks signed with post quantum keys</h3>
 <p>Proof of stake blocks are signed by the staker's vault key with ML-DSA, so block making is post quantum too, not only payments.</p>
 <h3>Old coins: carried over one to one, then into vaults</h3>
-<p>Every address from the old chain was carried over one to one. A holder claims with the old key once, and the coins go straight into a vault: the rules refuse any other destination for carried over coins. A public quantum canary coin is locked with a weak old style key. If it is ever spent, old style coins freeze from the next block and vault coins keep moving. Otherwise unmoved old style coins freeze at a backstop height published in the code, set before mainnet. A rescue path for honest late owners is planned in the same rules.</p>
+<p>Every address from the old chain was carried over one to one. A holder claims with the old key once, and the coins go straight into a vault: the rules refuse any other destination for carried over coins. A public quantum canary coin is locked with a weak old style key. If it is ever spent, old style coins freeze from the next block and vault coins keep moving. Otherwise unmoved old style coins freeze at block 2,960,000, and never before January 1, 2030. Late owners can still move frozen coins, only into vaults, by commit and reveal: a sealed claim first, the key about a day later, so an attacker who sees the key can not get ahead of them.</p>
 <h3>Contracts follow the same rule</h3>
 <p>HempCoin runs smart contracts. Contracts that guard value, like THC names and the bridge vault, know people by their vault only. They never use the elliptic curve tools inherited from Ethereum, and a test checks this on every build.</p>
 </div></div></section>
@@ -38,10 +38,9 @@
 <li>Try it with practice coins on the <a href="testnet.html">Seedling testnet</a>, and see vault totals live on the <a href="https://explorer.hempcoin.org" rel="noopener">explorer</a>.</li>
 <li>Found a problem? The <a href="bounty.html">bug bounty</a> is live.</li>
 </ul></div></div></section>
-<section class="s5 field"><div class="in"><div class="sh5"><h2>Coming next</h2><p class="lede5">Built on the testnet first, then into the mainnet rules.</p></div><div class="doc5"><ul>
-<li>Hedged signing: fresh randomness in every signature, the FIPS 204 default.</li>
+<section class="s5 field"><div class="in"><div class="sh5"><h2>Built into the mainnet rules</h2><p class="lede5">Built and tested, going live with mainnet.</p></div><div class="doc5"><ul>
 <li>One signature per block, which cuts the size of every block nearly in half.</li>
-<li>The rescue path for frozen old coins, and the final freeze date.</li>
-<li>Upgrade hooks, so a better post quantum scheme can be added later without starting over.</li>
-</ul><p><b>No vote, key or person can ever raise the 300M cap.</b></p><div class="btns5"><a class="b5 gold" href="testnet.html">Try the testnet</a><a class="b5 line" href="audit.html">See the proof</a></div></div></div></section>
+<li>The rescue path for frozen old coins, and the final freeze date: never before January 1, 2030.</li>
+<li>Upgrade hooks: address versions kept for new vault types, switched on by staker vote, so a better post quantum scheme can be added later without starting over.</li>
+</ul><p><b>Coming next:</b> hedged signing, fresh randomness in every signature, the FIPS 204 default.</p><p><b>No vote, key or person can ever raise the 300M cap.</b></p><div class="btns5"><a class="b5 gold" href="testnet.html">Try the testnet</a><a class="b5 line" href="audit.html">See the proof</a></div></div></div></section>
 </main>

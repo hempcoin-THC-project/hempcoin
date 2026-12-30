@@ -351,8 +351,8 @@ addresses hold small amounts. The figures describe addresses only.
 8,896 addresses holding 63,985,699 THC (23.41% of supply) had not moved since 2019 on the old chain. They are carried
 over like every other address. 27 of the largest 100 addresses are dormant (23,731,224 THC).
 
-Old style coins must move into a post quantum vault before the backstop: block 9,860,000 (about ten years after
-launch, and never before January 1, 2037), or earlier if the public quantum canary coin is ever spent. Unmoved old
+Old style coins must move into a post quantum vault before the backstop: block 2,960,000 (about three years after
+launch, and never before January 1, 2030), or earlier if the public quantum canary coin is ever spent. Unmoved old
 style coins are then frozen for good. The schedule is in the code and in doc/hempcoin/QUANTUM_UPGRADE.md.
 
 ## A.5 How to check this yourself
@@ -376,7 +376,7 @@ the project's sign off.
 * There are no admin keys. No person can freeze, move or reverse anyone's coins, and no contract on the chain can
   change block size, gas or fee rules (audit report section 4).
 * The only freeze in the rules applies to everyone the same way and is published years ahead: unmoved old style coins
-  freeze at the backstop (block 9,860,000 and never before January 1, 2037), or earlier only if the public quantum
+  freeze at the backstop (block 2,960,000 and never before January 1, 2030), or earlier only if the public quantum
   canary coin is spent (appendix A.4).
 
 ## B.2 How a rule change happens
@@ -1024,8 +1024,8 @@ records that no person or group has a claim to these coins, and write that down.
 **5. Old public statements. Moderate until checked.** Collect and review old announcements for promises about price,
 listings or profits (J.3.3 b and c).
 
-**6. The freeze of unmoved old style coins. Low to moderate.** About ten years' notice, a fixed date no earlier than
-January 1, 2037, and a published reason (quantum risk) make this defensible. It still takes away the use of coins.
+**6. The freeze of unmoved old style coins. Low to moderate.** About three years' notice, a fixed date no earlier than
+January 1, 2030, a published reason (quantum risk) and a rescue path for late owners (commit and reveal, into vaults only) make this defensible. It still takes away the use of coins.
 Notice should be repeated widely and well before each stage (Appendix B).
 
 **7. No legal entity. Practical.** Exchanges need someone to sign listing agreements, and MiCA needs a legal person.
@@ -1167,8 +1167,8 @@ Actual issuance in any year varies with the jackpot draws. On the live testnet t
 the coin (Appendix E).
 
 **Circulating supply method, to fix before mainnet.** Today both endpoints return the same number: everything ever
-minted. That is right until old style coins can freeze. From the backstop (block 9,860,000 and never before January 1,
-2037), or earlier if the canary coin is ever spent, frozen coins can never move and should be left out of circulating
+minted. That is right until old style coins can freeze. From the backstop (block 2,960,000 and never before January 1,
+2030), or earlier if the canary coin is ever spent, frozen coins can never move and should be left out of circulating
 supply. The endpoint should subtract them then, and the method should be published.
 
 ## K.3 Distribution at launch
@@ -1320,7 +1320,7 @@ Most of the chain was audited before launch. These checks need the live mainnet 
 | Every new build | Full test suite and fuzzing on the release, release checksums, inherited security advisories | Sections 9 and F |
 | Every 3 months | Bitcoin Core and Qtum advisories, library updates, outside scans of servers and websites, supply check against the rules, decentralization numbers | Quarterly update |
 | Block 1,480,000 (about 18 months) | Phase A: no new old style outputs. Checked on testnet first | Upgrade report |
-| Never before January 1, 2037 | Backstop freeze at block 9,860,000; circulating supply leaves frozen coins out (K-1). The canary coin is watched all along | Upgrade report |
+| Never before January 1, 2030 | Backstop freeze at block 2,960,000; circulating supply leaves frozen coins out (K-1). The canary coin is watched all along | Upgrade report |
 | January 8, 2027 | Replies from the Bittrex estates to the December 17 notice (J-1) | Update to Appendix J.10 |
 
 ## L.7 Open before mainnet

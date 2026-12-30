@@ -101,6 +101,11 @@ private:
     bool autoRenewDeclined{false};   // asked for the password once this session and the holder said no
     //! THC names: renew this wallet's names that have under 60 days left, if auto renew is on for them.
     void autoRenewNames();
+    //! After the freeze: move frozen old style coins into vaults in two steps (commit, then reveal about a day later).
+    void rescueFrozenCoins();
+    //! Ask once per session when a rescue's step 2 is ready.
+    void checkRescueReady();
+    bool rescueAsked{false};
     bool vaultStakingOn{false};
     //! Start or stop staking this wallet's vault coins. Returns an error text, empty on success.
     QString startVaultStaking();

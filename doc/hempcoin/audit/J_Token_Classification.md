@@ -315,8 +315,8 @@ records that no person or group has a claim to these coins, and write that down.
 **5. Old public statements. Moderate until checked.** Collect and review old announcements for promises about price,
 listings or profits (J.3.3 b and c).
 
-**6. The freeze of unmoved old style coins. Low to moderate.** About ten years' notice, a fixed date no earlier than
-January 1, 2037, and a published reason (quantum risk) make this defensible. It still takes away the use of coins.
+**6. The freeze of unmoved old style coins. Low to moderate.** About three years' notice, a fixed date no earlier than
+January 1, 2030, a published reason (quantum risk) and a rescue path for late owners (commit and reveal, into vaults only) make this defensible. It still takes away the use of coins.
 Notice should be repeated widely and well before each stage (Appendix B).
 
 **7. No legal entity. Practical.** Exchanges need someone to sign listing agreements, and MiCA needs a legal person.

@@ -70,8 +70,8 @@ addresses hold small amounts. The figures describe addresses only.
 8,896 addresses holding 63,985,699 THC (23.41% of supply) had not moved since 2019 on the old chain. They are carried
 over like every other address. 27 of the largest 100 addresses are dormant (23,731,224 THC).
 
-Old style coins must move into a post quantum vault before the backstop: block 9,860,000 (about ten years after
-launch, and never before January 1, 2037), or earlier if the public quantum canary coin is ever spent. Unmoved old
+Old style coins must move into a post quantum vault before the backstop: block 2,960,000 (about three years after
+launch, and never before January 1, 2030), or earlier if the public quantum canary coin is ever spent. Unmoved old
 style coins are then frozen for good. The schedule is in the code and in doc/hempcoin/QUANTUM_UPGRADE.md.
 
 ## A.5 How to check this yourself

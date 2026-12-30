@@ -24,6 +24,7 @@
 #include <univalue.h>
 
 #include <map>
+#include <optional>
 #include <set>
 
 namespace wallet {
@@ -42,7 +43,7 @@ struct LegacyCoin {
 };
 
 //! The wallet's old style single key coins (P2PKH and P2WPKH) with a known public key, oldest first.
-std::vector<LegacyCoin> WalletLegacyCoins(const CWallet& wallet, int max_height) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet)
+std::vector<LegacyCoin> WalletLegacyCoins(const CWallet& wallet, int max_height, const CScript* only = nullptr) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet)
 {
     std::vector<LegacyCoin> coins;
     CoinFilterParams fp;
@@ -51,6 +52,7 @@ std::vector<LegacyCoin> WalletLegacyCoins(const CWallet& wallet, int max_height)
         if (o.depth < 1) continue;
         const int h = wallet.GetLastBlockHeight() - o.depth + 1;
         if (max_height >= 0 && h > max_height) continue;
+        if (only && o.txout.scriptPubKey != *only) continue;
         std::vector<std::vector<unsigned char>> sol;
         const TxoutType type = Solver(o.txout.scriptPubKey, sol);
         if (type != TxoutType::PUBKEYHASH && type != TxoutType::WITNESS_V0_KEYHASH) continue;
@@ -96,6 +98,7 @@ RPCHelpMan rescuelegacycoins()
             {"vault", RPCArg::Type::STR, RPCArg::Optional::NO, "The thc1z vault address that receives the coins"},
             {"commit_txid", RPCArg::Type::STR_HEX, RPCArg::Optional::OMITTED, "Step 2: the txid step 1 returned"},
             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::OMITTED, "Step 2: the amount step 1 returned"},
+            {"from_address", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "Only rescue the coins of this one old address (one old address to one vault address). Use the same value in both steps."},
         },
         RPCResult{RPCResult::Type::OBJ, "", "", {
             {RPCResult::Type::STR, "step", "commit or reveal"},
@@ -119,13 +122,21 @@ RPCHelpMan rescuelegacycoins()
     const CScript vault_script = GetScriptForDestination(dest);
     if (!IsValidDestination(dest) || !vault_script.IsThcVault()) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "vault must be a thc1 vault address");
 
+    std::optional<CScript> only;
+    if (!request.params[3].isNull()) {
+        const CTxDestination from = DecodeDestination(request.params[3].get_str());
+        if (!IsValidDestination(from)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "from_address is not a valid address");
+        only = GetScriptForDestination(from);
+    }
+    const CScript* only_ptr = only ? &*only : nullptr;
+
     LOCK(wallet.cs_wallet);
     EnsureWalletIsUnlocked(wallet);
     const int tip = wallet.GetLastBlockHeight();
 
     if (request.params[1].isNull()) {
         // ---- Step 1: commit ----
-        std::vector<LegacyCoin> coins = WalletLegacyCoins(wallet, -1);
+        std::vector<LegacyCoin> coins = WalletLegacyCoins(wallet, -1, only_ptr);
         if (coins.empty()) throw JSONRPCError(RPC_WALLET_ERROR, "This wallet has no old style coins (P2PKH or P2WPKH) to rescue");
         std::set<std::vector<unsigned char>> keys;
         CAmount in = 0;
@@ -198,7 +209,7 @@ RPCHelpMan rescuelegacycoins()
     std::map<COutPoint, Coin> spent;
     std::set<uint256> used;
     size_t n_coins = 0;
-    for (const auto& c : WalletLegacyCoins(wallet, commit_height)) {
+    for (const auto& c : WalletLegacyCoins(wallet, commit_height, only_ptr)) {
         const uint256 want = ThcRescueCommitment(c.pubkey, outputs_hash);
         if (!commits.count(want)) continue;
         mtx.vin.emplace_back(c.outpoint);

@@ -16,7 +16,9 @@ Phase A. From block 1,480,000 (about 18 months in) ordinary transactions can no 
 
 The canary. Block 729, the last proof of work block, holds one fixed coinbase: no reward, one zero value output paying a public key nobody holds the private key for. The key is the first valid curve point from SHA256("THC quantum canary v1" plus a counter), so anyone can check that no one chose it. Anyone can add a bounty by paying that key. A valid signature for it can only come from breaking elliptic curve keys, so if it is ever spent, every old style coin freezes from the next block on. Vault coins keep moving. The bounty can only be taken in the same transaction that spends the canary, so nobody can collect it quietly. Pending old style spends are dropped from every mempool at that moment, so staking never stalls.
 
-The backstop. If the canary is never touched, old style coins freeze at block 9,860,000, about ten years in.
+The backstop. If the canary is never touched, old style coins freeze at block 2,960,000, and never before January 1, 2030.
+
+The rescue path. A late owner can still move frozen old style coins, only into vaults, in two steps. Step 1 publishes a sealed commitment that hides the old public key and names the exact vault outputs. Step 2, at least 2,700 blocks (about a day) later, reveals the key and signs. Step 1 is paid from a few THC already in a vault, since the frozen coins can not pay for it. A quantum attacker who first sees the key in step 2 can not use it, because a new commitment of his own would have to wait a day while the owner's goes through. In the wallet this is the same Protect button: after the freeze it runs the two steps, one old address to one vault address.
 
 Nobody can move these dates. They are consensus rules with no switch, key or vote behind them.
 

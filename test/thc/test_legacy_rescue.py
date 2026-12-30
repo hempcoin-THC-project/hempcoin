@@ -40,7 +40,7 @@ def main():
                f'-thclegacyrescue=1:{WAIT}', '-txindex']
     a.start()
     try:
-        for w in ('m', 'w', 'x'):
+        for w in ('m', 'w', 'x', 'y'):
             a.rpc('createwallet', w)
         mine_addr = a.rpc('getnewaddress', '', 'legacy', wallet='m')
         mine(a, 2120, mine_addr)
@@ -51,7 +51,10 @@ def main():
         x_old = a.rpc('getnewaddress', '', 'legacy', wallet='x')
         x_vault = a.rpc('getnewvaultaddress', 'fees', wallet='x')
         x_save = a.rpc('getnewvaultaddress', 'x rescued', wallet='x')
-        for addr, amt in ((pkh, 100), (wpkh, 50), (fee_vault, 20), (x_old, 30), (x_vault, 20)):
+        y1 = a.rpc('getnewaddress', '', 'legacy', wallet='y')
+        y2 = a.rpc('getnewaddress', '', 'bech32', wallet='y')
+        y_fee = a.rpc('getnewvaultaddress', 'fees', wallet='y')
+        for addr, amt in ((pkh, 100), (wpkh, 50), (fee_vault, 20), (x_old, 30), (x_vault, 20), (y1, 40), (y2, 25), (y_fee, 20)):
             a.rpc('sendtoaddress', addr, amt, wallet='m')
         mine(a, 1, mine_addr)
 
@@ -142,6 +145,23 @@ def main():
         r3 = a.rpc('rescuelegacycoins', x_save, rx['txid'], rx['amount'], wallet='x')
         mine(a, 1, mine_addr)
         t.check("R10 the attacker's own rescue still works without it", r3['step'] == 'reveal' and float(a.rpc('getreceivedbyaddress', x_save, 1, wallet='x')) == float(rx['amount']), str(r3))
+
+        # R12: one old address to one vault address (what the wallet app does): from_address limits a rescue to one key.
+        yv1 = a.rpc('getnewvaultaddress', 'from y1', wallet='y')
+        yv2 = a.rpc('getnewvaultaddress', 'from y2', wallet='y')
+        s1 = a.rpc('rescuelegacycoins', yv1, None, None, y1, wallet='y')
+        mine(a, 1, mine_addr)
+        s2 = a.rpc('rescuelegacycoins', yv2, None, None, y2, wallet='y')
+        t.check('R12 step 1 with from_address commits only that old address',
+                s1['keys'] == 1 and s1['coins'] == 1 and 39.9 < float(s1['amount']) < 40.1 and s2['keys'] == 1 and 24.9 < float(s2['amount']) < 25.1, f'{s1} {s2}')
+        mine(a, WAIT + 1, mine_addr)
+        e1 = a.rpc('rescuelegacycoins', yv1, s1['txid'], s1['amount'], y1, wallet='y')
+        e2 = a.rpc('rescuelegacycoins', yv2, s2['txid'], s2['amount'], y2, wallet='y')
+        mine(a, 1, mine_addr)
+        g1 = float(a.rpc('getreceivedbyaddress', yv1, 1, wallet='y'))
+        g2 = float(a.rpc('getreceivedbyaddress', yv2, 1, wallet='y'))
+        t.check('R13 each old address lands in its own vault address, nothing combined',
+                e1['coins'] == 1 and e2['coins'] == 1 and g1 == float(s1['amount']) and g2 == float(s2['amount']), f'{g1} {g2}')
 
         # R11: once its old coins are rescued, the wallet has nothing left to offer.
         try:

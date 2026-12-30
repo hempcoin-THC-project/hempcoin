@@ -251,23 +251,23 @@ footer{text-align:center;color:var(--faint);font-size:13.5px;padding:50px 20px 7
 <h3>Staking that a quantum computer cannot hijack</h3>
 <p>On most proof of stake chains, a broken elliptic curve key would let an attacker stake with someone else's coins and steer the chain. On THC, vault coins stake with post quantum keys and sign each block with a FIPS 204 signature carrying its own context, so a transaction signature can never be replayed as a block signature. The more coins move into vaults, the less a quantum attacker can do even to consensus itself.</p>
 <h3>A migration path with dates, not debates</h3>
-<figure class="fig"><div class="svgwrap"><svg viewBox="0 0 830 232" role="img" aria-label="The quantum migration path" style="font-family:Archivo,system-ui,sans-serif">
-<g class="tip" data-tip="Carried over coins can only move into vaults."><rect x="11.0" y="60" width="111.6" height="32" rx="7" fill="#6fae4a" fill-opacity="0.88"/></g>
-<text x="66.8" y="81" fill="#0b2013" font-size="13.5" font-weight="700" text-anchor="middle">Claim window</text>
-<g class="tip" data-tip="From block 1,480,000 payments can no longer create new single key old style outputs. Old coins still move, into vaults."><rect x="124.6" y="60" width="641.5" height="32" rx="7" fill="#a9d684" fill-opacity="0.88"/></g>
-<text x="445.3" y="81" fill="#0b2013" font-size="13.5" font-weight="700" text-anchor="middle">Phase A: no new single key outputs</text>
-<g class="tip" data-tip="Old style coins freeze at block 9,860,000 if the canary never fell first."><rect x="768.0" y="60" width="51.0" height="32" rx="7" fill="#f2c230" fill-opacity="0.88"/></g>
-<text x="10.0" y="26" fill="#eef5e8" font-size="15" font-weight="700">Launch</text>
-<text x="10.0" y="45" fill="#a9c3a6" font-size="12.5">Vaults live from block 0</text>
-<text x="767.0093457943926" y="26" fill="#eef5e8" font-size="15" font-weight="700" text-anchor="end">Backstop</text>
-<text x="767.0093457943926" y="45" fill="#a9c3a6" font-size="12.5" text-anchor="end">Block 9,860,000, about 10 years</text>
-<line x1="123.6" y1="92" x2="123.6" y2="110" stroke="#eef5e8" stroke-width="1.5"/>
-<text x="117.6" y="126" fill="#eef5e8" font-size="15" font-weight="700">Phase A</text>
-<text x="117.6" y="144" fill="#a9c3a6" font-size="12.5">Block 1,480,000, about 18 months</text>
-<rect x="10.0" y="186" width="757.0" height="4" rx="2" fill="#e8835c" opacity="0.55"/>
-<g class="tip" data-tip="The canary: a coin in block 729 locked by a key nobody holds. If it is ever spent, old style coins freeze from the next block, whenever that happens."><circle cx="509.6" cy="188" r="9" fill="#e8835c" stroke="#0f2818" stroke-width="3"/></g>
-<text x="10.0" y="174" fill="#eef5e8" font-size="14" font-weight="700">Quantum canary, at any time</text>
-<text x="10.0" y="214" fill="#a9c3a6" font-size="12.5">If it is ever spent, old style coins freeze from the next block. Vault coins never freeze.</text>
+<figure class="fig"><div class="svgwrap"><svg viewBox="0 0 830 232" role="img" aria-label="The quantum migration path" style="font-family:'DM Sans',system-ui,sans-serif">
+<g class="tip" data-tip="Carried over coins can only move into vaults."><rect x="11.0" y="60" width="355.4" height="32" rx="7" fill="#3daa4a" fill-opacity="0.88"/></g>
+<text x="188.7" y="81" fill="#06120a" font-size="13.5" font-weight="700" text-anchor="middle">Claim window</text>
+<g class="tip" data-tip="From block 1,480,000 payments can no longer create new single key old style outputs. Old coins still move, into vaults."><rect x="368.4" y="60" width="355.4" height="32" rx="7" fill="#338ced" fill-opacity="0.88"/></g>
+<text x="546.0" y="81" fill="#06120a" font-size="13.5" font-weight="700" text-anchor="middle">Phase A: no new single key outputs</text>
+<g class="tip" data-tip="Old style coins freeze at block 2,960,000, never before January 1, 2030, if the canary never fell first. Late owners can still move them into a vault by commit and reveal."><rect x="725.7" y="60" width="93.3" height="32" rx="7" fill="#d28e05" fill-opacity="0.88"/></g>
+<text x="10.0" y="26" fill="#e2f0e4" font-size="15" font-weight="700">Launch</text>
+<text x="10.0" y="45" fill="#9cc5a3" font-size="12.5">Vaults live from block 0</text>
+<text x="724.7058823529412" y="26" fill="#e2f0e4" font-size="15" font-weight="700" text-anchor="end">Backstop</text>
+<text x="724.7058823529412" y="45" fill="#9cc5a3" font-size="12.5" text-anchor="end">Block 2,960,000, not before Jan 1, 2030</text>
+<line x1="367.4" y1="92" x2="367.4" y2="110" stroke="#e2f0e4" stroke-width="1.5"/>
+<text x="361.4" y="126" fill="#e2f0e4" font-size="15" font-weight="700">Phase A</text>
+<text x="361.4" y="144" fill="#9cc5a3" font-size="12.5">Block 1,480,000, about 18 months</text>
+<rect x="10.0" y="186" width="810.0" height="4" rx="2" fill="#e24d8b" opacity="0.55"/>
+<g class="tip" data-tip="The canary: a coin in block 729 locked by a key nobody holds. If it is ever spent, old style coins freeze from the next block, whenever that happens."><circle cx="557.9" cy="188" r="9" fill="#e24d8b" stroke="#0c1e0e" stroke-width="3"/></g>
+<text x="10.0" y="174" fill="#e2f0e4" font-size="14" font-weight="700">Quantum canary, at any time</text>
+<text x="10.0" y="214" fill="#9cc5a3" font-size="12.5">If it is ever spent, old style coins freeze from the next block. Vault coins never freeze.</text>
 </svg></div><figcaption><b>Figure 4.</b> From launch to the freeze. Carried over coins move only into vaults; Phase A ends new single key addresses; the canary or the backstop freezes what is left.</figcaption></figure>
 <p>The canary deserves a word. Block 729 holds a coin locked by a public key that nobody holds the private key for; the key is derived from a published phrase so anyone can check that no one chose it. A valid signature for it can only come from breaking elliptic curve cryptography. Anyone can add to its bounty, and the bounty can only be taken by whoever spends the canary. The moment it moves, every old style coin freezes from the next block, while vault coins carry on.</p>
 <p>A word of honesty: the canary catches a break that is used in the open. Someone who breaks elliptic curve keys in secret could leave it alone. The real protection is moving into vaults early, which is why the wallet does it by default and Phase A pushes everyone else.</p>
