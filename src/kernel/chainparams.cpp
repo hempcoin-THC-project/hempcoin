@@ -234,6 +234,10 @@ public:
         consensus.nThcLegacyRescueWait = 2700; // about a day
         consensus.nThcOneSigHeight = 1; // one signature per block from the start
         consensus.nThcFutureVaultHeight = 1; // upgrade hook for future vault types from the start
+        // Fair bootstrap: the published launch time of block 230 (unix seconds). MUST be set for the mainnet release;
+        // contrib/launch/check_launch_params.py refuses to pass while it is 0.
+        consensus.nThcBootstrapStart = 0;
+        consensus.nThcBootstrapSpacing = 32;
 #ifdef THC_TEST_JACKPOTS
         // Test builds only (defined by the test snapshot header): rewards and jackpots during the
         // proof of work bootstrap with high odds, so the jackpot code can be checked quickly.

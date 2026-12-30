@@ -9,7 +9,8 @@ in first, and could re-mine the last bootstrap block to pick the first stake mod
 advantage with this procedure.
 
 ## Before launch
-1. Publish the launch date and time at least 14 days ahead on hempcoin.org and in the release notes.
+1. Publish the launch date and time at least 14 days ahead on hempcoin.org and in the release notes. The same time is
+   written into the release as the start of block 230 (contrib/launch/check_launch_params.py refuses a release without it).
 2. Publish the wallet build that will be used, with its SHA256 checksums.
 3. Publish which machines will make the bootstrap blocks (the public seed nodes) and that they run the published build
    with no changes.
@@ -17,6 +18,7 @@ advantage with this procedure.
 
 ## During the bootstrap
 1. Bootstrap blocks are made by the public seed nodes at a fixed pace of one block every 32 seconds, never faster.
+   The rules enforce this for everyone (see below), so a bootstrap chain made early or faster is refused by every node.
 2. Every block includes every valid claim in the memory pool, in fee rate order, up to the block size. No claim is
    held back or reordered by hand.
 3. The block maker's own claims, if any, wait for the same treatment as everyone else's.
@@ -29,6 +31,10 @@ advantage with this procedure.
    from the 10 blocks after one, so the bootstrap can not set up a jackpot (audit fix for L-1).
 
 ## What the code already guarantees
+* Fair bootstrap (audit B24-3): block 230 + n may not be timestamped before the published start plus n times 32 seconds,
+  and no bootstrap block may be timestamped ahead of the clock. Nobody, the project included, can make the bootstrap
+  before the published time or faster than the published pace. The private mainnet rehearsal had shown that without
+  this rule all 500 bootstrap blocks could be made in 11 seconds.
 * Bootstrap blocks pay no reward (the 300M cap proof covers them).
 * Jackpots can not be seeded from the bootstrap or from rescue blocks.
 * The snapshot itself is fixed in the code and can be checked with tools/verify-genesis.

@@ -6353,6 +6353,17 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
         return state.Invalid(BlockValidationResult::BLOCK_TIME_FUTURE, "time-too-new", "block timestamp too far in the future");
     }
 
+    // THC fair bootstrap: blocks after the snapshot and before staking keep the published pace from the published start.
+    if (block.IsProofOfWork() && consensusParams.IsThcBootstrapHeight(nHeight)) {
+        if ((int64_t)block.GetBlockTime() < consensusParams.ThcBootstrapTime(nHeight)) {
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bootstrap-too-early",
+                strprintf("bootstrap block %d may not be timestamped before %d", nHeight, consensusParams.ThcBootstrapTime(nHeight)));
+        }
+        if (block.GetBlockTime() > FutureDrift(nAdjustedTime, nHeight, consensusParams)) {
+            return state.Invalid(BlockValidationResult::BLOCK_TIME_FUTURE, "time-too-new", "bootstrap block timestamp too far in the future");
+        }
+    }
+
     // Reject blocks with outdated version
     if ((block.nVersion < 2 && DeploymentActiveAfter(pindexPrev, chainman, Consensus::DEPLOYMENT_HEIGHTINCB)) ||
         (block.nVersion < 3 && DeploymentActiveAfter(pindexPrev, chainman, Consensus::DEPLOYMENT_DERSIG)) ||

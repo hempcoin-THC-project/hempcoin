@@ -207,6 +207,17 @@ static std::vector<CTxOut> GetThcSnapshotOutputs(int nHeight)
     return it->second;
 }
 
+//! THC fair bootstrap: a bootstrap block takes its scheduled time, and can not be made before that time comes.
+static void ApplyThcBootstrapTime(CBlock* pblock, const CBlockIndex* pindexPrev, const Consensus::Params& p)
+{
+    const int h = pindexPrev->nHeight + 1;
+    if (!p.IsThcBootstrapHeight(h)) return;
+    const int64_t sched = p.ThcBootstrapTime(h);
+    const int64_t now = TicksSinceEpoch<std::chrono::seconds>(NodeClock::now());
+    if (sched > now) throw std::runtime_error(strprintf("Bootstrap block %d can not be made yet: its time comes in %d seconds", h, sched - now));
+    if ((int64_t)pblock->nTime < sched) pblock->nTime = sched;
+}
+
 void BlockAssembler::RebuildRefundTransaction(CBlock* pblock){
     int refundtx=0; //0 for coinbase in PoW
     if(pblock->IsProofOfStake()){
@@ -265,8 +276,10 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock()
     if(m_options.is_coinstake)
         txProofTime &= ~chainparams.GetConsensus().StakeTimestampMask(nHeight);
     pblock->nTime = txProofTime;
-    if (!m_options.is_coinstake)
+    if (!m_options.is_coinstake) {
         UpdateTime(pblock, chainparams.GetConsensus(), pindexPrev);
+        ApplyThcBootstrapTime(pblock, pindexPrev, chainparams.GetConsensus());
+    }
     pblock->nBits = GetNextWorkRequired(pindexPrev, pblock, chainparams.GetConsensus(),m_options.is_coinstake);
 
     m_lock_time_cutoff = pindexPrev->GetMedianTimePast();
@@ -488,8 +501,10 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateEmptyBlock()
 
     // Fill in header
     pblock->hashPrevBlock  = pindexPrev->GetBlockHash();
-    if (!m_options.is_coinstake)
+    if (!m_options.is_coinstake) {
         UpdateTime(pblock, chainparams.GetConsensus(), pindexPrev);
+        ApplyThcBootstrapTime(pblock, pindexPrev, chainparams.GetConsensus());
+    }
     pblock->nBits          = GetNextWorkRequired(pindexPrev, pblock, chainparams.GetConsensus(),m_options.is_coinstake);
     pblock->nNonce         = 0;
 

@@ -339,6 +339,19 @@ struct Params {
     }
     /** HempCoin: the migrated snapshot balances (heights 1..nThcSnapshotLastBlock) are spendable at once,
      *  so they can be claimed into vaults during the bootstrap and be mature for staking when it starts. */
+    /** Fair bootstrap (audit L-5, B24-3): bootstrap block h (after the snapshot, up to nLastPOWBlock) may not be
+     *  timestamped before nThcBootstrapStart + (h - first bootstrap height) * nThcBootstrapSpacing, and not ahead of
+     *  the clock. Nobody can make the bootstrap early or faster than the published pace. 0 = off. */
+    int64_t nThcBootstrapStart{0};
+    int64_t nThcBootstrapSpacing{32};
+    bool IsThcBootstrapHeight(int h) const
+    {
+        return nThcBootstrapStart > 0 && h > nThcSnapshotLastBlock && h <= nLastPOWBlock;
+    }
+    int64_t ThcBootstrapTime(int h) const
+    {
+        return nThcBootstrapStart + (int64_t)(h - nThcSnapshotLastBlock - 1) * nThcBootstrapSpacing;
+    }
     bool IsThcSnapshotHeight(int coin_height) const
     {
         return fThcRules && coin_height >= 1 && coin_height <= nThcSnapshotLastBlock;

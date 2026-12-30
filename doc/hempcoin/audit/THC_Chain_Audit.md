@@ -296,7 +296,7 @@ The four mainnet rules were built and tested on December 29: the rescue path for
 |---|---|---|---|
 | B24-1 | Medium (caught before release) | With one signature per block, the staker built its witness commitment as if the block were not staked, so its own unsigned blocks were refused | FIXED before any release; covered by test_one_sig_block |
 | B24-2 | Info | Step 1 of a rescue needs a few THC already in a vault, because frozen coins can not pay its fee | ACCEPTED: the wallet explains it and shows a vault address to receive a little THC |
-| B24-3 | Low | Bootstrap blocks 230 to 729 are proof of work at the easiest target: the rehearsal made all 500 in 11 seconds. Anyone, not only the seed nodes, could make them quickly and publish a longer chain, choosing which claims go first and the first stake modifier (L-5). No coins can be taken: claims left out stay in the memory pool | OPEN: decision for Tim before launch |
+| B24-3 | Low | Bootstrap blocks 230 to 729 are proof of work at the easiest target: the rehearsal made all 500 in 11 seconds. Anyone, not only the seed nodes, could make them quickly and publish a longer chain, choosing which claims go first and the first stake modifier (L-5). No coins can be taken: claims left out stay in the memory pool | FIXED (Tim asked for the best option): consensus rule, block 230 + n not before the published start plus n times 32 seconds and never ahead of the clock; the launch gate script refuses a release without the start time; test_fair_bootstrap |
 
 ## Appendix A. Supply and distribution at launch
 
