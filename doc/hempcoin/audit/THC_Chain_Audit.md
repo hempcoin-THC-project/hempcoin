@@ -292,6 +292,10 @@ The four mainnet rules were built and tested on December 29: the rescue path for
 | Dec 29 | Full test list on the frozen release candidate 1 node (sha256 53f175744961...) | 45 test files, 552 checks, all passed; functional tests for guarded vaults, messaging and recovery pass |
 | Dec 30 | Full test list on release candidate 2 (fair bootstrap, mainnet data folder; qtumd sha256 aee8ae0ce3e4...) | 46 test files, 559 checks, all passed; functional tests pass |
 | Dec 30 | Mainnet draft build 25 (not public): Windows, macOS, Linux built by GitHub, NIST vectors on real Windows, checksums match, Linux node starts on mainnet at the published genesis, mainnet files kept in a 'mainnet' folder | Passed |
+| Dec 30 | Full pre-launch review: four node launch simulation with every mainnet rule (fair paced bootstrap, claims in pieces, two stakers, split and heal, hard crash, new node from zero, backup restore, rescue block) | 22 of 22; found B24-7 |
+| Dec 30 | Wallet walkthrough of the mainnet build (first start, create wallet, THC Tools, Stake) | found B24-4 (wallet side), B24-5, B24-6 |
+| Dec 30 | Full test list on release candidate 4 (qtumd sha256 01b30296b5ca...) | 48 test files, 570 checks, all passed; functional tests pass |
+| Dec 30 | Mainnet draft build 25 rebuilt from 288083c (not public), all three systems, NIST vectors on real Windows, checksums | Passed |
 | Dec 29 | Build 24 Mac release (Apple Silicon) | Native arm64, build 24, only system libraries, signed ad hoc so it runs; needs macOS 13 or newer |
 
 | Finding | Severity | What | Status |
