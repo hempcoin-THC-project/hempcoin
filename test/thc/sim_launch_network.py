@@ -279,7 +279,7 @@ def main():
         B.rpc('stopvaultstaking'); C.rpc('stopvaultstaking')
         h0 = A.rpc('getblockcount')
         tip_t = A.rpc('getblockheader', A.rpc('getbestblockhash'))['time']
-        now = max(now, tip_t) + GAP + 20
+        now = max(now, tip_t) + GAP + 40   # the rescue miner adds up to 30 s of random wait per tip
         set_time([A, B, C, D], now)
         t = time.time()
         while time.time() - t < 120 and A.rpc('getblockcount') == h0: time.sleep(1)
