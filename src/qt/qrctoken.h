@@ -8,6 +8,7 @@
 #include <QWidget>
 #include <QModelIndex>
 #include <QAbstractItemModel>
+#include <QPointer>
 
 class WalletModel;
 class ClientModel;
@@ -15,6 +16,8 @@ class TokenTransactionView;
 class TokenListWidget;
 class PlatformStyle;
 class QMenu;
+class ThcToolsPage;
+class QTimer;
 
 namespace Ui {
 class QRCToken;
@@ -30,6 +33,8 @@ public:
 
     void setModel(WalletModel *_model);
     void setClientModel(ClientModel *clientModel);
+    //! THC Tools does token details, send to many and the automatic token search.
+    void setThcTools(ThcToolsPage* tools);
 
 Q_SIGNALS:
     // Fired when a message should be reported to the user
@@ -58,7 +63,7 @@ private:
     SendTokenPage* m_sendTokenPage;
     ReceiveTokenPage* m_receiveTokenPage;
     AddTokenPage* m_addTokenPage;
-    WalletModel* m_model;
+    QPointer<WalletModel> m_model;
     ClientModel* m_clientModel;
     QAction *m_sendAction;
     QAction *m_receiveAction;
@@ -69,6 +74,10 @@ private:
     QMenu *contextMenu;
     QModelIndex indexMenu;
     TokenListWidget* m_tokenList;
+    QPointer<ThcToolsPage> m_thcTools;
+    QTimer* m_autoAddTimer{nullptr};
+    void tokenDetailsAt(const QModelIndex& index);
+    void runAutoAdd();
 };
 
 #endif // QRCTOKEN_H

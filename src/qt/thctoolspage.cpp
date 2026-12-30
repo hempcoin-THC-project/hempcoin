@@ -75,6 +75,9 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <QUrl>
+#include <QUrlQuery>
+#include <QStyle>
+#include <qt/tokenitemmodel.h>
 #include <QVBoxLayout>
 
 #include <cmath>
@@ -660,6 +663,7 @@ UniValue ThcToolsPage::rpc(const std::string& method, const UniValue& params, bo
 {
     interfaces::Node* node = walletModel ? &walletModel->node() : clientModel ? &clientModel->node() : nullptr;
     if (!node) throw std::runtime_error("Wallet is still loading");
+    if (node->shutdownRequested()) throw std::runtime_error("HempCoin is closing");
     std::string uri;
     if (wallet && walletModel) {
         QByteArray enc = QUrl::toPercentEncoding(walletModel->getWalletName());
@@ -4637,6 +4641,7 @@ void ThcToolsPage::tokensHub()
         {tr("Mint an NFT"), tr("Add an item to one of your collections and send it to anyone."), &ThcToolsPage::mintNftDialog},
         {tr("My NFTs"), tr("See and send the NFTs in your vaults."), &ThcToolsPage::myNftsDialog},
         {tr("Find tokens sent to me"), tr("Tokens other people sent to your vaults that are not in your list yet."), &ThcToolsPage::findTokensDialog},
+        {tr("Send a token to many"), tr("Hand out a token to a list of vaults in one go."), &ThcToolsPage::sendToManyPick},
     };
     for (const Item& it : items) {
         auto* row = new QHBoxLayout;
@@ -5028,4 +5033,448 @@ void ThcToolsPage::findTokensDialog()
     connect(close, &QPushButton::clicked, d, &QDialog::close);
     v->addWidget(close, 0, Qt::AlignRight);
     d->show();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// QRC Tokens helpers: marks, payment links, token details, send to many, and tokens added by themselves.
+
+static QString tokenKey(WalletModel* m) { return "thcTokens/" + QString::fromStdString(Params().GetChainTypeString()) + "/" + m->getWalletName(); }
+
+bool ThcTokenUnchecked(WalletModel* model, const QString& contract)
+{
+    return model && QSettings().value(tokenKey(model) + "/unchecked").toStringList().contains(contract.toLower());
+}
+
+void ThcTokenSetChecked(WalletModel* model, const QString& contract)
+{
+    if (!model) return;
+    QSettings st; QStringList l = st.value(tokenKey(model) + "/unchecked").toStringList();
+    l.removeAll(contract.toLower());
+    st.setValue(tokenKey(model) + "/unchecked", l);
+}
+
+void ThcTokenIgnore(WalletModel* model, const QString& contract)
+{
+    if (!model) return;
+    QSettings st; QStringList l = st.value(tokenKey(model) + "/ignored").toStringList();
+    if (!l.contains(contract.toLower())) l << contract.toLower();
+    st.setValue(tokenKey(model) + "/ignored", l);
+    ThcTokenSetChecked(model, contract);
+}
+
+QString ThcTokenPaymentLink(const QString& vault, const QString& contract, const QString& amount)
+{
+    QString link = "thc:" + vault.toUpper() + "?req-token=" + contract.toLower();
+    if (!amount.trimmed().isEmpty()) link += "&req-tokenamount=" + amount.trimmed();
+    return link;
+}
+
+bool ThcParseTokenPaymentLink(const QString& link, QString& vault, QString& contract, QString& amount)
+{
+    const QString t = link.trimmed();
+    if (!t.startsWith("thc:", Qt::CaseInsensitive)) return false;
+    const QString body = t.mid(4);
+    vault = body.section('?', 0, 0).toLower();
+    const QUrlQuery q(body.section('?', 1));
+    contract = q.queryItemValue("req-token").toLower();
+    amount = q.queryItemValue("req-tokenamount");
+    return !vault.isEmpty();
+}
+
+namespace {
+//! Whole token units -> text with the token's decimals, e.g. 150000000 with 8 decimals -> "1.5".
+QString fmtUnits(arith_uint256 v, int decimals)
+{
+    std::string digits;
+    if (v == 0) digits = "0";
+    while (v > 0) { const arith_uint256 q = v / 10; digits.insert(digits.begin(), char('0' + (v - q * 10).GetLow64())); v = q; }
+    if (decimals > 0) {
+        if ((int)digits.size() <= decimals) digits.insert(0, decimals - digits.size() + 1, '0');
+        digits.insert(digits.size() - decimals, ".");
+        while (digits.back() == '0') digits.pop_back();
+        if (digits.back() == '.') digits.pop_back();
+    }
+    QString out = QString::fromStdString(digits);
+    const int dot = out.indexOf('.') < 0 ? out.size() : out.indexOf('.');
+    for (int i = dot - 3; i > 0; i -= 3) out.insert(i, ',');
+    return out;
+}
+
+arith_uint256 abiToArith(const std::string& hex)
+{
+    if (hex.size() < 64) return arith_uint256();
+    const auto u = uint256::FromHex(hex.substr(0, 64));
+    return u ? UintToArith256(*u) : arith_uint256();
+}
+} // namespace
+
+void ThcToolsPage::tokenDetails(const QString& contractQ, const QString& vaultQ)
+{
+    if (!walletModel) return;
+    const std::string c = contractQ.toLower().toStdString();
+    auto call = [this, &c](const std::string& data) -> std::string {
+        UniValue p(UniValue::VARR); p.push_back(c); p.push_back(data);
+        const UniValue r = rpc("callcontract", p, false);
+        if (r["executionResult"]["excepted"].get_str() != "None") return {};
+        return r["executionResult"]["output"].get_str();
+    };
+    std::string name = "?", symbol = "?";
+    int decimals = 0;
+    arith_uint256 supply, mine;
+    try { name = decodeAbiString(call(THC_SEL_NAME)); } catch (...) {}
+    try { symbol = decodeAbiString(call(THC_SEL_SYMBOL)); } catch (...) {}
+    try { decimals = (int)abiToArith(call("313ce567")).GetLow64(); } catch (...) {}
+    try { supply = abiToArith(call(THC_SEL_TOTALSUPPLY)); } catch (...) {}
+    const std::string vid = toContractId(vaultQ.toStdString());
+    try { if (!vid.empty()) mine = abiToArith(call("70a08231" + abiAddr(vid))); } catch (...) {}
+
+    // Made from the HempCoin fixed supply template? The live contract code is part of the template's creation code.
+    QString kind = tr("Unknown");
+    bool fixed = false;
+    try {
+        UniValue p(UniValue::VARR); p.push_back(c);
+        const UniValue a = rpc("getaccountinfo", p, false);
+        const std::string code = ToLower(a["code"].get_str());
+        // Fixed values (immutables) are written into the live code where the template has zero placeholders.
+        const std::string t(THC_TOKEN_CODE);
+        const size_t at = code.size() > 200 ? t.find(code.substr(0, 64)) : std::string::npos;
+        if (at != std::string::npos && at + code.size() <= t.size()) {
+            size_t diffs = 0; fixed = true;
+            for (size_t k = 0; k < code.size() && fixed; ++k)
+                if (code[k] != t[at + k]) { if (t[at + k] != '0') fixed = false; else ++diffs; }
+            if (diffs > 256) fixed = false;
+        }
+        kind = fixed ? tr("Made from the HempCoin fixed supply template: nobody, its maker included, can make more, freeze anyone or change the rules.")
+                     : tr("Not the HempCoin template. This contract can have its own rules (for example making more or blocking transfers). Check who made it before you trust it.");
+    } catch (...) {}
+
+    // Who made it and when: the first transfer from the zero address.
+    QString made = tr("Unknown (this wallet does not keep the event log)");
+    try {
+        UniValue addrs(UniValue::VARR); addrs.push_back(c);
+        UniValue af(UniValue::VOBJ); af.pushKV("addresses", addrs);
+        UniValue topics(UniValue::VARR); topics.push_back(THC_TOPIC_TRANSFER); topics.push_back(std::string(64, '0'));
+        UniValue tf(UniValue::VOBJ); tf.pushKV("topics", topics);
+        UniValue p(UniValue::VARR); p.push_back(0); p.push_back(-1); p.push_back(af); p.push_back(tf);
+        const UniValue logs = rpc("searchlogs", p, false);
+        made = tr("Not found");
+        if (logs.size() > 0) {
+            const UniValue& first = logs[0];
+            std::string to;
+            for (size_t j = 0; j < first["log"].size(); ++j)
+                if (first["log"][j]["topics"].size() == 3) { to = first["log"][j]["topics"][2].get_str().substr(24); break; }
+            const auto own = ownVaultIds([this](const std::string& m, const UniValue& q) { return rpc(m, q); });
+            const auto it = own.find(to);
+            made = tr("Block %1, by %2").arg(first["blockNumber"].getInt<int>())
+                       .arg(it != own.end() ? tr("your vault %1").arg(QString::fromStdString(it->second)) : tr("token and NFT ID %1").arg(QString::fromStdString(to)));
+        }
+    } catch (...) {}
+
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Token details"), &v);
+    d->setMinimumWidth(720);
+    auto* grid = new QGridLayout;
+    int r = 0;
+    auto row = [&](const QString& k, const QString& val) {
+        auto* kl = new QLabel(k);
+        auto* vl = wrapLabel(val);
+        vl->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        grid->addWidget(kl, r, 0, Qt::AlignTop); grid->addWidget(vl, r, 1); ++r;
+    };
+    row(tr("Name"), QString::fromStdString(name));
+    row(tr("Symbol"), QString::fromStdString(symbol));
+    row(tr("Decimal places"), QString::number(decimals));
+    row(tr("Total supply"), fmtUnits(supply, decimals) + " " + QString::fromStdString(symbol));
+    row(tr("In your vault"), fmtUnits(mine, decimals) + " " + QString::fromStdString(symbol) + "\n" + vaultQ);
+    row(tr("Contract address"), QString::fromStdString(c));
+    row(tr("Made"), made);
+    row(tr("Rules"), kind);
+    v->addLayout(grid);
+    const bool unchecked = ThcTokenUnchecked(walletModel, contractQ);
+    if (unchecked)
+        v->addWidget(wrapLabel(tr("This token was added by itself because someone sent it to your vault. Anyone can make a token with a famous name; "
+                                  "compare the contract address with the one the real project publishes."), "dlgWarn"));
+    else if (!fixed)
+        v->addWidget(wrapLabel(tr("Tokens made by other people are not checked or backed by HempCoin."), "dlgWarn"));
+    auto* btns = new QHBoxLayout;
+    auto* copy = new QPushButton(tr("Copy contract address")); copy->setObjectName("ghost");
+    auto* many = new QPushButton(tr("Send to many"));
+    btns->addWidget(copy);
+    if (unchecked) {
+        auto* ok = new QPushButton(tr("I know this token")); ok->setObjectName("ghost");
+        btns->addWidget(ok);
+        connect(ok, &QPushButton::clicked, d, [=, this] {
+            if (QMessageBox::question(d, tr("Token details"), tr("Mark %1 as checked? Only do this if the contract address matches the one the project publishes.")
+                    .arg(QString::fromStdString(symbol))) != QMessageBox::Yes) return;
+            ThcTokenSetChecked(walletModel, contractQ);
+            if (walletModel->getTokenItemModel()) Q_EMIT walletModel->getTokenItemModel()->layoutChanged();
+            ok->setEnabled(false); ok->setText(tr("Checked"));
+        });
+    }
+    btns->addStretch();
+    btns->addWidget(many);
+    auto* close = new QPushButton(tr("Close")); close->setObjectName("ghost");
+    btns->addWidget(close);
+    v->addLayout(btns);
+    connect(copy, &QPushButton::clicked, d, [=] { GUIUtil::setClipboard(QString::fromStdString(c)); });
+    connect(many, &QPushButton::clicked, d, [=, this] { d->close(); sendTokenToMany(contractQ, vaultQ); });
+    connect(close, &QPushButton::clicked, d, &QDialog::close);
+    d->show();
+}
+
+void ThcToolsPage::sendTokenToMany(const QString& contractQ, const QString& vaultQ)
+{
+    if (!walletModel) return;
+    static constexpr int GAS_LIMIT = 250000;          // unused gas comes back
+    static constexpr double GAS_THC = 0.1;            // GAS_LIMIT x 0.0000004 THC
+    static constexpr double FEE_THC = 0.02;           // a 3.7 KB vault input at the minimum fee rate, rounded up
+    static constexpr int PER_BLOCK = 20;              // the memory pool holds at most 25 unconfirmed payments in a row
+    static constexpr int MAX_LINES = 1000;
+
+    struct Line { int no; QString text; std::string id; arith_uint256 amount; bool sent{false}; };
+    struct State {
+        std::vector<Line> lines; size_t next{0}; int sentThisRound{0}; bool waited{false}; bool running{false};
+        int waitHeight{-1}; std::string contract, vault; int decimals{0}; QString symbol;
+    };
+    auto S = std::make_shared<State>();
+
+    QVBoxLayout* v;
+    QDialog* d = makeDialog(this, tr("Send a Token to Many"), &v);
+    d->setMinimumWidth(760);
+    v->addWidget(wrapLabel(tr("Hand out a token to a list of vaults. Paste one line per vault: the vault address (or its token and NFT ID), "
+                              "a comma, then the amount. Nothing is sent until you check the list and press Send.")));
+    auto* tokenBox = new QComboBox;
+    for (const auto& t : walletModel->wallet().getTokens()) {
+        const QString label = QString::fromStdString(t.token_name + " (" + t.token_symbol + ")  in  " + t.sender_address);
+        tokenBox->addItem(label, QStringList{QString::fromStdString(t.contract_address), QString::fromStdString(t.sender_address),
+                                             QString::number(t.decimals), QString::fromStdString(t.token_symbol)});
+        if (QString::fromStdString(t.contract_address) == contractQ.toLower() && QString::fromStdString(t.sender_address) == vaultQ)
+            tokenBox->setCurrentIndex(tokenBox->count() - 1);
+    }
+    auto* tr1 = new QHBoxLayout; tr1->addWidget(new QLabel(tr("Token"))); tr1->addWidget(tokenBox, 1); v->addLayout(tr1);
+    auto* edit = new QPlainTextEdit;
+    edit->setPlaceholderText(tr("thc1z...first vault..., 250\nthc1z...second vault..., 1000.5"));
+    edit->setMinimumHeight(220);
+    v->addWidget(edit);
+    auto* status = wrapLabel(QString());
+    v->addWidget(status);
+    auto* btns = new QHBoxLayout;
+    auto* load = new QPushButton(tr("Load a file")); load->setObjectName("ghost");
+    auto* check = new QPushButton(tr("Check the list"));
+    auto* copyLeft = new QPushButton(tr("Copy the lines not sent")); copyLeft->setObjectName("ghost"); copyLeft->setVisible(false);
+    auto* send = new QPushButton(tr("Send")); send->setEnabled(false);
+    btns->addWidget(load); btns->addWidget(copyLeft); btns->addStretch(); btns->addWidget(check); btns->addWidget(send);
+    v->addLayout(btns);
+    v->addWidget(wrapLabel(tr("Each vault is a separate payment. At most %1 go out per block, so a long list takes a few minutes. Keep this window open "
+                              "until it says done.").arg(PER_BLOCK)));
+    auto* timer = new QTimer(d);
+    timer->setInterval(4000);
+
+    connect(load, &QPushButton::clicked, d, [=] {
+        const QString f = QFileDialog::getOpenFileName(d, tr("Load a list"), QString(), tr("Lists (*.csv *.txt);;All files (*)"));
+        if (f.isEmpty()) return;
+        QFile file(f);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text) || file.size() > 2000000) { status->setText(tr("Could not read that file.")); return; }
+        edit->setPlainText(QString::fromUtf8(file.readAll()));
+        send->setEnabled(false);
+    });
+    connect(edit, &QPlainTextEdit::textChanged, d, [=] { if (!S->running) send->setEnabled(false); });
+    connect(tokenBox, qOverload<int>(&QComboBox::currentIndexChanged), d, [=] { if (!S->running) send->setEnabled(false); });
+
+    auto rpcf = [this](const std::string& m, const UniValue& p) { return rpc(m, p); };
+
+    connect(check, &QPushButton::clicked, d, [=, this] {
+        send->setEnabled(false);
+        if (tokenBox->count() == 0) { status->setText(tr("There are no tokens in your list. Add or create one first.")); return; }
+        const QStringList td = tokenBox->currentData().toStringList();
+        S->contract = td[0].toStdString(); S->vault = td[1].toStdString(); S->decimals = td[2].toInt(); S->symbol = td[3];
+        S->lines.clear(); S->next = 0;
+        if (toContractId(S->vault).empty()) { status->setText(tr("This token is held by an old style address. Move it into a vault first.")); return; }
+        QStringList errors;
+        std::set<std::string> seen;
+        arith_uint256 total;
+        const QStringList raw = edit->toPlainText().split('\n');
+        int no = 0;
+        for (QString ln : raw) {
+            ++no;
+            ln = ln.trimmed();
+            if (ln.isEmpty() || ln.startsWith('#')) continue;
+            if (S->lines.size() >= (size_t)MAX_LINES) { errors << tr("At most %1 vaults in one list.").arg(MAX_LINES); break; }
+            const QStringList parts = ln.split(QRegularExpression("[,;\\t ]+"), Qt::SkipEmptyParts);
+            if (parts.size() != 2) { errors << tr("Line %1: put a vault address, a comma and an amount.").arg(no); continue; }
+            Line L; L.no = no; L.text = ln;
+            L.id = toContractId(parts[0].trimmed().toStdString());
+            if (L.id.empty()) { errors << tr("Line %1: %2 is not a vault address (thc1z...) or a token and NFT ID.").arg(no).arg(parts[0]); continue; }
+            if (!parseAmount(parts[1], S->decimals, L.amount)) { errors << tr("Line %1: %2 is not an amount above 0 with at most %3 decimal places.").arg(no).arg(parts[1]).arg(S->decimals); continue; }
+            if (!seen.insert(L.id).second) { errors << tr("Line %1: this vault is already in the list.").arg(no); continue; }
+            total += L.amount;
+            S->lines.push_back(L);
+        }
+        if (errors.isEmpty() && S->lines.empty()) errors << tr("The list is empty.");
+        arith_uint256 have;
+        double thc = 0;
+        try {
+            UniValue p(UniValue::VARR); p.push_back(S->contract); p.push_back("70a08231" + abiAddr(toContractId(S->vault)));
+            const UniValue r = rpc("callcontract", p, false);
+            have = abiToArith(r["executionResult"]["output"].get_str());
+            UniValue u(UniValue::VARR); u.push_back(0); u.push_back(9999999); UniValue as(UniValue::VARR); as.push_back(S->vault); u.push_back(as);
+            const UniValue us = rpcf("listunspent", u);
+            for (size_t i = 0; i < us.size(); ++i) if (us[i]["spendable"].get_bool()) thc += us[i]["amount"].get_real();
+        } catch (...) {}
+        const double need = S->lines.size() * (GAS_THC + FEE_THC);
+        if (errors.isEmpty() && total > have)
+            errors << tr("The list adds up to %1 %2 but the vault holds %3 %2.").arg(fmtUnits(total, S->decimals), S->symbol, fmtUnits(have, S->decimals));
+        if (errors.isEmpty() && thc < need)
+            errors << tr("Fees: the vault needs about %1 THC for %2 payments and holds %3 THC. Send some THC to %4 first.")
+                          .arg(fmtThc(need)).arg(S->lines.size()).arg(fmtThc(thc)).arg(QString::fromStdString(S->vault));
+        if (!errors.isEmpty()) {
+            status->setObjectName("dlgWarn"); status->style()->unpolish(status); status->style()->polish(status);
+            status->setText(errors.mid(0, 8).join("\n") + (errors.size() > 8 ? "\n" + tr("and %1 more.").arg(errors.size() - 8) : QString()));
+            return;
+        }
+        status->setObjectName(""); status->style()->unpolish(status); status->style()->polish(status);
+        status->setText(tr("Ready: %1 %2 to %3 vaults. Fee about %4 THC in total, paid from the vault; unused gas comes back.")
+                            .arg(fmtUnits(total, S->decimals), S->symbol).arg(S->lines.size()).arg(fmtThc(S->lines.size() * 0.05)));
+        send->setEnabled(true);
+    });
+
+    auto left = [S]() { int n = 0; for (const auto& l : S->lines) if (!l.sent) ++n; return n; };
+    auto finish = [=](const QString& msg) {
+        S->running = false; timer->stop();
+        edit->setReadOnly(false); tokenBox->setEnabled(true); check->setEnabled(true);
+        status->setText(msg);
+        copyLeft->setVisible(left() > 0);
+    };
+    // Send what fits in this block; then wait for the next block and go on.
+    auto pump = std::make_shared<std::function<void()>>();
+    *pump = [=, this] {
+        while (S->next < S->lines.size() && S->sentThisRound < PER_BLOCK) {
+            Line& L = S->lines[S->next];
+            try {
+                UniValue p(UniValue::VARR);
+                p.push_back(S->contract);
+                p.push_back("a9059cbb" + abiAddr(L.id) + abiWord(L.amount));
+                p.push_back(0); p.push_back(GAS_LIMIT); p.push_back(UniValue()); p.push_back(S->vault);
+                rpc("sendtocontract", p);
+                L.sent = true; ++S->next; ++S->sentThisRound; S->waited = false;
+            } catch (...) {
+                const QString err = rpcError(std::current_exception());
+                if (S->sentThisRound == 0 && S->waited) {
+                    finish(tr("Stopped at line %1: %2\n%3 sent, %4 not sent.").arg(L.no).arg(err).arg((int)S->lines.size() - left()).arg(left()));
+                    return;
+                }
+                S->sentThisRound = PER_BLOCK;   // wait for the next block, then try this line again
+                S->waited = true;
+            }
+        }
+        const int done = (int)S->lines.size() - left();
+        if (S->next >= S->lines.size()) {
+            finish(tr("Done: sent to all %1 vaults. The tokens arrive with the next blocks.").arg(done));
+            send->setEnabled(false);
+            return;
+        }
+        try { S->waitHeight = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>(); } catch (...) {}
+        status->setText(tr("Sent %1 of %2. Waiting for the next block to send the rest (about 32 seconds)...").arg(done).arg(S->lines.size()));
+        timer->start();
+    };
+    connect(timer, &QTimer::timeout, d, [=, this] {
+        int h = -1;
+        try { h = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>(); } catch (...) {}
+        if (h > S->waitHeight) { timer->stop(); S->sentThisRound = 0; (*pump)(); }
+    });
+    connect(send, &QPushButton::clicked, d, [=, this] {
+        if (S->lines.empty() || S->running) return;
+        arith_uint256 total; for (const auto& l : S->lines) if (!l.sent) total += l.amount;
+        if (QMessageBox::question(d, tr("Send a Token to Many"), tr("Send %1 %2 to %3 vaults from %4?\n\nThis can not be undone.")
+                .arg(fmtUnits(total, S->decimals), S->symbol).arg(left()).arg(QString::fromStdString(S->vault))) != QMessageBox::Yes) return;
+        WalletModel::UnlockContext ctx(walletModel->requestUnlock());
+        if (!ctx.isValid()) return;
+        S->running = true; S->sentThisRound = 0; S->waited = false;
+        edit->setReadOnly(true); tokenBox->setEnabled(false); check->setEnabled(false); send->setEnabled(false); copyLeft->setVisible(false);
+        (*pump)();
+    });
+    connect(copyLeft, &QPushButton::clicked, d, [=] {
+        QStringList out; for (const auto& l : S->lines) if (!l.sent) out << l.text;
+        GUIUtil::setClipboard(out.join("\n"));
+    });
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    connect(d, &QDialog::rejected, d, [=] {
+        if (S->running && left() > 0)
+            QMessageBox::information(this, tr("Send a Token to Many"), tr("Stopped. %1 of %2 vaults were not sent to. Open Send to many again and paste the rest.")
+                                         .arg(left()).arg(S->lines.size()));
+        S->running = false; timer->stop();
+    });
+    d->show();
+}
+
+int ThcToolsPage::autoAddTokens()
+{
+    if (!walletModel || tokenScanOff || walletModel->node().shutdownRequested()) return 0;
+    const QString key = tokenKey(walletModel);
+    QSettings st;
+    const auto ids = ownVaultIds([this](const std::string& m, const UniValue& p) { return rpc(m, p); });
+    if (ids.empty()) return 0;
+    int tip = 0;
+    try { tip = rpc("getblockcount", UniValue(UniValue::VARR), false).getInt<int>(); } catch (...) { return 0; }
+    int from = st.value(key + "/scanHeight", 0).toInt();
+    from = (int)ids.size() != st.value(key + "/scanVaults", 0).toInt() ? 0 : std::max(0, from - 10);
+    const QStringList ignored = st.value(key + "/ignored").toStringList();
+    std::map<std::pair<std::string, std::string>, std::set<std::string>> found;   // (contract, receiving vault) -> transactions
+    for (const auto& [id, va] : ids) {
+        UniValue topics(UniValue::VARR); topics.push_back(THC_TOPIC_TRANSFER); topics.push_back(UniValue()); topics.push_back(std::string(24, '0') + id);
+        UniValue tf(UniValue::VOBJ); tf.pushKV("topics", topics);
+        UniValue p(UniValue::VARR); p.push_back(from); p.push_back(tip); p.push_back(UniValue(UniValue::VOBJ)); p.push_back(tf);
+        UniValue logs;
+        try { logs = rpc("searchlogs", p, false); } catch (...) { tokenScanOff = true; return 0; }   // event log off
+        for (size_t i = 0; i < logs.size(); ++i) {
+            const UniValue& lg = logs[i]["log"];
+            for (size_t j = 0; j < lg.size(); ++j) {
+                if (lg[j]["topics"].size() != 3 || lg[j]["topics"][0].get_str() != THC_TOPIC_TRANSFER) continue;   // NFT transfers have 4 topics
+                if (lg[j]["topics"][2].get_str().substr(24) != id) continue;
+                auto& f = found[{lg[j]["address"].get_str(), va}];
+                if (logs[i]["transactionHash"].isStr()) f.insert(logs[i]["transactionHash"].get_str());
+            }
+        }
+    }
+    int added = 0;
+    QStringList unchecked = st.value(key + "/unchecked").toStringList();
+    for (const auto& [key, txids] : found) {
+        const std::string& c = key.first;
+        const std::string& va = key.second;
+        if (ignored.contains(QString::fromStdString(c))) continue;
+        interfaces::TokenInfo ti;
+        ti.contract_address = c; ti.sender_address = va;
+        bool listed = false, knownElsewhere = false;
+        for (const auto& t : walletModel->wallet().getTokens()) {
+            if (t.contract_address != c) continue;
+            if (t.sender_address == va) { listed = true; break; }
+            knownElsewhere = true;   // already in the list for another vault of this wallet
+        }
+        if (listed) continue;
+        try {
+            UniValue p(UniValue::VARR); p.push_back(c);
+            ti.token_name = rpc("qrc20name", p, false).get_str();
+            ti.token_symbol = rpc("qrc20symbol", p, false).get_str();
+            ti.decimals = rpc("qrc20decimals", p, false).getInt<int>();
+            UniValue b(UniValue::VARR); b.push_back(c); b.push_back(va);
+            const std::string bal = rpc("qrc20balanceof", b, false).get_str();
+            if (bal.find_first_not_of("0.") == std::string::npos) continue;   // nothing left in that vault
+        } catch (...) { continue; }   // not a token
+        if (ti.token_name.empty() || ti.token_symbol.empty() || ti.token_name.size() > 64 || ti.token_symbol.size() > 12) continue;
+        // Did this wallet pay for a transaction that brought the token (it made the token or moved it between its own vaults)?
+        bool ours = knownElsewhere && !unchecked.contains(QString::fromStdString(c));
+        for (const std::string& txid : txids) {
+            try {
+                UniValue g(UniValue::VARR); g.push_back(txid);
+                if (rpc("gettransaction", g).exists("fee")) { ours = true; break; }
+            } catch (...) {}
+        }
+        walletModel->wallet().addTokenEntry(ti);
+        if (!ours && !unchecked.contains(QString::fromStdString(c))) unchecked << QString::fromStdString(c);
+        ++added;
+    }
+    st.setValue(key + "/unchecked", unchecked);
+    st.setValue(key + "/scanHeight", tip);
+    st.setValue(key + "/scanVaults", (int)ids.size());
+    return added;
 }

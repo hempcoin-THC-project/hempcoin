@@ -19,6 +19,14 @@
 #include <qt/hardwaresigntx.h>
 #include <interfaces/node.h>
 #include <node/interface_ui.h>
+#include <qt/thctoolspage.h>
+
+#include <QApplication>
+#include <QHBoxLayout>
+#include <QClipboard>
+#include <QMessageBox>
+#include <QPushButton>
+
 
 static const CAmount SINGLE_STEP = 0.00000001*COIN;
 
@@ -43,6 +51,42 @@ SendTokenPage::SendTokenPage(QWidget *parent) :
 {
     // Setup ui components
     ui->setupUi(this);
+    // Paste a token payment link (from Receive on another HempCoin wallet): fills the vault and the amount.
+    if (ui->gridLayout->indexOf(ui->lineEditPayTo) >= 0) {
+        auto* paste = new QPushButton(tr("Paste payment link"), this);
+        auto* box = new QHBoxLayout;
+        ui->gridLayout->removeWidget(ui->lineEditPayTo);
+        box->addWidget(ui->lineEditPayTo, 1);
+        box->addWidget(paste);
+        ui->gridLayout->addLayout(box, 1, 1);
+        connect(paste, &QPushButton::clicked, this, [this] {
+            QString vault, contract, amount;
+            if (!ThcParseTokenPaymentLink(QApplication::clipboard()->text(), vault, contract, amount)) {
+                QMessageBox::warning(this, tr("Paste payment link"), tr("Copy a token payment link first (it starts with thc:)."));
+                return;
+            }
+            if (contract.isEmpty()) {
+                QMessageBox::warning(this, tr("Paste payment link"), tr("This is a THC payment link, not a token one. Pay it from Send in My wallet."));
+                return;
+            }
+            if (!m_selectedToken || contract != QString::fromStdString(m_selectedToken->address).toLower()) {
+                QMessageBox::warning(this, tr("Paste payment link"), tr("This link asks for a different token:\n%1\n\nAdd or pick that token in QRC Tokens, then press its Send.").arg(contract));
+                return;
+            }
+            ui->lineEditPayTo->setText(vault);
+            if (!amount.isEmpty()) {
+                // Text amount -> whole token units with this token's decimals.
+                const int dec = m_selectedToken->decimals;
+                QString whole = amount.section('.', 0, 0), frac = amount.section('.', 1);
+                bool ok = !amount.isEmpty() && frac.size() <= dec;
+                dev::s256 v = 0;
+                const QString digits = whole + frac.leftJustified(dec, '0');
+                for (QChar ch : digits) { if (!ch.isDigit()) { ok = false; break; } v = v * 10 + ch.digitValue(); }
+                if (ok && v > 0) ui->lineEditAmount->setValue(v);
+                else QMessageBox::warning(this, tr("Paste payment link"), tr("The amount in this link (%1) is not valid for this token.").arg(amount));
+            }
+        });
+    }
 
     // Set stylesheet
     SetObjectStyleSheet(ui->clearButton, StyleSheetNames::ButtonDark);

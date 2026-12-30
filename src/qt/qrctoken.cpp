@@ -6,6 +6,12 @@
 #include <qt/platformstyle.h>
 #include <qt/styleSheet.h>
 #include <qt/tokenlistwidget.h>
+#include <qt/thctoolspage.h>
+#include <qt/guiutil.h>
+
+#include <QMessageBox>
+#include <QTimer>
+#include <interfaces/node.h>
 
 #include <QPainter>
 #include <QAbstractItemDelegate>
@@ -18,7 +24,7 @@
 QRCToken::QRCToken(const PlatformStyle *platformStyle, QWidget *parent) :
     QWidget(parent),
     ui(new Ui::QRCToken),
-    m_model(0),
+    m_model(nullptr),
     m_clientModel(0),
     m_tokenTransactionView(0)
 {
@@ -42,6 +48,8 @@ QRCToken::QRCToken(const PlatformStyle *platformStyle, QWidget *parent) :
     QAction *copyTokenNameAction = new QAction(tr("Copy token name"), this);
     QAction *copyTokenAddressAction = new QAction(tr("Copy contract address"), this);
     QAction *removeTokenAction = new QAction(tr("Remove token"), this);
+    QAction *detailsAction = new QAction(tr("Token details"), this);
+    QAction *sendManyAction = new QAction(tr("Send to many"), this);
 
     m_tokenList = new TokenListWidget(platformStyle, this);
     m_tokenList->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -58,6 +66,20 @@ QRCToken::QRCToken(const PlatformStyle *platformStyle, QWidget *parent) :
     contextMenu->addAction(copyTokenNameAction);
     contextMenu->addAction(copyTokenAddressAction);
     contextMenu->addAction(removeTokenAction);
+    contextMenu->insertAction(copySenderAction, detailsAction);
+    contextMenu->insertAction(copySenderAction, sendManyAction);
+    connect(detailsAction, &QAction::triggered, this, [this] { tokenDetailsAt(indexMenu); indexMenu = QModelIndex(); });
+    connect(sendManyAction, &QAction::triggered, this, [this] {
+        if (m_thcTools && indexMenu.isValid())
+            m_thcTools->sendTokenToMany(indexMenu.data(TokenItemModel::AddressRole).toString(), indexMenu.data(TokenItemModel::SenderRole).toString());
+        indexMenu = QModelIndex();
+    });
+    connect(m_tokenList, &TokenListWidget::tokenDetails, this, &QRCToken::tokenDetailsAt);
+
+    // Tokens sent to your vaults show up by themselves (marked not checked): look every minute.
+    m_autoAddTimer = new QTimer(this);
+    m_autoAddTimer->setInterval(60000);
+    connect(m_autoAddTimer, &QTimer::timeout, this, [this] { runAutoAdd(); });
 
     connect(copyTokenAddressAction, &QAction::triggered, this, &QRCToken::copyTokenAddress);
     connect(copyTokenBalanceAction, &QAction::triggered, this, &QRCToken::copyTokenBalance);
@@ -102,6 +124,28 @@ void QRCToken::setClientModel(ClientModel *_clientModel)
     m_addTokenPage->setClientModel(_clientModel);
 }
 
+void QRCToken::setThcTools(ThcToolsPage* tools)
+{
+    m_thcTools = tools;
+    if (m_thcTools) {
+        QTimer::singleShot(15000, this, [this] { runAutoAdd(); });
+        m_autoAddTimer->start();
+    }
+}
+
+void QRCToken::runAutoAdd()
+{
+    // Never touch the node or wallet while HempCoin is closing.
+    if (!m_thcTools || !m_model || m_model->node().shutdownRequested()) { if (m_autoAddTimer) m_autoAddTimer->stop(); return; }
+    m_thcTools->autoAddTokens();
+}
+
+void QRCToken::tokenDetailsAt(const QModelIndex& index)
+{
+    if (m_thcTools && index.isValid())
+        m_thcTools->tokenDetails(index.data(TokenItemModel::AddressRole).toString(), index.data(TokenItemModel::SenderRole).toString());
+}
+
 void QRCToken::on_goToSendTokenPage()
 {
     m_sendTokenPage->show();
@@ -130,6 +174,7 @@ void QRCToken::on_currentTokenChanged(QModelIndex index)
             int8_t decimals = m_tokenList->tokenModel()->data(index, TokenItemModel::DecimalsRole).toInt();
             std::string balance = m_tokenList->tokenModel()->data(index, TokenItemModel::RawBalanceRole).toString().toStdString();
             m_sendTokenPage->setTokenData(address, sender, symbol, decimals, balance);
+            m_receiveTokenPage->setTokenData(QString::fromStdString(address), decimals);
             m_receiveTokenPage->setAddress(QString::fromStdString(sender));
             m_receiveTokenPage->setSymbol(QString::fromStdString(symbol));
 
@@ -142,6 +187,7 @@ void QRCToken::on_currentTokenChanged(QModelIndex index)
         {
             m_sendTokenPage->setEnabled(false);
             m_receiveTokenPage->setEnabled(false);
+            m_receiveTokenPage->setTokenData(QString(), 0);
             m_receiveTokenPage->setAddress(QString::fromStdString(""));
             m_receiveTokenPage->setSymbol(QString::fromStdString(""));
         }
@@ -239,6 +285,8 @@ void QRCToken::removeToken()
     {
         QModelIndex index = indexMenu;
         std::string sHash = index.data(TokenItemModel::HashRole).toString().toStdString();
+        // A removed token is never added again by itself.
+        ThcTokenIgnore(m_model, index.data(TokenItemModel::AddressRole).toString());
         m_model->wallet().removeTokenEntry(sHash);
         indexMenu = QModelIndex();
     }

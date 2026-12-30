@@ -5,6 +5,14 @@
 #include <qt/guiconstants.h>
 #include <qt/receiverequestdialog.h>
 #include <qt/platformstyle.h>
+#include <qt/thctoolspage.h>
+
+#include <QBoxLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QRegularExpressionValidator>
 
 ReceiveTokenPage::ReceiveTokenPage(const PlatformStyle *_platformStyle, QWidget *parent) :
     QDialog(parent),
@@ -14,6 +22,23 @@ ReceiveTokenPage::ReceiveTokenPage(const PlatformStyle *_platformStyle, QWidget 
     ui->setupUi(this);
     connect(ui->copyAddressButton, &QToolButton::clicked, this, &ReceiveTokenPage::on_copyAddressClicked);
     ui->copyAddressButton->setVisible(false);
+    // Amount to ask for and a copyable token payment link (the QR code shows the same link).
+    if (auto* top = qobject_cast<QBoxLayout*>(layout())) {
+        auto* row = new QHBoxLayout;
+        m_amount = new QLineEdit(this);
+        m_amount->setPlaceholderText(tr("Amount to ask for (optional)"));
+        m_amount->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{0,30}([.][0-9]{0,18})?"), m_amount));
+        auto* copyLink = new QPushButton(tr("Copy payment link"), this);
+        row->addWidget(m_amount, 1);
+        row->addWidget(copyLink);
+        m_linkNote = new QLabel(tr("Scan or paste this link in a HempCoin wallet: QRC Tokens, Send, Paste payment link."), this);
+        m_linkNote->setWordWrap(true);
+        int at = top->indexOf(ui->widgetAddress);
+        top->insertLayout(at < 0 ? top->count() : at + 1, row);
+        top->insertWidget(at < 0 ? top->count() : at + 2, m_linkNote);
+        connect(m_amount, &QLineEdit::textChanged, this, [this] { createQRCode(); });
+        connect(copyLink, &QPushButton::clicked, this, [this] { if (!m_link.isEmpty()) GUIUtil::setClipboard(m_link); });
+    }
     setAddress("");
 }
 
@@ -26,6 +51,13 @@ void ReceiveTokenPage::setAddress(QString address)
 {
     m_address = address;
     createQRCode();
+}
+
+void ReceiveTokenPage::setTokenData(const QString& contract, int decimals)
+{
+    m_contract = contract;
+    m_decimals = decimals;
+    if (m_amount && m_amount->property("contract").toString() != contract) { m_amount->clear(); m_amount->setProperty("contract", contract); }
 }
 
 void ReceiveTokenPage::setSymbol(QString symbol)
@@ -47,7 +79,11 @@ void ReceiveTokenPage::createQRCode()
     if(!m_address.isEmpty())
     {
         info.address = m_address;
-        QString uri = GUIUtil::formatBitcoinURI(info);
+        QString amount = m_amount ? m_amount->text().trimmed() : QString();
+        if (amount.contains('.') && amount.section('.', 1).size() > m_decimals) amount = amount.left(amount.indexOf('.') + 1 + m_decimals);
+        if (amount.endsWith('.')) amount.chop(1);
+        QString uri = m_contract.isEmpty() ? GUIUtil::formatBitcoinURI(info) : ThcTokenPaymentLink(m_address, m_contract, amount);
+        m_link = m_contract.isEmpty() ? QString() : uri;
         if(ui->lblQRCode->setQR(uri))
         {
             ui->widgetQRMargin->setVisible(true);

@@ -103,6 +103,7 @@ WalletView::WalletView(WalletModel* wallet_model, const PlatformStyle* _platform
 
     thcToolsPage = new ThcToolsPage(platformStyle);
     thcToolsPage->setWalletModel(walletModel);
+    QRCTokenPage->setThcTools(thcToolsPage);
     delegationPage = new DelegationPage(platformStyle);
     delegationPage->setModel(walletModel);
     superStakerPage = new SuperStakerPage(platformStyle);

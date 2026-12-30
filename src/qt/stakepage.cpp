@@ -120,7 +120,7 @@ static UniValue StakeRpc(WalletModel* m, const std::string& method, const UniVal
 
 void StakePage::syncStakeSwitch()
 {
-    if (!walletModel || !ui->checkStake->isEnabled()) return;
+    if (!walletModel || walletModel->node().shutdownRequested() || !ui->checkStake->isEnabled()) return;
     bool vault = false;
     try { vault = StakeRpc(walletModel, "getvaultstakinginfo", UniValue(UniValue::VARR), false)["running"].get_bool(); } catch (...) {}
     const bool on = vault || walletModel->wallet().getEnabledStaking();

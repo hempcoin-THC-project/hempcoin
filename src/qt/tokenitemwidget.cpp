@@ -2,9 +2,23 @@
 
 #include <qt/tokenitemwidget.h>
 #include <qt/platformstyle.h>
+#include <qt/qtumpushbutton.h>
 #include <qt/forms/ui_tokenitemwidget.h>
 
 #include <QFile>
+#include <QBoxLayout>
+
+// Finds the box layout that holds w, searching nested layouts.
+static QBoxLayout* boxHolding(QLayout* l, QWidget* w)
+{
+    if (!l) return nullptr;
+    for (int i = 0; i < l->count(); ++i) {
+        QLayoutItem* it = l->itemAt(i);
+        if (it->widget() == w) return qobject_cast<QBoxLayout*>(l);
+        if (QBoxLayout* r = boxHolding(it->layout(), w)) return r;
+    }
+    return nullptr;
+}
 
 #define TOKEN_ITEM_ICONSIZE 24
 TokenItemWidget::TokenItemWidget(const PlatformStyle *platformStyle, QWidget *parent, ItemType type) :
@@ -21,6 +35,14 @@ TokenItemWidget::TokenItemWidget(const PlatformStyle *platformStyle, QWidget *pa
     ui->buttonReceive->setIcon(platformStyle->MultiStatesIcon(":/icons/receiving_addresses", PlatformStyle::PushButton));
     ui->buttonAdd->setIcon(platformStyle->MultiStatesIcon(":/icons/plus_full", PlatformStyle::PushButtonIcon));
     ui->tokenLogo->setPixmap(platformStyle->MultiStatesIcon(m_type == New ? ":/icons/add_token" : ":/icons/token").pixmap(TOKEN_ITEM_ICONSIZE, TOKEN_ITEM_ICONSIZE));
+    if (m_type == Record) {
+        // Details: name, supply, who made it, whether it is the HempCoin fixed supply template.
+        if (QBoxLayout* box = boxHolding(ui->buttonSend->parentWidget()->layout(), ui->buttonSend)) {
+            auto* details = new QtumPushButton(tr("Details"), this);
+            box->insertWidget(box->indexOf(ui->buttonSend), details);
+            connect(details, &QPushButton::clicked, this, [this] { Q_EMIT clicked(m_position, Buttons::Details); });
+        }
+    }
 }
 
 TokenItemWidget::~TokenItemWidget()

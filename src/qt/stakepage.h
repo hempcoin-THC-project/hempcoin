@@ -3,6 +3,7 @@
 
 #include <interfaces/wallet.h>
 
+#include <QPointer>
 #include <QWidget>
 #include <memory>
 
@@ -46,7 +47,7 @@ Q_SIGNALS:
 private:
     Ui::StakePage *ui;
     ClientModel *clientModel;
-    WalletModel *walletModel;
+    QPointer<WalletModel> walletModel;   // clears itself when the wallet is closed (timers can still fire then)
     const PlatformStyle* const platformStyle;
     TransactionView* transactionView;
     interfaces::WalletBalances m_balances;

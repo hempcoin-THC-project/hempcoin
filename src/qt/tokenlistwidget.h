@@ -33,6 +33,7 @@ Q_SIGNALS:
     void sendToken(const QModelIndex& index);
     void receiveToken(const QModelIndex& index);
     void addToken();
+    void tokenDetails(const QModelIndex& index);
     void clicked(const QModelIndex& index);
 
 public Q_SLOTS:

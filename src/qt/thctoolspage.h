@@ -4,6 +4,7 @@
 #ifndef BITCOIN_QT_THCTOOLSPAGE_H
 #define BITCOIN_QT_THCTOOLSPAGE_H
 
+#include <QPointer>
 #include <QWidget>
 
 #include <string>
@@ -31,6 +32,11 @@ public:
     explicit ThcToolsPage(const PlatformStyle* platformStyle, QWidget* parent = nullptr);
     void setWalletModel(WalletModel* model);
     void setClientModel(ClientModel* model);
+    //! QRC Tokens helpers: token details, send a token to many vaults, and add tokens sent to your vaults by themselves.
+    void tokenDetails(const QString& contract, const QString& vault);
+    void sendTokenToMany(const QString& contract, const QString& vault);
+    //! Looks for tokens sent to any vault of this wallet and adds them, marked not checked. Returns how many were added.
+    int autoAddTokens();
 
 Q_SIGNALS:
     void backupWallet();
@@ -58,6 +64,7 @@ private Q_SLOTS:
     void mintNftDialog();
     void myNftsDialog();
     void findTokensDialog();
+    void sendToManyPick() { sendTokenToMany(QString(), QString()); }
     void thcNames();
     void importOldKeys();
     void quantumVault();
@@ -86,7 +93,7 @@ private:
     //! Run an RPC call off the GUI thread (proof of work takes seconds) and hand the result back on it.
     void rpcAsync(QWidget* owner, std::string method, UniValue params, std::function<void(const UniValue&, const QString&)> done);
 
-    WalletModel* walletModel{nullptr};
+    QPointer<WalletModel> walletModel;   // clears itself when the wallet is closed
     ClientModel* clientModel{nullptr};
     QTimer* timer{nullptr};
     QLabel* balanceValue{nullptr};
@@ -135,6 +142,17 @@ private:
     void refreshHealth(bool vaultStakingOn, bool regularOn, double inVault, double notVault);
     void refreshEarnings();
     QPushButton* backupNowBtn{nullptr};
+    bool tokenScanOff{false};
 };
+
+//! Tokens added by themselves stay marked "not checked" until the owner marks them checked.
+bool ThcTokenUnchecked(WalletModel* model, const QString& contract);
+void ThcTokenSetChecked(WalletModel* model, const QString& contract);
+//! A token the owner removed is never added again by itself.
+void ThcTokenIgnore(WalletModel* model, const QString& contract);
+//! Token payment links: thc:<vault>?req-token=<contract>&req-tokenamount=<amount>. The req- names make plain THC
+//! payment screens refuse the link, so a token amount is never read as a THC amount.
+QString ThcTokenPaymentLink(const QString& vault, const QString& contract, const QString& amount);
+bool ThcParseTokenPaymentLink(const QString& link, QString& vault, QString& contract, QString& amount);
 
 #endif // BITCOIN_QT_THCTOOLSPAGE_H

@@ -23,7 +23,8 @@ public:
     enum Buttons{
         Add = 0,
         Send = 1,
-        Receive = 2
+        Receive = 2,
+        Details = 3
     };
 
     explicit TokenItemWidget(const PlatformStyle *platformStyle, QWidget *parent = 0, ItemType type = Record);

@@ -3775,7 +3775,10 @@ bool CWallet::AddTokenTxEntry(const CTokenTx &tokenTx)
         wtokenTx.strLabel = it->second.strLabel;
     }
     int64_t blockTime;
-    uint256 blockHash = wtokenTx.blockNumber < 0 ? uint256() : chain().getBlockHash(wtokenTx.blockNumber);
+    // THC: after an unclean shutdown the event log can name blocks the active chain no longer has; never look those up
+    // (getBlockHash asserts), or the wallet would stop at every start.
+    const std::optional<int> tip_height = chain().getHeight();
+    uint256 blockHash = (wtokenTx.blockNumber < 0 || !tip_height || wtokenTx.blockNumber > *tip_height) ? uint256() : chain().getBlockHash(wtokenTx.blockNumber);
     bool found = !blockHash.IsNull() && chain().findBlock(blockHash, FoundBlock().time(blockTime));
     wtokenTx.nCreateTime = found ? blockTime : chain().getAdjustedTime();
 

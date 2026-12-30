@@ -6,6 +6,7 @@
 #include <qt/tokenitemmodel.h>
 #include <qt/walletmodel.h>
 #include <qt/bitcoinunits.h>
+#include <qt/thctoolspage.h>
 
 #include <QAbstractItemModel>
 #include <QSortFilterProxyModel>
@@ -136,7 +137,9 @@ void TokenListWidget::updateRow(const QModelIndex &index, int position)
         dev::s256 totalSupply(balance);
         TokenItemWidget* item = m_rows[position];
         item->setPosition(position);
-        item->setData(QString::fromStdString(name), BitcoinUnits::formatTokenWithUnit(QString::fromStdString(symbol), decimals, totalSupply, false, BitcoinUnits::SeparatorStyle::ALWAYS), QString::fromStdString(sender), tokenIconPath);
+        QString shownName = QString::fromStdString(name);
+        if (ThcTokenUnchecked(m_model, QString::fromStdString(address))) shownName += "  ·  " + tr("not checked");
+        item->setData(shownName, BitcoinUnits::formatTokenWithUnit(QString::fromStdString(symbol), decimals, totalSupply, false, BitcoinUnits::SeparatorStyle::ALWAYS), QString::fromStdString(sender), tokenIconPath);
 
     }
 }
@@ -174,6 +177,10 @@ void TokenListWidget::on_clicked(int position, int button)
     else if(button == TokenItemWidget::Receive)
     {
         Q_EMIT receiveToken(index);
+    }
+    else if(button == TokenItemWidget::Details)
+    {
+        Q_EMIT tokenDetails(index);
     }
 }
 

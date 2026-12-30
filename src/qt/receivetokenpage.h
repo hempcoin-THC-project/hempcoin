@@ -18,6 +18,8 @@ public:
 
     void setAddress(QString address);
     void setSymbol(QString symbol);
+    //! The token this page is for; the QR code then carries a token payment link (with an amount if one is typed).
+    void setTokenData(const QString& contract, int decimals);
 
 private Q_SLOTS:
     void on_copyAddressClicked();
@@ -25,6 +27,11 @@ private Q_SLOTS:
 private:
     Ui::ReceiveTokenPage *ui;
     QString m_address;
+    QString m_contract;
+    int m_decimals{0};
+    class QLineEdit* m_amount{nullptr};
+    class QLabel* m_linkNote{nullptr};
+    QString m_link;
 
     void createQRCode();
 
