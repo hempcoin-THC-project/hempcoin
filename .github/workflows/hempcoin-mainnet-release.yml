@@ -51,6 +51,15 @@ jobs:
           real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
           printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
           echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      # ftp.gnu.org timed out from GitHub on Dec 30 (gmp). Fetch the GNU hosted sources from mirrors first; depends
+      # skips a file that is already there and still checks its sha256.
+      - name: Fetch GNU sources from mirrors
+        shell: bash
+        run: |
+          mkdir -p depends/sources
+          get() { f=$1; shift; for u in "$@"; do curl -fsSL --retry 3 --connect-timeout 20 -o "depends/sources/$f" "$u/$f" && return 0; done; echo "could not fetch $f"; return 1; }
+          get gmp-6.3.0.tar.xz https://mirrors.kernel.org/gnu/gmp https://ftpmirror.gnu.org/gmp https://gmplib.org/download/gmp https://ftp.gnu.org/gnu/gmp
+          if [ "$RUNNER_OS" = Linux ]; then get freetype-2.11.0.tar.xz https://download.savannah.gnu.org/releases/freetype https://downloads.sourceforge.net/project/freetype/freetype2/2.11.0 https://mirrors.sarata.com/non-gnu/freetype || true; fi
       - name: Build dependencies
         run: make -C depends HOST=x86_64-w64-mingw32 NO_IPC=1 -j"$(nproc)"
       - name: Build HempCoin
@@ -125,6 +134,15 @@ jobs:
           real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
           printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
           echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      # ftp.gnu.org timed out from GitHub on Dec 30 (gmp). Fetch the GNU hosted sources from mirrors first; depends
+      # skips a file that is already there and still checks its sha256.
+      - name: Fetch GNU sources from mirrors
+        shell: bash
+        run: |
+          mkdir -p depends/sources
+          get() { f=$1; shift; for u in "$@"; do curl -fsSL --retry 3 --connect-timeout 20 -o "depends/sources/$f" "$u/$f" && return 0; done; echo "could not fetch $f"; return 1; }
+          get gmp-6.3.0.tar.xz https://mirrors.kernel.org/gnu/gmp https://ftpmirror.gnu.org/gmp https://gmplib.org/download/gmp https://ftp.gnu.org/gnu/gmp
+          if [ "$RUNNER_OS" = Linux ]; then get freetype-2.11.0.tar.xz https://download.savannah.gnu.org/releases/freetype https://downloads.sourceforge.net/project/freetype/freetype2/2.11.0 https://mirrors.sarata.com/non-gnu/freetype || true; fi
       - name: Build dependencies
         run: make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"
       - name: Build HempCoin
@@ -181,6 +199,15 @@ jobs:
           real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
           printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
           echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      # ftp.gnu.org timed out from GitHub on Dec 30 (gmp). Fetch the GNU hosted sources from mirrors first; depends
+      # skips a file that is already there and still checks its sha256.
+      - name: Fetch GNU sources from mirrors
+        shell: bash
+        run: |
+          mkdir -p depends/sources
+          get() { f=$1; shift; for u in "$@"; do curl -fsSL --retry 3 --connect-timeout 20 -o "depends/sources/$f" "$u/$f" && return 0; done; echo "could not fetch $f"; return 1; }
+          get gmp-6.3.0.tar.xz https://mirrors.kernel.org/gnu/gmp https://ftpmirror.gnu.org/gmp https://gmplib.org/download/gmp https://ftp.gnu.org/gnu/gmp
+          if [ "$RUNNER_OS" = Linux ]; then get freetype-2.11.0.tar.xz https://download.savannah.gnu.org/releases/freetype https://downloads.sourceforge.net/project/freetype/freetype2/2.11.0 https://mirrors.sarata.com/non-gnu/freetype || true; fi
       - name: Build dependencies (self contained, so the app runs on any Mac)
         run: gmake -C depends NO_IPC=1 -j"$(sysctl -n hw.ncpu)"
       - name: Build HempCoin
