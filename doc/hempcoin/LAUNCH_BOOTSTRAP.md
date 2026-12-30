@@ -47,3 +47,15 @@ advantage with this procedure.
 * Bootstrap blocks pay no reward (the 300M cap proof covers them).
 * Jackpots can not be seeded from the bootstrap or from rescue blocks.
 * The snapshot itself is fixed in the code and can be checked with tools/verify-genesis.
+
+## Server runbook (mainnet)
+1. On each seed server, beside the testnet node: `sudo TAG=mainnet-build-25 bash contrib/launch/install_mainnet.sh seed`
+   (own folder /home/thc/.hempcoin-main, service hempcoind-main, program hempcoind-main, ports 36777 and 36778,
+   command `thcm`; the testnet node is not touched).
+2. Copy the launch snapshot file (sha256 b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a) to seed1 and seed2.
+3. Before Jan 19: seed1 `sudo contrib/launch/launch_mainnet.sh primary <file>`, seed2 the same with `backup`.
+   Both wait for their times on their own: snapshot blocks Jan 19 16:00 UTC, block 230 Jan 20 16:00 UTC.
+4. Stakers: claimed coins stake 500 blocks after their claim confirms, so claims in the first bootstrap blocks stake
+   from block 730. Until enough coins are mature the rescue miner (on by default) keeps the chain moving every 5 minutes.
+5. Mainnet explorer: `sudo TAG=... DOMAIN=<name> bash contrib/launch/install_mainnet.sh explorer` (port 8090, its
+   own nginx site; explorer.hempcoin.org keeps serving the testnet until the owner moves it).
