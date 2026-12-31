@@ -1,0 +1,38 @@
+# Audit round 3 (December 30, 2026): peer network stress on a private regtest network (two nodes on the runner).
+# Never touches a real server. Read only: never publishes.
+name: Audit round 3 peer network stress
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-p2p.yml', 'audit/test_p2p_stress.py']
+
+permissions:
+  contents: read
+
+env:
+  CODE_REF: 6d6527066ba21bad7ba96d6ea359e335989f888f
+
+jobs:
+  p2p:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { path: audit }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_REF }}', submodules: recursive, path: code }
+      - run: sudo apt-get update && sudo apt-get install -y build-essential cmake pkg-config python3 libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+      - name: Build the node (release settings)
+        working-directory: code
+        run: |
+          cmake -B build -DBUILD_GUI=OFF -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)" --target qtumd qtum-cli
+      - name: Peer network stress
+        run: |
+          cp audit/audit/test_p2p_stress.py code/test/thc/
+          HEMPCOIND=$PWD/code/build/bin/qtumd python3 code/test/thc/test_p2p_stress.py
+      - name: Node log on failure
+        if: failure()
+        run: tail -80 /tmp/thc_p2p_V/regtest/debug.log || true
