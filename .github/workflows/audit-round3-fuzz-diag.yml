@@ -1,0 +1,67 @@
+# Audit round 3 (December 30): (1) replay the script_flags fuzz stop with details printed; (2) block target again with
+# a fixed clock (THC's CheckBlock reads the clock for the staked block time rule, inherited from Qtum).
+# Patches are made only inside this run. Read only: never publishes.
+name: Audit round 3 fuzz follow up
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-fuzz-diag.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CODE_REF: 5376991fda4e2c65c853d2763f468d175837e0d5
+
+jobs:
+  fuzz:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [replay_script_flags, block]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_REF }}', submodules: recursive }
+      - run: sudo apt-get update && sudo apt-get install -y clang llvm cmake pkg-config python3 libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+      - name: Patches for this run only
+        run: |
+          # block: fixed clock (the fuzz framework's own requirement when code reads the time)
+          perl -0pi -e 's/(FUZZ_TARGET\(block, \.init = initialize_block\)\n\{\n)/$1    SetMockTime(1798680000);\n/' src/test/fuzz/block.cpp
+          sed -i 's|#include <validation.h>|#include <validation.h>\n#include <util/time.h>|' src/test/fuzz/block.cpp
+          grep -n "SetMockTime" src/test/fuzz/block.cpp
+          # script_flags: print the case before the soft fork check
+          perl -0pi -e 's/(\n\s*)assert\(ret_fuzzed == ret\);/$1if (ret_fuzzed != ret) fprintf(stderr, "AUDIT input %u: flags_first=%#x fuzzed=%#x flags_second=%#x ret_first=%d err_first=%s ret_second=%d err_second=%s spk=%s witness_items=%zu witness_top_size=%zu\\n", i, first_flags, fuzzed_flags, verify_flags, (int)ret, ScriptErrorString(serror).c_str(), (int)ret_fuzzed, ScriptErrorString(serror_fuzzed).c_str(), HexStr(prevout.scriptPubKey).c_str(), tx.vin.at(i).scriptWitness.stack.size(), tx.vin.at(i).scriptWitness.stack.empty() ? 0 : tx.vin.at(i).scriptWitness.stack.back().size());$1assert(ret_fuzzed == ret);/' src/test/fuzz/script_flags.cpp
+          perl -0pi -e 's/(\n\s*)(ScriptError serror;\n)/$1const unsigned int first_flags = verify_flags;$1$2/' src/test/fuzz/script_flags.cpp
+          sed -i 's|#include <test/fuzz/fuzz.h>|#include <test/fuzz/fuzz.h>\n#include <util/strencodings.h>\n#include <script/script_error.h>\n#include <cstdio>|' src/test/fuzz/script_flags.cpp
+          sed -n 45,75p src/test/fuzz/script_flags.cpp
+      - name: Build the fuzz binary
+        run: |
+          cmake -B build -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_FOR_FUZZING=ON -DSANITIZERS=fuzzer,address,undefined -DBUILD_GUI=OFF -DENABLE_IPC=OFF
+          cmake --build build -j"$(nproc)" --target fuzz
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: matrix.job == 'replay_script_flags'
+        with: { name: fuzz-script_flags, path: prev, run-id: 52875976851, github-token: '${{ github.token }}' }
+      - name: Replay the script_flags stop, then fuzz more to collect other cases
+        if: matrix.job == 'replay_script_flags'
+        run: |
+          ls prev
+          set +e
+          for c in prev/crash-*; do FUZZ=script_flags build/bin/fuzz "$c" 2>&1 | grep -E "AUDIT|Assertion" ; done
+          mkdir -p corpus out
+          FUZZ=script_flags build/bin/fuzz -max_total_time=1200 -fork=2 -ignore_crashes=1 -artifact_prefix=out/ corpus 2>&1 | grep -E "^AUDIT" | sort | uniq -c | sort -rn | head -40
+          echo "other cases found: $(ls out | grep -c crash- || true)"
+      - name: Fuzz block for 2.5 hours with a fixed clock
+        if: matrix.job == 'block'
+        run: |
+          mkdir -p corpus out; set +e
+          FUZZ=block build/bin/fuzz -max_total_time=9000 -rss_limit_mb=4096 -timeout=60 -print_final_stats=1 -artifact_prefix=out/ corpus > out/log.txt 2>&1; rc=$?
+          tail -30 out/log.txt; echo "FUZZ RESULT block: exit $rc, crash files $(ls out | grep -cE '^(crash|leak|timeout|oom)-' || true)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: 'fuzzdiag-${{ matrix.job }}', path: out/ }
