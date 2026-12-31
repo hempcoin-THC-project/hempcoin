@@ -27,7 +27,7 @@ API (all JSON unless noted):
   /api/supply/total              plain number, for CoinMarketCap and CoinGecko
   /api/supply/circulating        plain number, for CoinMarketCap and CoinGecko
 """
-import argparse, json, os, re, sqlite3, csv
+import argparse, json, os, re, sqlite3, csv, time
 try:
     import badge_tree
 except ImportError:  # pycryptodome missing
@@ -280,8 +280,27 @@ class App:
         return [{'rank': i + 1, 'address': r['addr'], 'balance': coins(r['balance']), 'percent': round(r['balance'] / supply * 100, 4)}
                 for i, r in enumerate(d.execute('SELECT addr, balance FROM addresses ORDER BY balance DESC LIMIT ?', (lim,)))]
 
-    PHASE_A_HEIGHT = 1480000   # no new old style single key outputs (consensus nThcLegacyOutputsEndHeight)
-    BACKSTOP_HEIGHT = 9860000  # old style coins freeze here at the latest (consensus nThcLegacySunsetHeight)
+    # Fallbacks only; the live values come from the node (getquantumstatus), so testnet and mainnet both read right.
+    PHASE_A_HEIGHT = 1480000   # no new old style single key outputs (consensus nThcLegacyOutputsEndHeight, mainnet)
+    BACKSTOP_HEIGHT = 2960000  # old style coins freeze here at the latest (consensus nThcLegacySunsetHeight, mainnet)
+    _qs = (0, None)
+
+    def qstatus(self):
+        """getquantumstatus, cached for 60 seconds. None if the node can not be reached."""
+        now = time.time()
+        if self._qs[1] is not None and now - self._qs[0] < 60:
+            return self._qs[1]
+        try:
+            st = self.rpc('getquantumstatus')
+        except Exception:
+            return self._qs[1]
+        self._qs = (now, st)
+        return st
+
+    def heights(self):
+        st = self.qstatus() or {}
+        return (st.get('legacy_outputs_end_height') or self.PHASE_A_HEIGHT,
+                st.get('backstop_freeze_height') or self.BACKSTOP_HEIGHT)
     BLOCK_SECONDS = 32
     VAULT_TYPES = {'thc1z': 'ML-DSA-44 vault (NIST FIPS 204)', 'thc1r': 'SLH-DSA-SHA2-128s hash vault (NIST FIPS 205)',
                    'thc1y': 'script vault: multisig, inheritance, swaps (ML-DSA-44)', 'thc19': 'cold staking vault (ML-DSA-44)'}
@@ -307,12 +326,16 @@ class App:
         recent = d.execute(f"SELECT COUNT(*), SUM(CASE WHEN {sg} THEN 1 ELSE 0 END) FROM (SELECT staker FROM blocks WHERE pos=1 ORDER BY height DESC LIMIT 1000)").fetchone()
         vault_blocks = d.execute(f"SELECT COUNT(*) FROM blocks WHERE {sg}").fetchone()[0]
         total = sum(v[1] for v in stats.values())
-        try:
-            st = self.rpc('getquantumstatus')
+        st = self.qstatus()
+        if st:
             canary = {'state': st['canary_state'], 'outpoint': st.get('canary_outpoint'), 'script': st['canary_script'],
                       'old_style_frozen': st['legacy_frozen'], 'phase_a_active': st['legacy_outputs_ended']}
-        except Exception:
+        else:
             canary = {'state': 'unknown'}
+        phase_a_h, backstop_h = self.heights()
+        backstop = self.countdown(backstop_h, tip)
+        if st and st.get('backstop_not_before'):
+            backstop['not_before_unix'] = st['backstop_not_before']
         return {'algorithms': self.VAULT_TYPES,
                 'vaults': sum(v[0] for v in stats.values()), 'thc': coins(total), 'coins': sum(v[2] for v in stats.values()), 'transactions': txs,
                 **{k: {'vaults': v[0], 'thc': coins(v[1])} for k, v in stats.items()},
@@ -321,8 +344,8 @@ class App:
                 'vault_staked_blocks': vault_blocks,
                 'vault_staked_share_last_1000': round((recent[1] or 0) / recent[0] * 100, 2) if recent[0] else 0,
                 'canary': canary,
-                'phase_a': self.countdown(self.PHASE_A_HEIGHT, tip),
-                'backstop': self.countdown(self.BACKSTOP_HEIGHT, tip),
+                'phase_a': self.countdown(phase_a_h, tip),
+                'backstop': backstop,
                 'largest': top,
                 'note': 'Vault coins can only move with a post quantum signature, enforced by every node since block 0, and they can stake. '
                         'Coins carried over from the old chain move only into vaults. From the Phase A height no new old style single key '
@@ -504,8 +527,20 @@ class App:
             d.execute('INSERT INTO f VALUES (?,?,?)', (addr, ip, now)); d.commit(); d.close()
         return {'txid': txid, 'amount': self.FAUCET_THC}
 
+    def frozen_old_style(self):
+        """Value of unspent old style (not vault) outputs, once the node says old style coins are frozen; else 0.
+        Frozen coins can move again only through the rescue path, into vaults, and then count again."""
+        st = self.qstatus()
+        if not st or not st.get('legacy_frozen'):
+            return 0
+        vault = ' OR '.join(f"addr GLOB '{vp(p)}*'" for p in self.VAULT_TYPES)
+        return self.db().execute(f"SELECT COALESCE(SUM(value),0) FROM utxos WHERE spent_height IS NULL AND NOT ({vault})").fetchone()[0] or 0
+
     def supply(self, which):
+        """total: every coin ever minted. circulating: total minus frozen old style coins (method in README.md)."""
         total = self.db().execute('SELECT SUM(minted) FROM blocks').fetchone()[0] or 0
+        if which == 'circulating':
+            total = max(0, total - self.frozen_old_style())
         return f'{Decimal(total) / SATS:.8f}'
 
 

@@ -36,6 +36,22 @@ These endpoints are for listing sites and bots. Each returns JSON unless the tab
 | `/api/supply/total` | Plain number, for CoinMarketCap and CoinGecko |
 | `/api/supply/circulating` | Plain number, for CoinMarketCap and CoinGecko |
 
+### How supply is counted
+
+* **Total supply** is every coin ever minted: the snapshot carried over in blocks 1 to 229 plus every block reward
+  since. Nothing is ever burned by the protocol, so this only grows. It can never pass 300,000,000. No vote, key or
+  person can ever raise the 300M cap.
+* **Circulating supply** is total supply minus old style coins that are frozen. Until old style coins freeze, the two
+  numbers are the same.
+* **When old style coins freeze.** At block 2,960,000 and never before January 1, 2030 (the backstop), or from the
+  block after the canary coin is spent, whichever comes first. The explorer asks the node (`getquantumstatus`,
+  `legacy_frozen`) rather than guessing.
+* **What is left out after that.** Every unspent output on an address that is not a vault (thc1z, thc1r, thc1y,
+  thc19). Those coins can move again only through the rescue path, into a vault, and they count as circulating again
+  the moment they land there.
+* Anyone with a node can check both numbers: `gettxoutsetinfo` for the total and the address type of each unspent
+  output for the frozen part.
+
 ## Setup on Ubuntu
 
 1. Run the THC node with the RPC enabled. Put these lines in `~/.hempcoin/hempcoin.conf`:
