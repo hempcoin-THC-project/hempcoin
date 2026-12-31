@@ -81,7 +81,7 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | J-3 | High (for listings) | The old home page offered THC as a payment option for sellers outside lawful hemp and named large companies in that trade as prospective partners; adult use sales above the hemp limit are still federally illegal | FIXED December 17: the redesigned website has no such payment pitch and names no such companies |
 | J-4 | Medium | The Base bridge operator may need money transmitter review | DECIDED: the 0.05 THC redemption fee only pays the network fee, the operator keeps nothing, savings above a working amount are burned; bridge closed to the public until review. Code change for the burn OPEN (appendix J.5) |
 | J-5 | Low | No terms of use or privacy policy for the site, explorer, faucet or wallet | OPEN (appendix J.10) |
-| K-1 | Low | The circulating supply endpoint will overstate supply once old style coins can freeze | FIXED in the explorer code Dec 31: circulating supply leaves out frozen old style coins once the node reports them frozen; the freeze countdown reads its heights from the node (it showed an old backstop height); method published in explorer/README.md. Goes live with the next explorer update |
+| K-1 | Low | The circulating supply endpoint will overstate supply once old style coins can freeze | FIXED in the explorer code Dec 31: circulating supply leaves out frozen old style coins once the node reports them frozen; the freeze countdown reads its heights from the node (it showed an old backstop height); method published in explorer/README.md. Live on explorer.hempcoin.org since Dec 31 |
 | P-1 | Medium | No outside audit firm has reviewed the chain; large exchanges weigh this | ACCEPTED: self audited, with every check reproducible and the audit continuing with each build; no outside review yet; independent reviewers are welcome and real findings earn the bug bounty (appendix L) |
 | P-2 | Medium (before launch) | CoinMarketCap and CoinGecko need a migration notice, or their numbers will look wrong after launch | OPEN: kit ready, send 14 days before launch (appendix L.3) |
 | P-3 | Low | The bech32 address prefixes thc and tthc are not in the SLIP-0173 registry | OPEN: register with a pull request (appendix L.4) |
@@ -750,7 +750,7 @@ Operating system security updates were installed on all five on December 16.
 | # | Finding | Status |
 |---|---|---|
 | W-1 | None of the three sites sends the standard browser protection headers: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options and X-Content-Type-Options | FIXED on hempcoin.org on December 18, 2026 (HTTPS only with HSTS, a content security policy tested on all pages, and the frame, sniffing, referrer and permissions headers). OPEN on explorer.hempcoin.org and play.hempcoin.org |
-| W-2 | The explorer and play servers show their web server version | OPEN: turn off the version banner |
+| W-2 | The explorer and play servers show their web server version | FIXED Dec 31: server_tokens off on the explorer and play servers; both now answer "Server: nginx" with no version |
 | W-3 | SSH is reachable from the whole internet (keys only) | Acceptable; a cloud firewall rule limiting SSH to known addresses would remove it |
 
 
