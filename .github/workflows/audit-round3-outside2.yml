@@ -1,0 +1,30 @@
+# Audit round 3 follow up (December 30): which ports the seed servers really accept, and does the THC peer port answer.
+# Gentle and read only.
+name: Audit round 3 outside view, seed ports
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-outside2.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  ports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y nmap
+      - name: THC ports one by one
+        run: |
+          for h in seed1 seed2 seed3 explorer; do for port in 36777 36877 36778 36878; do
+            r=$(timeout 8 bash -c "exec 3<>/dev/tcp/$h.hempcoin.org/$port && echo open" 2>&1 || true); echo "$h $port ${r:-closed or filtered}"
+          done; done
+      - name: All ports on seed1 and explorer (TCP connect, normal speed)
+        run: for h in seed1 explorer; do echo "=== $h"; nmap -sT -Pn -T3 -p- --open "$h.hempcoin.org" | grep -E "^[0-9]+/tcp|Not shown"; done
+      - name: Explorer HEAD and the raw error text
+        run: |
+          curl -sI https://explorer.hempcoin.org/ | head -3
+          curl -s -D - -o /dev/null https://explorer.hempcoin.org/ | grep -iE "^HTTP|strict-transport|content-security|x-frame|x-content-type|referrer|server:"
