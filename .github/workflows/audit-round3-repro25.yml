@@ -1,0 +1,92 @@
+# Audit round 3 final (December 31, 2026): is the mainnet draft (mainnet-build-25 at 3b1f50a, build number 25)
+# reproducible? Two clean builds each of Linux and Windows, made exactly like hempcoin-mainnet-release.yml with
+# SOURCE_DATE_EPOCH=1767225600 and no cache, compared with each other and with the draft's files. The draft's hashes
+# were read by the audit chat from the draft release (a draft cannot be downloaded here).
+# Read only: never publishes, never touches a server.
+name: Audit round 3 mainnet build 25 reproducibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-repro25.yml']
+
+permissions:
+  contents: read
+
+env:
+  CODE_SHA: 3b1f50a705
+  BUILD: '25'
+  SOURCE_DATE_EPOCH: '1767225600'
+  REL_LINUX: "hempcoind=eecb386e819501ba2c18f55845da66aaef2b296ad341405b032b3c0f56f8a327 hempcoin-cli=386da9895e4c957acaf595347bce304ab338ac118d49a54755f49939a7591e4c hempcoin-qt=609ee46b1a8dba1031dc432cb85688f215293f2d0b16e125fddf4a4683fa3af4"
+  REL_WIN: "hempcoind.exe=242f1d75079cff46141a0b881daf80887c77663d721e69f34869cd4655c145e7 hempcoin-cli.exe=c912d9baedb31d62c577e2fc6c9b1b9f49575b4ee96dd5401a57a7f8b05bf042 hempcoin-qt.exe=f0504defab79fa8e3a3d653c10faf730d70a08f4501d1c307eda4e3731cb9026"
+
+jobs:
+  build:
+    name: ${{ matrix.os }} build (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: { os: [linux, win], copy: [a, b] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_SHA }}', submodules: recursive, fetch-depth: 0 }
+      - name: Install build tools (same as the release)
+        run: |
+          sudo apt-get update
+          if [ ${{ matrix.os }} = win ]; then sudo apt-get install -y g++-mingw-w64-x86-64-posix nsis cmake pkg-config bison python3 curl zip
+          else sudo apt-get install -y build-essential cmake pkg-config bison python3 curl patch; fi
+      - name: Deterministic gzip (same as the release)
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+      - name: Fetch GNU sources from mirrors (same as the release; depends checks every hash)
+        run: |
+          mkdir -p depends/sources
+          get() { f=$1; shift; for u in "$@"; do curl -fsSL --retry 3 --connect-timeout 20 -o "depends/sources/$f" "$u/$f" && return 0; done; echo "could not fetch $f"; return 1; }
+          get gmp-6.3.0.tar.xz https://mirrors.kernel.org/gnu/gmp https://ftpmirror.gnu.org/gmp https://gmplib.org/download/gmp https://ftp.gnu.org/gnu/gmp
+          get freetype-2.11.0.tar.xz https://download.savannah.gnu.org/releases/freetype https://downloads.sourceforge.net/project/freetype/freetype2/2.11.0 https://mirrors.sarata.com/non-gnu/freetype || true
+      - name: Build dependencies from scratch (no cache)
+        run: |
+          if [ ${{ matrix.os }} = win ]; then make -C depends HOST=x86_64-w64-mingw32 NO_IPC=1 -j"$(nproc)"
+          else make -C depends HOST=x86_64-pc-linux-gnu NO_IPC=1 -j"$(nproc)"; fi
+      - name: Build HempCoin (build number 25)
+        run: |
+          mkdir -p out
+          if [ ${{ matrix.os }} = win ]; then
+            cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=$BUILD
+            cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+            cp build/bin/qtum-qt.exe out/hempcoin-qt.exe; cp build/bin/qtumd.exe out/hempcoind.exe; cp build/bin/qtum-cli.exe out/hempcoin-cli.exe
+            x86_64-w64-mingw32-strip out/*.exe
+          else
+            cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=$BUILD -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+            cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+            cp build/bin/qtum-qt out/hempcoin-qt; cp build/bin/qtumd out/hempcoind; cp build/bin/qtum-cli out/hempcoin-cli
+            for f in hempcoin-qt hempcoind hempcoin-cli; do strip --strip-all out/$f; done
+          fi
+          (cd out && sha256sum *)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: '${{ matrix.os }}-${{ matrix.copy }}', path: out/ }
+
+  compare:
+    name: Compare with each other and with the draft
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: builds }
+      - name: Compare
+        run: |
+          all=1
+          cmpset() { os=$1; rel="$2"
+            for pair in $rel; do f=${pair%%=*}; r=${pair#*=}
+              a=$(sha256sum builds/$os-a/$f | cut -c1-64); b=$(sha256sum builds/$os-b/$f | cut -c1-64)
+              s="DIFFER"; [ "$a" = "$b" ] && [ "$a" = "$r" ] && s="IDENTICAL (draft = a = b)"
+              [ "$s" = DIFFER ] && all=0
+              echo "$os $f: draft $r"; echo "   a $a"; echo "   b $b"; echo "   $s"
+              [ "$a" = "$b" ] || echo "   a vs b: $(cmp -l builds/$os-a/$f builds/$os-b/$f | wc -l) bytes differ"
+            done; }
+          cmpset linux "$REL_LINUX"; cmpset win "$REL_WIN"
+          [ $all = 1 ] && echo "RESULT: every Linux and Windows program in the mainnet draft rebuilds byte for byte" || echo "RESULT: something differs"
