@@ -31,7 +31,7 @@ jobs:
       matrix: { os: [linux, win], copy: [a, b] }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { ref: '${{ env.CODE_SHA }}', submodules: recursive, fetch-depth: 0 }
+        with: { ref: '${{ env.CODE_SHA }}', submodules: recursive }
       - name: Install build tools (same as the release)
         run: |
           sudo apt-get update
