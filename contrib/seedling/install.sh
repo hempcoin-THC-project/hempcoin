@@ -103,6 +103,7 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 UNIT
+    chmod 600 /etc/systemd/system/thc-$svc.service   # it holds the local RPC password
   done
   NAMES="$DOMAIN ${EXTRA_DOMAINS:-}"
   cat > /etc/nginx/sites-available/explorer <<NGX
