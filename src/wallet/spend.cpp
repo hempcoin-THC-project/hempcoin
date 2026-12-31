@@ -1355,6 +1355,15 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
             });
     }
 
+    // THC (audit R3-8): the contract sender is read from the first input, but the coins above went through a sorted
+    // set, which loses the "sender first" order. Put the sender's coin first here, after any shuffle or sort, so a
+    // contract call that needs more than one coin no longer fails at random with "Sender could not be set".
+    if (hasSender && coin_control.HasSelected()) {
+        auto it = std::find_if(selected_coins.begin(), selected_coins.end(),
+                               [&](const std::shared_ptr<COutput>& c) { return c->outpoint == senderInput; });
+        if (it != selected_coins.end() && it != selected_coins.begin()) std::rotate(selected_coins.begin(), it, it + 1);
+    }
+
     // The sequence number is set to non-maxint so that DiscourageFeeSniping
     // works.
     //

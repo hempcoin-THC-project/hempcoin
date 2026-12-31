@@ -145,7 +145,12 @@ def main():
 
         # ---------- Transaction fuzz ----------
         scan = rpc(0, 'scantxoutset', 'start', [f"addr({vaults[0][0]['address']})"])
-        u = [x for x in scan['unspents'] if abs(x['amount'] - 400) < 1e-8 and x['height'] < start_h - 2000][0]
+        # Any coin of this vault old enough to spend (2,000 blocks); the largest. Slow machines (sanitizer builds) make
+        # fewer blocks, so the 400 THC coin from the setup may not be old enough yet (audit R3-6 note); fall back to
+        # the oldest coin.
+        tip_h = rpc(0, 'getblockcount')
+        old = sorted([x for x in scan['unspents'] if x['height'] <= tip_h - 2000 and x['amount'] > 2], key=lambda x: -x['amount'])
+        u = old[0] if old else sorted(scan['unspents'], key=lambda x: x['height'])[0]
         raw = rpc(0, 'createrawtransaction', [{'txid': u['txid'], 'vout': u['vout']}], [{a0: round(u['amount'] - 1, 8)}])
         good = bytes.fromhex(rpc(0, 'signquantumtransaction', raw, [{'txid': u['txid'], 'vout': u['vout'], 'amount': u['amount'], 'seed': vaults[0][0]['seed']}])['hex'])
         ok_good = rpc(0, 'testmempoolaccept', [good.hex()])[0]['allowed']

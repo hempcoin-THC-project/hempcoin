@@ -543,6 +543,7 @@ static RPCHelpMan getquantumstatus()
             {RPCResult::Type::NUM, "legacy_outputs_end_height", "Height where new old style single key outputs stop (0 = off)"},
             {RPCResult::Type::BOOL, "legacy_outputs_ended", "Phase A in force"},
             {RPCResult::Type::NUM, "backstop_freeze_height", "Height where old style coins freeze at the latest (0 = off)"},
+            {RPCResult::Type::NUM_TIME, "backstop_not_before", "Unix time the backstop freeze can never come before, whatever the height (0 = no floor)"},
             {RPCResult::Type::NUM, "canary_height", "Block holding the canary (0 = off)"},
             {RPCResult::Type::STR, "canary_outpoint", /*optional=*/true, "txid:vout of the canary"},
             {RPCResult::Type::STR_HEX, "canary_script", "Canary output script (anyone can add to the bounty by paying it)"},
