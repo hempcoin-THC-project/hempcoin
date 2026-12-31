@@ -32,7 +32,7 @@ SHA256 checksums.
 its source files and build scripts, and builds every binary itself; nothing upstream built is signed. Bitcoin Core
 signs its own Windows releases.
 
-**Team and roles:** Tim Renzetti ([GitHub username]): author, reviewer and approver. Multi factor authentication is on
+**Team and roles:** Tim Renzetti (GitHub: hempcoin-THC-project): author, reviewer and approver. Multi factor authentication is on
 for GitHub and will be on for SignPath. Changes prepared with AI assistance are reviewed before merge like any other.
 
 **Code signing policy:** https://hempcoin.org/code-signing.html (also CODE_SIGNING_POLICY.md in the repository)

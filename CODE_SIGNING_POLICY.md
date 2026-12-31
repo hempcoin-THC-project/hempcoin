@@ -22,8 +22,8 @@ certificate. Third party libraries are compiled into the programs from source by
 
 | Role | Members | What they do |
 |---|---|---|
-| Committers and reviewers | Tim Renzetti ([GitHub username]) | Write or review every change before it is merged. Changes prepared with AI assistance are reviewed the same way |
-| Approvers | Tim Renzetti ([GitHub username]) | Approve each signing request by hand, after checking the release build |
+| Committers and reviewers | Tim Renzetti (GitHub: hempcoin-THC-project) | Write or review every change before it is merged. Changes prepared with AI assistance are reviewed the same way |
+| Approvers | Tim Renzetti (GitHub: hempcoin-THC-project) | Approve each signing request by hand, after checking the release build |
 
 All team members use multi factor authentication on GitHub and on SignPath.
 
