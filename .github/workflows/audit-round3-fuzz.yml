@@ -1,0 +1,108 @@
+# Audit round 3 (December 30, 2026): long fuzz runs (libFuzzer with ASan and UBSan) of the code that checks blocks,
+# transactions and scripts, plus a THC harness for the post quantum signature checks and the witness v4 script vault.
+# The THC harness is added only inside this run; nothing is committed to the code branches.
+# Read only: never publishes, never touches a server.
+name: Audit round 3 long fuzz
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-fuzz.yml']
+
+permissions:
+  contents: read
+
+env:
+  CODE_REF: 5376991fda4e2c65c853d2763f468d175837e0d5
+  FUZZ_SECONDS: '9000'   # 2.5 hours per target
+
+jobs:
+  fuzz:
+    name: Fuzz ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [thc_pq_verify, thc_qscript_eval, script_flags, script, transaction, block]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.CODE_REF }}', submodules: recursive }
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm cmake pkg-config python3 libevent-dev libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-thread-dev libsqlite3-dev libssl-dev libgmp-dev libzmq3-dev
+      - name: Add the THC fuzz harness (this run only)
+        run: |
+          cat > src/test/fuzz/thc_pq.cpp <<'CPP'
+          // Audit round 3 harness: arbitrary bytes into the post quantum checks and the THC script vault interpreter.
+          #include <crypto/mldsa.h>
+          #include <crypto/mlkem.h>
+          #include <crypto/slhdsa.h>
+          #include <script/interpreter.h>
+          #include <script/script.h>
+          #include <test/fuzz/FuzzedDataProvider.h>
+          #include <test/fuzz/fuzz.h>
+          #include <vector>
+
+          FUZZ_TARGET(thc_pq_verify)
+          {
+              FuzzedDataProvider p(buffer.data(), buffer.size());
+              const int mode = p.ConsumeIntegralInRange<int>(0, 3);
+              auto take = [&](size_t exact) {
+                  size_t n = p.ConsumeBool() ? exact : p.ConsumeIntegralInRange<size_t>(0, exact + 64);
+                  std::vector<unsigned char> v = p.ConsumeBytes<unsigned char>(n);
+                  if (p.ConsumeBool()) v.resize(n);
+                  return v;
+              };
+              if (mode == 0) {
+                  auto pk = take(mldsa44::PUBKEY_SIZE); auto sig = take(mldsa44::SIG_SIZE); auto msg = take(32);
+                  (void)mldsa44::Verify(sig, msg, pk);
+              } else if (mode == 1) {
+                  auto pk = take(slhdsa128s::PUBKEY_SIZE); auto sig = take(slhdsa128s::SIG_SIZE); auto msg = take(32);
+                  (void)slhdsa128s::Verify(sig, msg, pk);
+              } else if (mode == 2) {
+                  auto sk = take(mlkem768::SECKEY_SIZE); auto ct = take(mlkem768::CIPHERTEXT_SIZE);
+                  std::vector<unsigned char> ss;
+                  (void)mlkem768::Decaps(sk, ct, ss);
+              } else {
+                  auto pk = take(mlkem768::PUBKEY_SIZE); auto coins = take(32);
+                  std::vector<unsigned char> ct, ss;
+                  (void)mlkem768::Encaps(pk, coins, ct, ss);
+              }
+          }
+
+          FUZZ_TARGET(thc_qscript_eval)
+          {
+              FuzzedDataProvider p(buffer.data(), buffer.size());
+              const unsigned int flags = p.ConsumeIntegral<unsigned int>();
+              std::vector<std::vector<unsigned char>> stack;
+              const size_t items = p.ConsumeIntegralInRange<size_t>(0, 4);
+              for (size_t i = 0; i < items; ++i) stack.push_back(p.ConsumeBytes<unsigned char>(p.ConsumeIntegralInRange<size_t>(0, 2500)));
+              const std::vector<unsigned char> s = p.ConsumeRemainingBytes<unsigned char>();
+              const CScript script(s.begin(), s.end());
+              ScriptExecutionData execdata;
+              ScriptError err;
+              (void)EvalScript(stack, script, flags, BaseSignatureChecker(), SigVersion::THC_QSCRIPT, execdata, &err);
+          }
+          CPP
+          sed -i 's/^  eval_script.cpp$/  eval_script.cpp\n  thc_pq.cpp/' src/test/fuzz/CMakeLists.txt
+          grep -n "thc_pq.cpp" src/test/fuzz/CMakeLists.txt
+      - name: Build the fuzz binary (libFuzzer, ASan, UBSan)
+        run: |
+          cmake -B build -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_FOR_FUZZING=ON -DSANITIZERS=fuzzer,address,undefined -DBUILD_GUI=OFF -DENABLE_IPC=OFF
+          cmake --build build -j"$(nproc)" --target fuzz
+      - name: Fuzz for 2.5 hours
+        run: |
+          mkdir -p corpus out
+          set +e
+          FUZZ=${{ matrix.target }} UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1:suppressions=$PWD/test/sanitizer_suppressions/ubsan" \
+            build/bin/fuzz -max_total_time=$FUZZ_SECONDS -rss_limit_mb=4096 -timeout=60 -print_final_stats=1 -artifact_prefix=out/ corpus > out/log.txt 2>&1
+          rc=$?
+          tail -40 out/log.txt
+          echo "FUZZ RESULT ${{ matrix.target }}: exit $rc, crash files $(ls out | grep -cE '^(crash|leak|timeout|oom)-' || true)"
+          grep -E "stat::number_of_executed_units|cov:" out/log.txt | tail -2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: 'fuzz-${{ matrix.target }}', path: out/ }
