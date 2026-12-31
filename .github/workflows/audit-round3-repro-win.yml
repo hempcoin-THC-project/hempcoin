@@ -1,0 +1,71 @@
+# Audit round 3 (December 30, 2026): is the Windows build reproducible? Two clean cross compiled builds of
+# seedling-build-24 (11617d0, build number 24), made like the release plus SOURCE_DATE_EPOCH (the proposed R3-6
+# fix), compared with each other and with the published HempCoin-win64.zip.
+# Read only: never publishes, never touches a server.
+name: Audit round 3 Windows reproducibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-repro-win.yml']
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_SHA: 11617d09483b1de33179226f0aded2221eb1dc87   # seedling-build-24
+  RELEASE_TAG: seedling-build-24
+
+jobs:
+  build:
+    name: Windows build (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      matrix: { copy: [a, b] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: '${{ env.RELEASE_SHA }}', submodules: recursive }
+      - name: Install cross compiler (same as the release)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix nsis cmake pkg-config bison python3 curl zip
+      - name: Deterministic gzip and fixed build time
+        run: |
+          real=$(command -v gzip); mkdir -p "$RUNNER_TEMP/detbin"
+          printf '#!/bin/sh\nexec %s -n "$@"\n' "$real" > "$RUNNER_TEMP/detbin/gzip"; chmod +x "$RUNNER_TEMP/detbin/gzip"
+          echo "$RUNNER_TEMP/detbin" >> "$GITHUB_PATH"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - name: Build dependencies from scratch (no cache)
+        run: make -C depends HOST=x86_64-w64-mingw32 NO_IPC=1 -j"$(nproc)"
+      - name: Build HempCoin (build number 24)
+        run: |
+          cmake -B build --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -DBUILD_GUI=ON -DBUILD_TESTS=OFF -DBUILD_BENCH=OFF -DENABLE_IPC=OFF -DHEMPCOIN_BUILD=24
+          cmake --build build -j"$(nproc)" --target qtum-qt qtumd qtum-cli
+          mkdir -p out
+          cp build/bin/qtum-qt.exe out/hempcoin-qt.exe; cp build/bin/qtumd.exe out/hempcoind.exe; cp build/bin/qtum-cli.exe out/hempcoin-cli.exe
+          x86_64-w64-mingw32-strip out/*.exe
+          (cd out && sha256sum *.exe)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: 'win-${{ matrix.copy }}', path: out/ }
+
+  compare:
+    name: Compare the two builds with the release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { path: builds }
+      - name: Compare
+        run: |
+          curl -fsSL -o rel.zip "https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/HempCoin-win64.zip"
+          unzip -q rel.zip
+          ok=1
+          for f in hempcoind.exe hempcoin-cli.exe hempcoin-qt.exe; do
+            r=$(sha256sum HempCoin-win64/$f | cut -c1-64); a=$(sha256sum builds/win-a/$f | cut -c1-64); b=$(sha256sum builds/win-b/$f | cut -c1-64)
+            echo "$f release $r"; echo "$f a       $a"; echo "$f b       $b"
+            [ "$a" = "$b" ] || { ok=0; echo "  a and b DIFFER: $(cmp -l builds/win-a/$f builds/win-b/$f | wc -l) bytes; first offsets: $(cmp -l builds/win-a/$f builds/win-b/$f | head -12 | awk '{print $1}' | tr '\n' ' ')"; }
+            [ "$a" = "$r" ] || echo "  differs from the release: $(cmp -l builds/win-a/$f HempCoin-win64/$f | wc -l) bytes; first offsets: $(cmp -l builds/win-a/$f HempCoin-win64/$f | head -12 | awk '{print $1}' | tr '\n' ' ')"
+          done
+          [ $ok = 1 ] && echo "RESULT: two clean Windows builds are identical" || echo "RESULT: the two clean Windows builds differ"
