@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  CODE_SHA: 3b1f50a705
+  CODE_SHA: 3b1f50a705028baca30db7a7646d32085a7b046c
   BUILD: '25'
   SOURCE_DATE_EPOCH: '1767225600'
   REL_LINUX: "hempcoind=eecb386e819501ba2c18f55845da66aaef2b296ad341405b032b3c0f56f8a327 hempcoin-cli=386da9895e4c957acaf595347bce304ab338ac118d49a54755f49939a7591e4c hempcoin-qt=609ee46b1a8dba1031dc432cb85688f215293f2d0b16e125fddf4a4683fa3af4"
