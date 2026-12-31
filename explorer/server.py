@@ -520,6 +520,7 @@ class App:
         with getattr(self, '_flock', None) or threading.Lock():
             d = sqlite3.connect(self.db_path + '.faucet', timeout=10)
             d.execute('CREATE TABLE IF NOT EXISTS f (addr TEXT, ip TEXT, ts INTEGER)')
+            d.execute('DELETE FROM f WHERE ts<?', (int(time.time()) - 2 * 86400,))  # keep faucet records 2 days only (privacy page)
             if d.execute('SELECT COUNT(*) FROM f WHERE addr=? AND ts>?', (addr, day)).fetchone()[0]: return {'error': 'this address already got coins today'}
             if d.execute('SELECT COUNT(*) FROM f WHERE ip=? AND ts>?', (ip, day)).fetchone()[0] >= 3: return {'error': 'daily limit reached for your connection, try tomorrow'}
             try: txid = self.faucet_rpc('sendtoaddress', addr, self.FAUCET_THC)
