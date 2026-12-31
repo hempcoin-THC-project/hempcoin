@@ -1,0 +1,25 @@
+# Audit round 3 follow up (December 30): which SSH sign in methods each server offers (asks only; never tries a
+# password or key) and the explorer's response headers. Read only.
+name: Audit round 3 outside view, ssh methods and explorer headers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-outside3.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: SSH sign in methods offered
+        run: |
+          for h in seed1 seed2 seed3 explorer play; do
+            m=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=none -o ConnectTimeout=10 nobody@$h.hempcoin.org 2>&1 | grep -oE "Permission denied \([^)]*\)" || true)
+            echo "$h: ${m:-no answer}"
+          done
+      - name: Explorer headers (GET)
+        run: curl -s -D - -o /dev/null https://explorer.hempcoin.org/ | grep -iE "^HTTP|strict-transport|content-security|x-frame|x-content-type|referrer|server:|access-control"
