@@ -665,7 +665,7 @@ below were fixed in Bitcoin Core 30.0 or later and were checked one by one in th
 | CVE-2026-117348 | Node stall through one inv message repeating an orphan's id 50,000 times (fixed in Core 30.5) | Medium | **Was affected; FIXED** on the work branch: each announced transaction is handled once per message. Test test_orphan_inv_stall.py: before the fix, 10 such messages tied the node up for 5.5 seconds with waits up to 1.47 seconds; the test requires a worst wait under 0.5 seconds |
 | CVE-2026-117350 | Unbounded memory growth through TCP urgent data, Windows and macOS only (fixed in Core 30.4) | Medium | **Was affected; FIXED** on the work branch: an exceptional socket event no longer forces a read while the peer's reads are paused |
 | CVE-2026-117349 | Unbounded memory growth from peers that claim to be older than BIP31 (fixed in Core 30.4) | Medium | Not affected: HempCoin refuses every peer older than protocol version 70023 |
-| CVE-2026-117346 | Undo file positions stored in 32 bits (fixed in Core 30.4); on Windows the limit is 2 GiB | Low | **Affected; OPEN.** To be fixed with the rest of the Bitcoin Core 30.4 and 30.5 patches before mainnet |
+| CVE-2026-117346 | Undo file positions stored in 32 bits (fixed in Core 30.4); on Windows the limit is 2 GiB | Low | **Was affected; FIXED** Dec 31 (e5f0bb4): positions stored in 64 bits, Windows uses 64 bit file calls; on-disk format unchanged |
 
 Plan: bring in all Bitcoin Core 30.x security patches with every HempCoin release from now on, and recheck this table
 before mainnet. Problems found in inherited Qtum code are reported to the Qtum developers privately first (one so far,
