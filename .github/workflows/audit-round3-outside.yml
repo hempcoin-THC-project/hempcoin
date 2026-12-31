@@ -1,0 +1,51 @@
+# Audit round 3 (December 30, 2026, Tim's OK): outside view of the THC servers and websites. Gentle and read only:
+# one TCP connect scan of the common ports plus the THC ports on our own servers (seed1, seed2, seed3, explorer,
+# play), TLS certificate and protocol checks, security headers, and a few ordinary requests to the explorer API.
+# hempcoin.org is on shared hosting (Namecheap), so it gets the TLS and header checks only, no port scan.
+# Never logs in, never sends a transaction, never floods.
+name: Audit round 3 outside view
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-outside.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  outside:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y nmap dnsutils curl
+      - name: Addresses
+        run: for h in seed1 seed2 seed3 explorer play; do echo "$h.hempcoin.org $(dig +short $h.hempcoin.org A | tr '\n' ' ')"; done; echo "hempcoin.org $(dig +short hempcoin.org A | tr '\n' ' ')"
+      - name: Port scan of our own servers (TCP connect, top 1000 plus THC ports, normal speed)
+        run: |
+          for h in seed1 seed2 seed3 explorer play; do
+            echo "=== $h.hempcoin.org"
+            nmap -sT -Pn -T3 --top-ports 1000 -p T:22,80,443,8080,36777,36778,36877,36878,28332,28333 --open -sV --version-light "$h.hempcoin.org" | grep -E "^[0-9]+/tcp|Nmap scan report|Host is up|filtered|closed ports"
+          done
+      - name: TLS certificates and protocols
+        run: |
+          for h in explorer.hempcoin.org play.hempcoin.org hempcoin.org www.hempcoin.org; do
+            echo "=== $h"
+            nmap -sT -Pn -p 443 --script ssl-cert,ssl-enum-ciphers "$h" | grep -E "Subject:|Issuer:|Not valid after|TLSv|least strength|SSLv|warnings|grade" | head -20
+            echo | openssl s_client -connect $h:443 -servername $h -tls1_1 2>&1 | grep -qE "Cipher is \(NONE\)|alert|error" && echo "  TLS 1.1 refused (good)" || echo "  TLS 1.1 ACCEPTED"
+            curl -s -o /dev/null -w "  http:// redirect: %{http_code} -> %{redirect_url}\n" "http://$h/"
+          done
+      - name: Security headers
+        run: |
+          for u in https://hempcoin.org/ https://explorer.hempcoin.org/ https://explorer.hempcoin.org/api/stats https://play.hempcoin.org/; do
+            echo "=== $u"; curl -sI --max-time 20 "$u" | grep -iE "^HTTP|strict-transport|content-security|x-frame|x-content-type|referrer-policy|permissions-policy|^server:|x-powered-by|access-control-allow-origin"
+          done
+      - name: Explorer API, a few ordinary and odd requests (one each)
+        run: |
+          E=https://explorer.hempcoin.org
+          for p in "/api/stats" "/api/block/abc'%20OR%201=1--" "/api/address/%3Cscript%3E" "/api/tx/zz" "/api/search?q=%27" "/api/blocks?limit=abc" "/api/nothing" "/api/block/1/../../etc/passwd" "/.git/config" "/.env" "/server.py"; do
+            c=$(curl -s -o body -w "%{http_code} %{size_download}" --max-time 30 "$E$p"); echo "$p -> $c :: $(head -c 160 body | tr '\n' ' ')"
+          done
+          echo "== direct to port 8080 (should not answer from outside):"; curl -s -o /dev/null -w "%{http_code}\n" --max-time 10 http://explorer.hempcoin.org:8080/api/stats || echo "no answer (good)"
+          echo "== RPC port from outside (should not answer):"; for h in seed1 seed2 seed3 explorer; do timeout 8 bash -c "echo > /dev/tcp/$h.hempcoin.org/36878" 2>/dev/null && echo "$h 36878 OPEN" || echo "$h 36878 closed"; timeout 8 bash -c "echo > /dev/tcp/$h.hempcoin.org/36778" 2>/dev/null && echo "$h 36778 OPEN" || echo "$h 36778 closed"; done
