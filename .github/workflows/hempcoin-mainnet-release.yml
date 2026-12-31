@@ -112,6 +112,60 @@ jobs:
           cut -d' ' -f6 vectors.txt | tr -d '\r' > want.txt
           if cmp -s got.txt want.txt; then echo "PASS all $(wc -l < want.txt) NIST vectors on Windows"; else echo "FAIL"; diff got.txt want.txt | head; exit 1; fi
 
+  windows-sign:
+    # Code signs the Windows programs with Microsoft Artifact Signing (audit G-5), so Windows does not warn
+    # "Windows protected your PC". Runs only once the owner has set the repository variable AZURE_SIGNING_ENDPOINT
+    # and the secrets below; until then it is skipped and the unsigned build is released as before.
+    # The unsigned zip is kept as the artifact "unsigned-win64" so the reproducible build can still be checked.
+    name: Windows code signing
+    needs: [windows, windows-kat]
+    if: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: HempCoin-mainnet-win64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-win64
+          path: HempCoin-mainnet-win64.zip
+      - name: Unpack
+        shell: bash
+        run: unzip -q HempCoin-mainnet-win64.zip && rm HempCoin-mainnet-win64.zip
+      - name: Sign
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\HempCoin-mainnet-win64
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: HempCoin wallet
+          description-url: https://hempcoin.org
+      - name: Check the signatures and repack
+        shell: pwsh
+        run: |
+          Get-ChildItem HempCoin-mainnet-win64\*.exe | ForEach-Object {
+            $sig = Get-AuthenticodeSignature $_.FullName
+            if ($sig.Status -ne 'Valid') { Write-Error "$($_.Name): $($sig.Status)"; exit 1 }
+            Write-Output "$($_.Name): signed by $($sig.SignerCertificate.Subject)"
+          }
+          Push-Location HempCoin-mainnet-win64
+          Get-ChildItem *.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content -Encoding ascii SHA256SUMS.txt
+          Pop-Location
+          Compress-Archive -Path HempCoin-mainnet-win64 -DestinationPath HempCoin-mainnet-win64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: HempCoin-mainnet-win64
+          path: HempCoin-mainnet-win64.zip
+          overwrite: true
+
   linux:
     needs: gate
     name: Linux x64
@@ -247,7 +301,9 @@ jobs:
           path: HempCoin-mainnet-macos.tar.gz
   draft:
     name: Draft mainnet release (not public)
-    needs: [gate, windows, linux, macos, windows-kat]
+    needs: [gate, windows, linux, macos, windows-kat, windows-sign]
+    # Runs when windows-sign succeeded or was skipped (no signing account yet), never when anything failed.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

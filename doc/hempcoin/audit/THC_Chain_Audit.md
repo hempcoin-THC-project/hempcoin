@@ -695,7 +695,7 @@ Part of the HempCoin (THC) chain audit, December 2026.
 | G-2 | GitHub actions were referenced by version label, which their publisher can move | FIXED: pinned to exact commits |
 | G-3 | Linux downloads carried the node with full debug information and left it out of the inner checksum list (finding A-5) | FIXED in the release workflow |
 | G-4 | Two libraries in the Linux wallet's window toolkit are old: expat 2.4.8 and FreeType 2.11.0 (FreeType before 2.13.1 has CVE-2025-27363). They only read the computer's own font settings and font files, are not in the node, and are not used by the Windows or macOS builds | FIXED Dec 31: build uses expat 2.11.0 and FreeType 2.14.3. At run time the Linux wallet uses the computer's own FreeType and fontconfig (same as Bitcoin Core), kept current by system updates |
-| G-5 | Builds can not yet be reproduced byte for byte by outsiders; Windows builds are not code signed and macOS builds are not notarized | OPEN: planned for mainnet |
+| G-5 | Builds can not yet be reproduced byte for byte by outsiders; Windows builds are not code signed and macOS builds are not notarized | Reproducible builds FIXED (R3-6). Windows signing READY in the mainnet workflow (Microsoft Artifact Signing, doc/hempcoin/WINDOWS_SIGNING.md); turns on once the owner's signing account is set up. macOS notarization deferred by the owner |
 
 ## G.3 Bundled libraries (software bill of materials)
 
