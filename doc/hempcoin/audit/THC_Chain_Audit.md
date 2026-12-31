@@ -71,10 +71,10 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | X-2 | Info | The README called the Qtum code MIT; the programs as distributed are GPLv3 | FIXED |
 | S-1 | Medium | Inherited from Bitcoin Core (CVE-2026-117348): one inv message repeating an orphan's id 50,000 times stalls the node | FIXED on the work branch and tested (appendix F) |
 | S-2 | Medium | Inherited from Bitcoin Core (CVE-2026-117350): TCP urgent data grows a Windows or macOS node's memory without limit | FIXED on the work branch (appendix F) |
-| S-3 | Low | Inherited from Bitcoin Core (CVE-2026-117346): 32 bit undo file positions | OPEN: with the Bitcoin Core 30.4 and 30.5 patches before mainnet |
+| S-3 | Low | Inherited from Bitcoin Core (CVE-2026-117346): 32 bit undo file positions | FIXED Dec 31 (e5f0bb4): Bitcoin Core 30.4 to 30.6 fixes applied (64 bit file positions, on-disk format unchanged; stalled peer timeout; unique transaction announcements; two socket fixes). The upgrade activation change of 30.4 was left out on purpose. 68 checks in 8 tests pass; mainnet draft built and checked |
 | N-1 | High (before mainnet) | Testnet block making is concentrated on the project's own 3 servers | OPEN: independent launch stakers (appendix E) |
 | G-1 | Medium | The release branch has no protection rule | OPEN: owner approval required for every change (appendix G) |
-| G-4 | Low | Old expat and FreeType in the Linux wallet window | OPEN: upgrade before mainnet |
+| G-4 | Low | Old expat and FreeType in the Linux wallet window | FIXED Dec 31 (e5f0bb4): build now uses expat 2.11.0 and FreeType 2.14.3. Note: as in Bitcoin Core, the Linux wallet loads the computer's own FreeType and fontconfig at run time, so the user's system updates decide the version in use |
 | W-1 | Low | Websites send no browser security headers | FIXED on hempcoin.org December 18 (HSTS, content security policy and the other headers); OPEN on the explorer and play servers (appendix H) |
 | J-1 | High (before mainnet) | The snapshot spreads the old Bittrex exchange wallet's 55.8M THC to every address; Bittrex's estates in the U.S., Liechtenstein and Bermuda still exist and could claim those coins | ACCEPTED by the owner on December 17, 2026, to avoid a 20% address of unknown control. Notice SENT to the three estates on December 17, 2026; no objection as of that date; replies due January 8, 2027; mainnet not before January 9, 2027; the spread goes ahead. Disclosure and wording OPEN (appendix J.10) |
 | J-2 | Medium | Public wording: commodity claims, "Exchange listings" on the roadmap, "bonus" for the pool | FIXED on the website December 18: roadmap item, commodity line and pool wording changed; the whitepaper PDF follows with its rebuild |
@@ -694,7 +694,7 @@ Part of the HempCoin (THC) chain audit, December 2026.
 | G-1 | The release branch (claude/seedling) has no protection rule: any push to it publishes new wallets with no second approval | OPEN. The owner adds a rule in GitHub that requires his approval for every change to that branch |
 | G-2 | GitHub actions were referenced by version label, which their publisher can move | FIXED: pinned to exact commits |
 | G-3 | Linux downloads carried the node with full debug information and left it out of the inner checksum list (finding A-5) | FIXED in the release workflow |
-| G-4 | Two libraries in the Linux wallet's window toolkit are old: expat 2.4.8 and FreeType 2.11.0 (FreeType before 2.13.1 has CVE-2025-27363). They only read the computer's own font settings and font files, are not in the node, and are not used by the Windows or macOS builds | OPEN, low: upgrade both before mainnet |
+| G-4 | Two libraries in the Linux wallet's window toolkit are old: expat 2.4.8 and FreeType 2.11.0 (FreeType before 2.13.1 has CVE-2025-27363). They only read the computer's own font settings and font files, are not in the node, and are not used by the Windows or macOS builds | FIXED Dec 31: build uses expat 2.11.0 and FreeType 2.14.3. At run time the Linux wallet uses the computer's own FreeType and fontconfig (same as Bitcoin Core), kept current by system updates |
 | G-5 | Builds can not yet be reproduced byte for byte by outsiders; Windows builds are not code signed and macOS builds are not notarized | OPEN: planned for mainnet |
 
 ## G.3 Bundled libraries (software bill of materials)
