@@ -1,0 +1,23 @@
+# Audit round 3 (December 31): recheck R3-1 to R3-4 after the owner's DNS changes. Read only.
+name: Audit round 3 DNS recheck
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/audit']
+    paths: ['.github/workflows/audit-round3-dns.yml']
+permissions:
+  contents: read
+jobs:
+  dns:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          for d in hempcoin.org hempchain.com; do echo "== $d"
+            echo "NS: $(dig +short NS $d | tr '\n' ' ')"
+            echo "DMARC: $(dig +short TXT _dmarc.$d @1.1.1.1 | tr -d '\n')"
+            echo "SPF: $(dig +short TXT $d @1.1.1.1 | grep -i spf1 | tr -d '\n')"
+            echo "CAA: $(dig +short CAA $d @1.1.1.1 | tr '\n' ' ')"
+            echo "DS (DNSSEC): $(dig +short DS $d @1.1.1.1 | tr '\n' ' ')"
+            echo "A: $(dig +short A $d @1.1.1.1 | tr '\n' ' ')"
+          done
+          for u in http://hempchain.com/ https://hempchain.com/ http://www.hempchain.com/; do curl -s -o /dev/null -w "$u -> %{http_code} %{redirect_url}\n" --max-time 20 "$u" || echo "$u -> no answer"; done
