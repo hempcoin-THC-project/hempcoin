@@ -39,6 +39,8 @@ namespace Consensus { struct Params; };
 using interfaces::BlockRef;
 
 namespace node {
+//! Scale the staker time buffers (contract cutoff, stake buffer, polling) to the block spacing at nHeight.
+void updateMinerParams(int nHeight, const Consensus::Params& consensusParams, bool minDifficulty = false);
 class KernelNotifications;
 
 static const bool DEFAULT_PRINT_MODIFIED_FEE = false;
