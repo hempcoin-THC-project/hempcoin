@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code signing policy | HempCoin (THC)</title>
+<meta name="claude:search" content="The HempCoin (THC) quantum readiness page, in an engraved green and gold design. Where HempCoin (THC) stands on post quantum cryptography, in the fields quantum readiness trackers use: stage, signature schemes, key exposure, key rotation, migration dates and sources.">
+<meta name="description" content="How HempCoin Windows programs are signed, who approves each release, privacy and uninstall steps.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://hempcoin.org/code-signing.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="HempCoin"><meta property="og:title" content="Code signing policy | HempCoin (THC)"><meta property="og:description" content="How HempCoin Windows programs are signed, who approves each release, privacy and uninstall steps.">
+<meta property="og:url" content="https://hempcoin.org/code-signing.html"><meta property="og:image" content="https://hempcoin.org/img/og/home.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@thehempcoin"><meta name="twitter:title" content="HempCoin (THC) Quantum Readiness: Post Quantum by Default"><meta name="twitter:description" content="Where HempCoin (THC) stands on post quantum cryptography, in the fields quantum readiness trackers use: stage, signature schemes, key exposure, key rotation, migration dates and sources."><meta name="twitter:image" content="https://hempcoin.org/img/og/home.jpg">
+<link rel="icon" href="favicon.ico?v=3" sizes="any"><link rel="icon" type="image/svg+xml" href="img/brand/logo.svg"><link rel="apple-touch-icon" href="img/coin256.png"><link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#050d08">
+<link rel="stylesheet" href="fonts/archivo.css">
+<link rel="stylesheet" href="css/hc.css?v=20261218a">
+<link rel="stylesheet" href="css/inner.css?v=20261218a">
+<link rel="stylesheet" href="css/v5.css?v=20261219a">
+<link rel="stylesheet" href="css/v5page.css?v=20261219a">
+</head>
+<body>
+<style>
+header.nav.v4 .links a.m{display:block!important}
+@media(min-width:1061px){header.nav.v4 .links a.more{display:none!important}}
+@media(max-width:1060px){header.nav.v4 .links a.more{display:block!important}}
+.top .in{justify-content:center}
+header.nav.v4 .btn.ghost{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.28);box-shadow:none}
+header.nav.v4 .btn.ghost:hover{border-color:var(--leaf);color:#fff}
+</style>
+<div class="top"><div class="in"><a href="testnet.html">The Seedling testnet is live. Try the wallet with practice coins</a></div></div>
+<header class="nav v4"><div class="in"><a class="brand" href="index.html"><img src="img/brand/logo.svg" alt="HempCoin logo" width="36" height="36">HempCoin <small>THC</small></a><div class="links" role="navigation" aria-label="Main"><a class="m" href="quantum.html">How it works</a><a class="m" href="tools.html">Claim your coins</a><a class="m" href="hemptrac.html">HempTRAC</a><a class="m" href="developers.html">Developers</a><a class="m" href="audit.html">Proof</a><a class="m" href="https://explorer.hempcoin.org" target="_blank" rel="noopener">Explorer<span aria-hidden="true"> ↗</span><span class="sr">, opens in a new tab</span></a><a class="m" href="about.html">About</a><a class="more" href="wallets.html">Wallet</a><a class="more" href="numbers.html">Numbers</a><a class="more" href="community.html">Community</a><a class="more" href="buy.html">Buy THC</a><a class="more" href="testnet.html">Testnet</a><a class="more" href="thc-whitepaper.html">Whitepaper</a><a class="more" href="https://play.hempcoin.org" target="_blank" rel="noopener">Play Bud Empire<span aria-hidden="true"> ↗</span><span class="sr">, opens in a new tab</span></a></div><button class="menu" type="button" aria-expanded="false">Menu</button><a class="btn ghost" href="wallets.html">Get the wallet</a></div></header>
+
+<main class="p5 no-clamp">
+<section class="h5"><div class="in"><div>
+<h1>Code signing policy</h1>
+<p class="lede5">Free code signing provided by <a href="https://signpath.io" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org" rel="noopener">SignPath Foundation</a>.</p>
+<p>Until SignPath Foundation approves the project, HempCoin Windows builds are unsigned. Every release lists SHA256 checksums, and the builds are reproducible, so anyone can rebuild them from the public code and compare.</p>
+</div></div></section>
+<section class="s5 paper" id="signed"><div class="in"><div class="sh5"><h2>What is signed</h2><p class="lede5">Only our own Windows programs, built by our own public workflow.</p></div><div class="doc5">
+<p>The Windows programs built from <a href="https://github.com/hempcoin-THC-project/hempcoin" rel="noopener">the HempCoin repository</a> by its GitHub Actions workflow, for tagged mainnet releases:</p>
+<ul><li><code>hempcoin-qt.exe</code>, the HempCoin wallet</li><li><code>hempcoind.exe</code>, the node</li><li><code>hempcoin-cli.exe</code>, the command line tool</li></ul>
+<p>Product name: HempCoin. Nothing built anywhere else, and nothing from another project, is signed with this certificate.</p>
+</div></div></section>
+<section class="s5 field" id="team"><div class="in"><div class="sh5"><h2>Team roles</h2><p class="lede5">Every change is reviewed, and every signing is approved by hand.</p></div><div class="doc5"><div class="tblw5"><table class="tbl5"><thead><tr><th>Role</th><th>Members</th><th>What they do</th></tr></thead><tbody>
+<tr><td>Committers and reviewers</td><td>Tim Renzetti (GitHub: hempcoin-THC-project)</td><td>Write or review every change before it is merged. Changes prepared with AI assistance are reviewed the same way.</td></tr>
+<tr><td>Approvers</td><td>Tim Renzetti (GitHub: hempcoin-THC-project)</td><td>Approve each signing request by hand, after checking the release build.</td></tr>
+</tbody></table></div><p>All team members use multi factor authentication on GitHub and on SignPath.</p></div></div></section>
+<section class="s5 paper" id="privacy"><div class="in"><div class="sh5"><h2>Privacy</h2><p class="lede5">No telemetry, no analytics.</p></div><div class="doc5">
+<p>The HempCoin wallet and node connect to other HempCoin nodes on the peer to peer network to send and receive blocks and transactions, which is how a cryptocurrency node works. They send no usage data, crash reports or analytics to the project or to anyone else. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.</p>
+<p>Privacy policy for the website, explorer and faucet: <a href="privacy.html">privacy policy</a>.</p>
+</div></div></section>
+<section class="s5 field" id="uninstall"><div class="in"><div class="sh5"><h2>Uninstalling</h2><p class="lede5">The Windows wallet is a zip file with no installer.</p></div><div class="doc5"><ol>
+<li>In the wallet, turn off &ldquo;Start HempCoin Core on system login&rdquo; if you turned it on (Settings, Options). This removes its shortcut from your Startup folder.</li>
+<li>Close the wallet and delete the folder you unzipped.</li>
+<li>Optional: delete its settings in the Windows registry, <code>HKEY_CURRENT_USER\Software\HempCoin</code>.</li>
+<li>Optional: delete its data folder, <code>%LOCALAPPDATA%\HempCoin</code> (older installs: <code>%APPDATA%\HempCoin</code>). <b>Back up your wallet or write down your 24 words first</b>, or the coins in it are lost.</li>
+</ol></div></div></section>
+<section class="s5 paper" id="report"><div class="in"><div class="sh5"><h2>Reporting a problem</h2></div><div class="doc5">
+<p>Security issues: <a href="/.well-known/security.txt">security.txt</a>. Problems with a signed file: info@hempcoin.org.</p>
+</div></div></section>
+</main>
+<footer class="site"><div class="in">
+<div class="ft">
+<div><a class="brand" href="index.html"><img src="img/brand/logo.svg" alt="" width="36" height="36">HempCoin <small>THC · Since 2013</small></a><p class="cap">The Hemp Coin, since 2013.</p></div>
+<div class="col" role="navigation" aria-label="Project"><h4>Project</h4><a href="thc-whitepaper.html">Whitepaper</a><a href="downloads/HempCoin_THC_Whitepaper.pdf">Whitepaper PDF</a><a href="numbers.html">Numbers</a><a href="about.html#roadmap">Roadmap</a><a href="about.html">About</a></div>
+<div class="col" role="navigation" aria-label="Use THC"><h4>Use THC</h4><a href="wallets.html">Wallets</a><a href="https://explorer.hempcoin.org" target="_blank" rel="noopener">Explorer<span aria-hidden="true"> ↗</span><span class="sr">, opens in a new tab</span></a><a href="tools.html">Tools</a><a href="buy.html">Buy THC</a><a href="official.html">Official Address</a><a href="bridge.html">Bridge</a><a href="reserves.html">Reserves</a><a href="testnet.html">Testnet</a></div>
+<div class="col" role="navigation" aria-label="Build"><h4>Build</h4><a href="hemptrac.html">HempTRAC</a><a href="developers.html">Developers</a><a href="developers.html#exchanges">Exchanges</a><a href="security.html">Security</a><a href="audit.html">Chain audit</a><a href="bounty.html">Bug bounty</a><a href="about.html#builders">For builders</a></div>
+<div class="col" role="navigation" aria-label="Community"><h4>Community</h4><a href="community.html#say">Your Say</a><a href="community.html#partner">Partners</a><a href="community.html#contact">Contact</a><a href="https://x.com/thehempcoin">X</a><a href="https://t.me/HempCoinOfficial">Telegram</a><a href="https://play.hempcoin.org" target="_blank" rel="noopener">Play Bud Empire<span aria-hidden="true"> ↗</span><span class="sr">, opens in a new tab</span></a></div>
+</div>
+<div class="socials" role="navigation" aria-label="HempCoin elsewhere"><a href="https://x.com/thehempcoin" rel="noopener">X<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://t.me/HempCoinOfficial" rel="noopener">Telegram<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://bitcointalk.org/index.php?topic=506320.0" rel="noopener">BitcoinTalk<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/hempcoin-THC-project/hempcoin" rel="noopener">GitHub (new chain)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://github.com/hempcoin-project/THC" rel="noopener">GitHub (2014)<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://coinmarketcap.com/currencies/hempcoin/" rel="noopener">CoinMarketCap<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><a href="https://www.coingecko.com/en/coins/hempcoin" rel="noopener">CoinGecko<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+<p class="legal"><a href="code-signing.html">Code signing policy</a> · <a href="terms.html">Terms of use</a> · <a href="privacy.html">Privacy policy</a></p>
+<p class="legal">THC is The Hemp Coin. Grown in the open since 2014. · Fair Launch · No Premine · No ICO · No VC · © 2026 HempCoin · Nothing on this site is an offer, a solicitation or investment advice.</p>
+</div></footer>
+<script src="js/hc.js?v=20261218a" defer></script>
+</body>
+</html>

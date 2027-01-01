@@ -77,7 +77,7 @@ Launch test, December 18: build 20 (seedling-build-20) on a private mainnet node
 | Carried over addresses | 690,127, in 229 snapshot blocks |
 | Rewards contract locks | 7, all returned to the addresses that made them (3,700,010 THC) |
 | Pool spread | 71,553,543.69 THC spread across 201,791,970.38 THC of ordinary balances, a factor of 1.3545906389 |
-| Founders reward | never spent; in the pool, shared with every address |
+| Founders reward | in the pool, shared with every address; nobody keeps it |
 
 **The largest transfer before the snapshot.** On August 6, 2025, at block 3,016,047, address
 RUGkaVv5ifAxBQwidy7AYEY5KpmGm96qqH sent its whole balance, 800,000.50 THC in five coins it had held since late 2024,

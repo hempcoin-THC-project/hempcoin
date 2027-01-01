@@ -24,8 +24,8 @@ Quantum Harvest is the HempCoin upgrade: THC moves from a Komodo asset chain to 
 | Network | Name | Status |
 | --- | --- | --- |
 | Devnet | **Sprout** | Private, used for development and attack testing |
-| Testnet | **Seedling** | Public testnet with a bug bounty, coming next |
-| Mainnet | **Harvest** | After the outside security audit, announced with at least a week of notice |
+| Testnet | **Seedling** | Public testnet with a bug bounty, live since December 11, 2026 |
+| Mainnet | **Harvest** | Bootstrap January 20, 2027; staking from block 730 |
 
 ## What is in this repository
 
@@ -71,7 +71,7 @@ cd bridge/base && npm ci && npx hardhat test
 
 ## Security
 
-Read [SECURITY.md](SECURITY.md) to report a problem privately. Every review, finding and fix is published at [hempcoin.org/security.html](https://hempcoin.org/security.html). The code has not yet had an outside audit firm's sign off; that comes before mainnet.
+Read [SECURITY.md](SECURITY.md) to report a problem privately. Every review, finding and fix is published at [hempcoin.org/security.html](https://hempcoin.org/security.html). The code is self audited, with every test and finding published. It has had no outside review yet; independent reviewers are welcome, and real findings earn the bug bounty.
 
 ## History
 

@@ -31,7 +31,7 @@ above 300M. Details and proofs: sections 1, 2 and 10 of the audit report.
 
 1. Every balance in the old chain's coin database at block 3,031,022, a block Komodo itself notarized (KMD transaction c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b), was carried over to the same key (Appendix M).
 2. Some old addresses did not belong to ordinary users: an old exchange wallet, project rewards and reserve wallets, and
-   old contracts, including the founders reward, which was never spent. Their balances form the returned pool and are
+   old contracts, including the founders reward wallet. Their balances form the returned pool and are
    shared across every other address in proportion to what it held. Nobody, including the project, keeps them.
 3. Seven locked deposits in old rewards contracts (3,700,010 THC) went back to the addresses that made them.
 
@@ -40,7 +40,7 @@ above 300M. Details and proofs: sections 1, 2 and 10 of the audit report.
 | Old exchange wallet (untouched since the exchange wound down) | 55,816,211.39 | 20.42% |
 | Rewards pool | 9,448,315.91 | 3.46% |
 | Reserve wallet | 3,747,740.50 | 1.37% |
-| Old contract balances, mostly the unspent founders reward (6 addresses) | 2,541,275.90 | 0.93% |
+| Old contract balances, mostly the founders reward wallet (6 addresses) | 2,541,275.90 | 0.93% |
 | **Total returned pool** | **71,553,543.69** | **26.18%** |
 
 Ordinary balances before sharing: 201,791,970.38 THC. After sharing, each address holds about 1.3546 times its old
