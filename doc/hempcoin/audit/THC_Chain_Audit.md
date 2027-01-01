@@ -2,7 +2,7 @@
 
 Status: published December 17, 2026, updated as work continues. One time checks are final. Checks tied to a specific build (test suites, fuzzing, cross platform, release files) will be rerun on the final mainnet build and this report updated with those numbers. The genesis rebuild from the old chain is done and matched to the satoshi (December 12).
 Scope: the HempCoin node (fork of Qtum 30.3, which is based on Bitcoin Core 30), Seedling testnet build 17, plus the fixes made during this audit. Those fixes shipped in build 18 (December 16, 2026); build 19 (the same day) changed only the wallet.
-What this is: an in house technical audit with machine checks, math proofs, attack tests, fuzzing and an independent code review by a reviewer that had never seen the code. HempCoin is self audited: every check is published so anyone can run it again.
+What this is: an in house technical audit with machine checks, math proofs, attack tests, fuzzing and an independent code review by a separate AI agent that had not written or seen the code. HempCoin is self audited: every check is published so anyone can run it again.
 Every check has its script and raw output in the audit folder, so anyone can run it again.
 
 ## Exchange listing checklist
@@ -20,7 +20,7 @@ Every check has its script and raw output in the audit folder, so anyone can run
 | 9 | Consensus attacks (51%, long range, timestamps, grinding) | PASS. Long range rewrite refused. Clock attacks tested. Jackpot gaming bounded (at most about 1.4% extra income at 50% of all weight). |
 | 10 | Denial of service limits | PASS after fixes. Worst signature block about 0.5 s to check. Two network message floods found and fixed (see findings). |
 | 11 | Post quantum cryptography | PASS. ML-DSA-44 and SLH-DSA-SHA2-128s match 43 official NIST test vectors. Random signatures never verify, and a single changed byte breaks a real signature (fuzzed). |
-| 12 | Independent code review | DONE. 2 high, 4 medium, 5 low. Both highs fixed and retested. No coin creation, no way past the cap, no forgery, no chain split found. |
+| 12 | Independent code review (an AI agent that did not write the code) | DONE. 2 high, 4 medium, 5 low. Both highs fixed and retested. No coin creation, no way past the cap, no forgery, no chain split found. |
 | 13 | Fuzzing | DONE (first pass): 7 targets including 3 new HempCoin targets. Found one real bug, a heap overflow inherited from Qtum that any peer could trigger (X-1), now fixed and covered by a network test. Harness checks that did not know HempCoin or Qtum rules were corrected. Full run on the final build. |
 | 14 | Static analysis | PASS. cppcheck over the 53 changed C++ files: no defect in HempCoin code. December 29 and 30, 2026 (in house): GitHub CodeQL security queries over the whole node, 47 notes, each reviewed: none in THC's own changes needs a fix (section 15). |
 | 15 | Same result on Windows, macOS and Linux | PASS. The published build 17 synced the live testnet to block 10,000 on all three: same block hash, same 20,285 coins, same coin set fingerprint (muhash b059e1a5...c73c). Coins in existence, 60,218,640 THC, equal the 60,200,000 test snapshot plus the 18,640 THC minted. |
@@ -141,7 +141,7 @@ The reward rule in src/validation.cpp (GetThcSubsidy, the clamp in GetBlockSubsi
 * The 229 coinbase txids the node enforces equal tools/verify-genesis/expected_coinbases.txt, and the total matches: 273,345,514.07657541 THC.
 * A snapshot block with anything other than its committed coinbase is refused.
 * Done December 12: every payout rebuilt from a full copy of the old Komodo chain with verify_genesis.py. The snapshot fingerprint, the total and all 229 block payouts matched.
-* **No premine.** No coins are created at launch: blocks 1 to 229 pay exactly what the old chain held, and rewards start at block 730. Every address gets its old balance times the same 1.3546, and nobody gets more. The pool shared with everyone holds the old Bittrex wallet, the project's reserve wallet, the rewards fund and the founders reward, which was never spent. The snapshot block is itself notarized by Komodo, every new coin on the old chain follows its own rules to the satoshi, the 7 locks go back to the addresses that locked them, and the largest transfer before the snapshot was one holder moving their own coins (appendix M).
+* **No premine.** No coins are created at launch: blocks 1 to 229 pay exactly what the old chain held, and rewards start at block 730. Every address gets its old balance times the same 1.3546, and nobody gets more. The pool shared with everyone holds the old Bittrex wallet, the project's reserve wallet, the rewards fund and the founders reward wallet. The snapshot block is itself notarized by Komodo, every new coin on the old chain follows its own rules to the satoshi, the 7 locks go back to the addresses that locked them, and the largest transfer before the snapshot was one holder moving their own coins (appendix M).
 * KMD chain: the snapshot block, 3,031,022, is recorded by Komodo in KMD transaction c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b (KMD block 4,749,596, December 21, 2025). The first snapshot came from a node on a side branch that left Komodo's chain on March 13, 2025; it was replaced on December 18 (finding P-8, appendix M).
 * Done again December 18 against a pinned copy of the old coin database (fingerprint 0f7d06dbbc317e90d6042c42616bb1c3d3593886a462a15a6d0c1b914f3f532a): the same fingerprint, total and 229 of 229 payouts. That copy was on the side branch and is superseded. Done December 18 (evening) for the new snapshot, from the published dexstats bootstrap coin database: fingerprint b7504fd3f6cac3c20888f24a2d3e8a31174f57af5061e81954781fc8618ab91a, total 273,345,514.07657541 THC and 229 of 229 payouts MATCH (appendix M.4).
 
@@ -169,7 +169,7 @@ Recommended: 60 confirmations. Hard limit: nothing deeper than 2,000 blocks can 
 * Signature spam: ML-DSA-44 checks take 0.148 ms and each spends 2,420 from a budget equal to the witness size, so a block can force at most about 3,306 (0.49 s). SLH-DSA checks take 0.52 ms, at most about 1,018 per block (0.53 s). Blocks are 32 seconds apart.
 
 ## 7. Independent review
-A reviewer that had never seen the code diffed HempCoin against Qtum v30.3 (10,337 lines) and tried to break it. Results are in the findings table.
+A separate AI review agent, one that had not written or seen the code, diffed HempCoin against Qtum v30.3 (10,337 lines) and tried to break it. Results are in the findings table.
 
 ## 8. Fuzzing and planted bugs
 * New targets thc_pq_verify_any, thc_pq_no_forgery, thc_block_sig: millions of runs, no crash, no random signature ever verified, no changed byte ever passed.
@@ -392,7 +392,7 @@ above 300M. Details and proofs: sections 1, 2 and 10 of the audit report.
 
 1. Every balance in the old chain's coin database at block 3,031,022, a block Komodo itself notarized (KMD transaction c7e2ef4a3efd9e0cce8296b3597d7d7ffcdbe99307ec5382d7937d01d597051b), was carried over to the same key (Appendix M).
 2. Some old addresses did not belong to ordinary users: an old exchange wallet, project rewards and reserve wallets, and
-   old contracts, including the founders reward, which was never spent. Their balances form the returned pool and are
+   old contracts, including the founders reward wallet. Their balances form the returned pool and are
    shared across every other address in proportion to what it held. Nobody, including the project, keeps them.
 3. Seven locked deposits in old rewards contracts (3,700,010 THC) went back to the addresses that made them.
 
@@ -401,7 +401,7 @@ above 300M. Details and proofs: sections 1, 2 and 10 of the audit report.
 | Old exchange wallet (untouched since the exchange wound down) | 55,816,211.39 | 20.42% |
 | Rewards pool | 9,448,315.91 | 3.46% |
 | Reserve wallet | 3,747,740.50 | 1.37% |
-| Old contract balances, mostly the unspent founders reward (6 addresses) | 2,541,275.90 | 0.93% |
+| Old contract balances, mostly the founders reward wallet (6 addresses) | 2,541,275.90 | 0.93% |
 | **Total returned pool** | **71,553,543.69** | **26.18%** |
 
 Ordinary balances before sharing: 201,791,970.38 THC. After sharing, each address holds about 1.3546 times its old
@@ -1502,7 +1502,7 @@ Launch test, December 18: build 20 (seedling-build-20) on a private mainnet node
 | Carried over addresses | 690,127, in 229 snapshot blocks |
 | Rewards contract locks | 7, all returned to the addresses that made them (3,700,010 THC) |
 | Pool spread | 71,553,543.69 THC spread across 201,791,970.38 THC of ordinary balances, a factor of 1.3545906389 |
-| Founders reward | never spent; in the pool, shared with every address |
+| Founders reward | in the pool, shared with every address; nobody keeps it |
 
 **The largest transfer before the snapshot.** On August 6, 2025, at block 3,016,047, address
 RUGkaVv5ifAxBQwidy7AYEY5KpmGm96qqH sent its whole balance, 800,000.50 THC in five coins it had held since late 2024,
