@@ -197,7 +197,12 @@ bool StakeBlock(ChainstateManager& chainman, const CBlockIndex* pindexPrev, cons
     options.is_coinstake = true;
     options.proof_time = nTime;
     options.test_block_validity = false;
-    options.time_limit = FutureDrift(TicksSinceEpoch<std::chrono::seconds>(NodeClock::now()), pindexPrev->nHeight + 1, consensus) - 2;
+    // Time budget for filling the block. nTime is the current slot rounded down (slots are StakeTimestampMask + 1
+    // seconds), so the block may be built until the end of the next slot. The old limit, FutureDrift(now) - 2, was only
+    // now + 1 with the 3 second mask, and contracts stop nBytecodeTimeBuffer (6 unless scaled) before the limit, so no
+    // contract transaction could ever go into a vault staked block. updateMinerParams scales that buffer to 1 second.
+    updateMinerParams(pindexPrev->nHeight + 1, consensus);
+    options.time_limit = (int64_t)nTime + 2 * (consensus.StakeTimestampMask(pindexPrev->nHeight + 1) + 1);
     std::unique_ptr<CBlockTemplate> tmpl = BlockAssembler(chainman.ActiveChainstate(), g_mempool, options).CreateNewBlock();
     if (!tmpl) {
         memory_cleanse(seckey.data(), seckey.size());

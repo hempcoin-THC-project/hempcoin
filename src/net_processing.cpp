@@ -2771,8 +2771,15 @@ bool PeerManagerImpl::CheckPoSHeadersAreContinuous(const std::vector<CBlockHeade
     for (const CBlockHeader& header : headers)
     {
         //reject proof of work at height consensusParams.nLastPOWBlock
-        if (header.IsProofOfWork() && nHeight > consensusParams.nLastPOWBlock)
-            return false;
+        // THC: except a rescue block, which is proof of work allowed once no block came for nThcRescueGap seconds.
+        // Without this a node syncing from scratch refused every batch of headers holding a rescue block and
+        // stalled there. The full rescue rules (easy target, depth, sibling limit, future time) are still checked
+        // when each header is accepted (AcceptBlockHeader); this is only the quick pre-check on a batch.
+        if (header.IsProofOfWork() && nHeight > consensusParams.nLastPOWBlock) {
+            const bool rescue = consensusParams.nThcRescueHeight > 0 && nHeight >= consensusParams.nThcRescueHeight &&
+                                (int64_t)header.GetBlockTime() >= nTimePrev + consensusParams.nThcRescueGap;
+            if (!rescue) return false;
+        }
 
         // Check coinstake timestamp
         if (header.IsProofOfStake() && !CheckCoinStakeTimestamp(header.GetBlockTime(), nHeight, consensusParams))
