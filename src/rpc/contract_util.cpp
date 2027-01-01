@@ -1,5 +1,7 @@
 #include <rpc/contract_util.h>
 #include <rpc/util.h>
+#include <chainparams.h>
+#include <util/chaintype.h>
 #include <util/strencodings.h>
 #include <util/string.h>
 #include <common/args.h>
@@ -79,8 +81,10 @@ std::string NormalizeThcName(const std::string& input)
 
 std::string ThcNamesRegistry()
 {
-    // The registry is created after the network's switch; until Tim deploys it the default is empty for every network.
+    // The network's names registry. Seedling: created by the owner's wallet (Set Up THC Names) in block 58,201 on Jan 1 2027.
+    // Mainnet: empty until its registry is created after launch. -thcnamesregistry still overrides both.
     std::string def;
+    if (Params().GetChainType() == ChainType::TESTNET) def = "faba24537c7368b44eb7af33cd99b8926645838a";
     std::string r = ToLower(gArgs.GetArg("-thcnamesregistry", def));
     if (r.size() == 42 && r.compare(0, 2, "0x") == 0) r = r.substr(2);
     if (r.size() != 40 || !IsHex(r)) return "";
